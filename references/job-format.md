@@ -206,6 +206,7 @@ shape = "calibration"
 # start = 240
 # end = 220
 step = 5          # default 5; the range must be a whole number of steps; 1 to 15 bands
+# rotate = 90     # default 0; 0, 90, 180 or 270 degrees, counter-clockwise seen from above
 ```
 
 | Key | Meaning |
@@ -214,6 +215,7 @@ step = 5          # default 5; the range must be a whole number of steps; 1 to 1
 | `center`, `plus_minus` | Range `center - plus_minus` to `center + plus_minus`. `center` defaults to the filament's `nozzle_temperature` (a `[filament.settings]` value wins over the preset), `plus_minus` to 10. |
 | `start`, `end` | The other way to give the range. Not together with `center` / `plus_minus`. |
 | `step` | Degrees between bands, default 5. |
+| `rotate` | Turns the tower about the vertical axis: `0` (default), `90`, `180` or `270` degrees, counter-clockwise seen from above. The numbers then face the front, the right, the back or the left of the plate. A whole number; other values are an error. Only for `shape = "calibration"`. |
 | `plate` | Must be 1. |
 
 The default range is five bands (preset temperature +10, +5, 0, -5, -10), highest at the bottom. The first band's temperature is also the

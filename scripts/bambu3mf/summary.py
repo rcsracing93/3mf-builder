@@ -77,6 +77,9 @@ def format_summary(job, s):
         t = job.calibration["temps"]
         L.append("")
         L.append("Calibration tower: %d bands of %g mm, %d C at the bottom down to %d C at the top" % (len(t), TOWER_BAND_H, t[0], t[-1]))
+        if job.calibration.get("rotate"):
+            L.append("  Turned %d degrees (counter-clockwise seen from above): the numbers face the %s" % (
+                job.calibration["rotate"], {90: "right", 180: "back", 270: "left"}[job.calibration["rotate"]]))
         L.append("  " + _tower_brim(job, cfg))
     cal = getattr(job, "calib_job", None)
     if cal:

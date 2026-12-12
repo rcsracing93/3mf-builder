@@ -36,7 +36,7 @@ PART_KEYS = {"name", "mesh", "filament", "type", "settings", "units"}
 PART_TYPES = ("normal_part", "modifier_part", "negative_part", "support_blocker", "support_enforcer")
 LAYER_KEYS = {"plate", "z", "temperature", "pause", "gcode"}
 TOWER_KEYS = {"shape", "start", "step", "step_height", "first_z", "steps", "plate"}
-CALIB_KEYS = {"shape", "center", "plus_minus", "start", "end", "step", "plate"}
+CALIB_KEYS = {"shape", "center", "plus_minus", "start", "end", "step", "plate", "rotate"}
 TOWER_SHAPES = ("custom", "calibration")
 RESERVED = {"filament_colour", "filament_ids", "filament_settings_id", "print_settings_id", "printer_settings_id",
             "inherits_group", "different_settings_to_system", "filament_self_index", "flush_volumes_matrix",
@@ -308,6 +308,11 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
             chk.err("%s.%s" % (w, k), "unknown key for the calibration tower%s.%s" % (hint, (" Closest: " + ", ".join(_closest(k, CALIB_KEYS))) if _closest(k, CALIB_KEYS) else ""))
     if int(tw.get("plate", 1) if isinstance(tw.get("plate", 1), int) else 0) != 1:
         chk.err(w + ".plate", "the calibration tower is built on plate 1")
+    rotate = tw.get("rotate", 0)
+    if isinstance(rotate, bool) or not isinstance(rotate, int) or rotate not in calibration.ROTATIONS:
+        chk.err(w + ".rotate", "%r. Use 0, 90, 180 or 270: degrees counter-clockwise seen from above (the numbers face front, "
+                "right, back or left)" % (rotate,))
+        return
     if not job.filaments or "meta" not in job.filaments[0]:
         return                                              # the filament errors are reported already
     if nfil > 1:
@@ -361,8 +366,13 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
         zb = calibration.band_bottom(k)
         top = first + (int((zb - first) / lh + 1e-6) + 1) * lh
         job.layer_gcode.append({"plate": 1, "z": round(top, 4), "kind": "temperature", "value": temps[k - 1], "tower": True})
+    trim = calibration.trim_mesh(len(temps))
+    if rotate:                                              # every part turns about the same axis, so they stay in place
+        for m in [body, trim] + [m for _t, m in labels]:
+            calibration.rotate_z(m, rotate)
+    job.calibration["rotate"] = rotate
     parts = [{"name": "Tower body", "mesh": "calibration_tower", "mesh_obj": body, "filament": 1, "type": "normal_part", "units": "mm", "settings": {}},
-             {"name": "Tower trim", "mesh": "calibration_tower_trim", "mesh_obj": calibration.trim_mesh(len(temps)), "filament": 1,
+             {"name": "Tower trim", "mesh": "calibration_tower_trim", "mesh_obj": trim, "filament": 1,
               "type": "negative_part", "units": "mm", "settings": {}}]
     for t, m in labels:
         parts.append({"name": m.name, "mesh": "calibration_tower_%d" % t, "mesh_obj": m, "filament": 1, "type": "negative_part", "units": "mm", "settings": {}})
@@ -745,7 +755,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         else:
             miss = [k for k in ("start", "step", "step_height", "first_z", "steps") if k not in tw]
             for k in tw:
-                if k not in TOWER_KEYS:
+                if k == "rotate":
+                    chk.err("%s.%s" % (w, k), "rotate is for shape = \"calibration\" only; turn your own tower model in the mesh")
+                elif k not in TOWER_KEYS:
                     chk.err("%s.%s" % (w, k), "unknown key")
             if miss:
                 chk.err(w, "missing: %s" % ", ".join(miss))

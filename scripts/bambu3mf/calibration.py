@@ -603,6 +603,26 @@ def label_mesh(temp, k):
     return sh.mesh.finish()
 
 
+ROTATIONS = (0, 90, 180, 270)
+
+
+def rotate_z(mesh, degrees):
+    """Turn a mesh about the z axis by 0, 90, 180 or 270 degrees, counter-clockwise seen from above. Exact: coordinates are
+    swapped and negated, never multiplied by a sine. 0.0 - v keeps a zero coordinate at +0 (the 3MF writer would print -0)."""
+    if degrees not in ROTATIONS:
+        raise CalibrationError("rotate must be 0, 90, 180 or 270")
+    v = mesh.v
+    for i in range(0, len(v), 3):
+        x, y = v[i], v[i + 1]
+        if degrees == 90:
+            v[i], v[i + 1] = 0.0 - y, x
+        elif degrees == 180:
+            v[i], v[i + 1] = 0.0 - x, 0.0 - y
+        elif degrees == 270:
+            v[i], v[i + 1] = y, 0.0 - x
+    return mesh
+
+
 def build_tower(temps):
     """temps: nozzle temperatures, band 1 (bottom) first. Returns (body Mesh, [(temp, label Mesh)]). The trim is trim_mesh(n)."""
     if not 1 <= len(temps) <= MAX_BANDS:

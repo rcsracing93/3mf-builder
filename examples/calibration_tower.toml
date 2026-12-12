@@ -8,6 +8,7 @@ preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 color = "#FF8000"
 
 # The builder makes the tower: no [[object]] needed. The range is the preset's nozzle temperature +-10 C in 5 C steps (five bands),
-# highest at the bottom. Or give start / end / step instead of center / plus_minus / step.
+# highest at the bottom. Or give start / end / step instead of center / plus_minus / step. rotate = 90, 180 or 270 turns the
+# tower counter-clockwise (seen from above), so the numbers face the right, the back or the left.
 [temperature_tower]
 shape = "calibration"
