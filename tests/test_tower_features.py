@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Calibration tower features (1.5.0: Bambu Studio's tower shape, redrawn): the finished shape probed against the measured
-target numbers T1-T8 (out/BAMBU-TOWER.md of the 1.5 build: left overhang, tapered bridge slot, hole and cone, round right end,
-band grooves, number box); no shared vertices; digit labels for several 3-digit ranges; the brim and seam object settings per
-material class, and job values that win; the 15-band tower.
+"""Calibration tower features (1.5.0: Bambu Studio's tower shape, redrawn): the finished shape probed against target numbers
+T1-T8 measured on Bambu Studio's tower and written out below (left overhang, tapered bridge slot, hole and cone, round right
+end, band grooves, number box); every shell closed and outward for 1 to 15 bands, no shared vertices; digit labels for several
+3-digit ranges; the brim and seam object settings per material class, and job values that win; the 15-band tower.
 Run: python3 -I tests/test_tower_features.py"""
 import json, math, os, sys, tempfile, zipfile
 import xml.etree.ElementTree as ET
@@ -99,8 +99,8 @@ def solid_spans(shell_list, y, z):
     return merged
 
 
-# 1.5.0: the target is Bambu Studio's own tower, measured in out/BAMBU-TOWER.md (T1-T8). The numbers below are written out
-# from that file, not taken from the module. The finished shape is what the slicer prints: the union of the body shells minus
+# 1.5.0: the target is Bambu Studio's own tower (Resources/calib/temperature_tower in the app), measured in plane sections for
+# this release (T1-T8 below). The numbers are written out here, not taken from the module. The finished shape is what the slicer prints: the union of the body shells minus
 # the negative parts (the trim: band grooves and the round right end; the labels). Tolerance 0.05 mm on the Y = 5 section and
 # for flat features, 0.10 mm for curved features off Y = 5: a probe 0.05 (0.10) inside the target outline must be solid and
 # a probe the same distance outside must be empty.
@@ -195,6 +195,36 @@ def cone_r(z):                                                   # T5
 def round_end(y):                                                # T6 in plan: the vertical R 5 mm cylinder at X 39.986, Y 5
     return 39.986 + math.sqrt(25.0 - (y - 5.0) ** 2)
 
+
+def shell_volumes(shell_list):
+    """Signed volume of each shell: > 0 when its faces point outward."""
+    out = []
+    for _v, t_list in shell_list:
+        s = 0.0
+        for a, b, c in t_list:
+            s += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+        out.append(s / 6.0)
+    return out
+
+
+# every band count: each part closed, every shell outward (one inside-out shell would leave the whole-mesh checks clean)
+for n in range(1, cal.MAX_BANDS + 1):
+    body, labels = cal.build_tower([200 + 5 * i for i in range(n)][::-1])
+    trim = cal.trim_mesh(n)
+    bad = []
+    for m in [body, trim] + [l for _t, l in labels]:
+        sl = shells(m)
+        vols = shell_volumes(sl)
+        keys = verts(m)
+        if m.edge_report() != (0, 0, 0) or m.degenerate() or min(vols) <= 0 \
+                or len({tuple(round(c, 5) for c in p) for p in keys}) != len(keys):
+            bad.append((m.name, m.edge_report(), min(vols)))
+    check("%d band(s): body, trim and labels closed, every shell outward (%d body shells), no shared vertex" % (n, len(shells(body))),
+          not bad and len(shells(body)) == 3 * n, bad[:2])
+sl = shells(cal.build_tower([220])[0])
+flipped = [(v, [(a, c, b) for a, b, c in t]) if i == 1 else (v, t) for i, (v, t) in enumerate(sl)]
+check("teeth: one inside-out shell is found by the per-shell volume check",
+      min(shell_volumes(sl)) > 0 and min(shell_volumes(flipped)) < 0 and sum(shell_volumes(flipped)) > 0)
 
 for temps in ([230, 225, 220, 215, 210], [240], [300 - 5 * i for i in range(15)]):
     n = len(temps)

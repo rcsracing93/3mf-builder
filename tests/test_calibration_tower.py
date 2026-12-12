@@ -128,7 +128,7 @@ def read_digit(mesh, x0, zc, y):
 temps = [230, 225, 220, 215, 210]
 body, labels = cal.build_tower(temps)
 for k, (t, m) in enumerate(labels, 1):
-    zc = 10.0 * (k - 1) + 2.44                                        # the centre of the number box (BAMBU-TOWER T7), written out
+    zc = 10.0 * (k - 1) + 2.44                                        # the centre of the number box (T7, measured on Bambu's tower), written out
     read = "".join(read_digit(m, x0, zc, cal.Y0 + cal.CUT_DEPTH / 2) for _ch, x0 in cal.digit_cells(str(t)))
     check("band %d: digits read back as %d" % (k, t), read == str(t), read)
 for d in "0123456789":                                                # every digit, on its own

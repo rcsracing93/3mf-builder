@@ -3,8 +3,8 @@
 [temperature_tower] shape = "calibration" calls build_tower(temps) and trim_mesh(n). The result is one normal part (the body),
 one negative part (the trim: the grooves between the bands and the round right end) and one negative part per band (the
 temperature number, cut into the front face). Every part is made of closed manifold shells. Shells overlap each other on
-purpose and never share a vertex (build_tower checks that): the slicer unions them per layer, and shells that only touched
-would share edges, which the 3MF reader merges into non-manifold edges.
+purpose and never share a vertex (_Shells refuses a shell that would): the slicer unions them per layer, and shells that only
+touched would share edges, which the 3MF reader merges into non-manifold edges.
 
 v1.5.0: the shape follows Bambu Studio's own calibration tower (which derives from gaaZolee's "Smart compact temperature
 calibration tower"). It is redrawn here from numbers measured on that tower; no mesh and no number glyph is copied.

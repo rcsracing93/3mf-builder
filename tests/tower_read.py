@@ -25,7 +25,7 @@ def _inside(mesh, x, z, y0):
 
 def read_label(mesh, temp, k):
     """The number read from the label mesh of band k, by looking at the seven segment centers of each digit cell."""
-    zc = 10.0 * (k - 1) + (0.607 + 4.273) / 2        # 1.5.0: the centre of the number box (out/BAMBU-TOWER.md T7), written out
+    zc = 10.0 * (k - 1) + (0.607 + 4.273) / 2        # 1.5.0: the centre of the number box (T7, measured on Bambu's tower), written out
     y = cal.Y0 + cal.CUT_DEPTH / 2
     h, out = cal.STROKE, ""
     for _ch, x0 in cal.digit_cells(str(temp)):
