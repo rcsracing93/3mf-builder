@@ -48,9 +48,12 @@ def band(cfg):
     return (X0, Y0, x1, y1)
 
 
+EPS = 1e-6                                                  # a box that touches the band, up to float rounding, is clear of it
+
+
 def hits(box, b):
-    """True when the box (x0, y0, x1, y1) overlaps the band b."""
-    return box[2] > b[0] and box[0] < b[2] and box[3] > b[1] and box[1] < b[3]
+    """True when the box (x0, y0, x1, y1) overlaps the band b by more than EPS."""
+    return box[2] > b[0] + EPS and box[0] < b[2] - EPS and box[3] > b[1] + EPS and box[1] < b[3] - EPS
 
 
 def message(front, b):

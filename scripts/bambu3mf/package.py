@@ -143,9 +143,9 @@ def load_geometry(job, bed, height):
 
 
 def layout(objs, bed, errs, keep_out=None):
-    """Assign (plate, x, y) per instance. Plate-local coordinates (bed origin = rect min). Returns plates count.
-    keep_out: the P1S load-line band (purgeline.band); a centred group that reaches into it moves back until its front edge is
-    at the band's back edge, when it still fits on the bed (R41 reports the rest)."""
+    """Assign (plate, x, y) per instance, in the bed coordinates of the printable area (the same on every plate). Returns plates count.
+    keep_out: the P1S load-line band (purgeline.band, bed coordinates); a centred group that reaches into it moves back until
+    its front edge is at the band's back edge, when it still fits on the bed (R41 reports the rest)."""
     nplates = 0
     for ob in objs:
         nplates = max(nplates, ob.src["plate"])
@@ -463,9 +463,7 @@ def build(job, out_path=None):
     height = float(mcfg.get("printable_height", ["250"])[0] if isinstance(mcfg.get("printable_height"), list) else mcfg.get("printable_height", 250))
     objs, errs, warns = load_geometry(job, bed, height)
     nplates = 0
-    keep_out = purgeline.band(mcfg)
-    if keep_out is not None:                                # the band in plate-local coordinates
-        keep_out = (keep_out[0] - bed[0], keep_out[1] - bed[1], keep_out[2] - bed[0], keep_out[3] - bed[1])
+    keep_out = purgeline.band(mcfg)                         # bed coordinates, like the instance positions
     if not errs:
         nplates = layout(objs, bed, errs, keep_out)
         load_line_collisions(objs, keep_out, errs)

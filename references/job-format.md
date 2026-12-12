@@ -110,7 +110,7 @@ purge = { "1>2" = 450, "2>1" = 300 }
 |---|---|
 | `name` | Object name. Must not contain `< > : / \ ? * "` or a pipe character; the builder refuses it (R31). |
 | `plate` | Plate number, from 1. Default 1. |
-| `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. On the P1S no part may reach into the nozzle load line at the front of the bed (X 18 to 240, Y 1 to 11; Y 1 to 15 with the 0.6 mm nozzle; R41): a `position` there is an error, and the grid moves back behind the line when the plate is full enough to reach it. |
+| `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. On the P1S no part may reach into the nozzle load line at the front of the bed (X 18 to 240, Y 1 to 11; Y 1 to 15 with the 0.6 mm nozzle; R41): a `position` there is an error. When the automatic grid reaches into the line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. R41 checks the part, not its brim or skirt. |
 | `copies` | Number of identical instances. Default 1. |
 | `settings` | Per-object process settings (same names and checks as top-level `settings`). |
 | `height_range` | Height ranges, see `[[object.height_range]]` below. |

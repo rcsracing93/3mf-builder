@@ -40,6 +40,7 @@ jobs:
           LD_LIBRARY_PATH=studio/squashfs-root/bin ldd studio/squashfs-root/bin/bambu-studio | grep "not found" && exit 1 || true
           LD_LIBRARY_PATH=studio/squashfs-root/bin LC_ALL=C xvfb-run -a studio/squashfs-root/bin/bambu-studio --help > studio-help.txt 2>&1; echo "exit $?"; head -5 studio-help.txt
       - name: Slice every example and grade the G-code (T2-T11, T13, T14; T12, the other-version check, runs locally with --other-studio-dir)
+        id: slice
         run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report slice-report.json --work slice-work
       - name: Pictures of what Studio sliced (top and front view per example)
         run: python3 tests/make_gallery.py slice-work --out gallery
@@ -71,7 +72,7 @@ jobs:
             gallery/*.svg
       - name: The G-code this Linux Studio sliced, one file per plate of every example (to compare with a local slice)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.slice.outcome != 'skipped'
         with:
           name: studio-${{ matrix.version }}-gcode
           retention-days: 14

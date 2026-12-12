@@ -117,7 +117,10 @@ def parse_yaml(text):
                 out[k] = block_scalar(ind, r)
             elif v == "":
                 nxt = lines[pos[0]] if pos[0] < len(lines) else None
-                out[k] = node(ind + 1) if nxt and (nxt[0] > ind or (nxt[0] == ind and nxt[1].startswith("- "))) else None
+                if nxt and nxt[0] == ind and nxt[1].startswith("- "):
+                    out[k] = seq(ind)                       # a list at the same indent as its key
+                else:
+                    out[k] = node(ind + 1) if nxt and nxt[0] > ind else None
             else:
                 out[k] = _scalar(v)
         return out
@@ -151,6 +154,8 @@ def parse_yaml(text):
 sample = parse_yaml('a: 1\nb:\n  - x: "y"\n    z: [p, q]\n  - run: |\n      echo 1\n      echo 2\nc: d # note\n')
 check("parser: mappings, lists, flow lists, | blocks, comments",
       sample == {"a": 1, "b": [{"x": "y", "z": ["p", "q"]}, {"run": "echo 1\necho 2\n"}], "c": "d"}, sample)
+same = parse_yaml("steps:\n- uses: x\n  with:\n    k: 1\n- run: y\nafter: z\n")
+check("parser: a list at the same indent as its key", same == {"steps": [{"uses": "x", "with": {"k": 1}}, {"run": "y"}], "after": "z"}, same)
 for bad in ("a: 1\n\tb: 2\n", "a: 1\n   b: 2\n", "a: 1\na: 2\n", "- a\nb: 1\n"):
     try:
         parse_yaml(bad)
@@ -190,10 +195,13 @@ for fn in sorted(os.listdir(WF)):
             if u.startswith("actions/upload-artifact"):
                 w = s.get("with") or {}
                 check("%s job %s: %s pinned to a commit hash" % (fn, jn, u), bool(HASH.match(u)), u)
-                line = next((l for l in text.split("\n") if u in l), "")
-                check("%s job %s: the pinned upload-artifact names its version in a comment" % (fn, jn), re.search(r"#\s*v\d+\.\d+\.\d+", line) is not None, line)
                 rd = w.get("retention-days")
                 check("%s job %s: artifact %s keeps %s days (1 to 90)" % (fn, jn, w.get("name"), rd), isinstance(rd, int) and 1 <= rd <= 90, rd)
+
+    for n, line in enumerate(text.split("\n"), 1):
+        if "actions/upload-artifact@" in line:
+            check("%s line %d: the pinned upload-artifact names its version in a comment" % (fn, n),
+                  re.search(r"@[0-9a-f]{40}\s+#\s*v\d+\.\d+\.\d+\s*$", line) is not None, line)
 
 st = docs.get("studio.yml", (None, ""))[0]
 gsteps = []
@@ -206,11 +214,14 @@ check("studio.yml: one step uploads the G-code the Linux Studio sliced (slice-wo
 if gsteps:
     s, w = gsteps[0]
     check("studio.yml: the G-code artifact is named per Studio version", "${{ matrix.version }}" in str(w.get("name", "")), w.get("name"))
-    check("studio.yml: the G-code is uploaded also when a check failed (if: always())", s.get("if") == "always()", s.get("if"))
-    check("studio.yml: a missing G-code folder is an error (if-no-files-found: error)", w.get("if-no-files-found") == "error", w.get("if-no-files-found"))
-    order = [str(x.get("run", "")) for x in st["jobs"]["studio"]["steps"]]
-    first_slice = next((i for i, r in enumerate(order) if "--work slice-work" in r), None)
-    check("studio.yml: slice-work is written by the grading step (--work slice-work)", first_slice is not None)
+    sl = [x for x in st["jobs"]["studio"]["steps"] if "--work slice-work" in str(x.get("run", ""))]
+    check("studio.yml: slice-work is written by one grading step (--work slice-work), with id: slice",
+          len(sl) == 1 and sl[0].get("id") == "slice", [x.get("id") for x in sl])
+    check("studio.yml: the G-code is uploaded when the grading step ran, also when a check failed, and not after an earlier "
+          "failure (if: always() && steps.slice.outcome != 'skipped')",
+          s.get("if") == "always() && steps.slice.outcome != 'skipped'", s.get("if"))
+    check("studio.yml: a missing G-code folder after a grading run is an error (if-no-files-found: error)",
+          w.get("if-no-files-found") == "error", w.get("if-no-files-found"))
 
 # ---- the repository tree ------------------------------------------------------------------------------------
 TOP = {".claude-plugin", ".github", ".gitignore", "CHANGELOG.md", "CONTRIBUTING.md", "docs", "evals", "examples", "LICENSE",

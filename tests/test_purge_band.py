@@ -24,11 +24,11 @@ tmp = tempfile.mkdtemp()
 BAND = (18.0, 1.0, 240.0, 11.0)                                   # written out from the start G-code, not taken from the module
 
 
-def job(printer, objects, version="2.9.2", name="j", filament="Bambu PLA Basic @BBL P1S 0.4 nozzle"):
+def job(printer, objects, version="2.9.2", name="j", filament="Bambu PLA Basic @BBL P1S 0.4 nozzle", process="0.20mm Standard @BBL X1C"):
     p = os.path.join(tmp, name + ".toml")
     with open(p, "w") as fh:
-        fh.write('studio = "%s"\nprinter = "%s"\nprocess = "0.20mm Standard @BBL X1C"\n[[filament]]\npreset = "%s"\ncolor = "#808080"\n%s'
-                 % (version, printer, filament, objects))
+        fh.write('studio = "%s"\nprinter = "%s"\nprocess = "%s"\n[[filament]]\npreset = "%s"\ncolor = "#808080"\n%s'
+                 % (version, printer, process, filament, objects))
     return p
 
 
@@ -136,6 +136,107 @@ GOODX = os.path.join(tmp, "goodx.3mf")
 package.build(load_job(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(), name="goodx", filament="Bambu PLA Basic @BBL X1C")), GOODX)
 rep = validate.validate(moved(GOODX, 17.6, "badx.3mf"), mode="strict")
 check("validator: the same move on an X1 Carbon file is not R41", not [f for f in rep.errors if f.rule == "R41"])
+
+# ---- 6. review PRE-1.5: rounding, later plates, the 0.6 mm band, a group too deep to move, mixed placement ----------
+def box_stl(w, d, h, name):
+    """A closed w x d x h box (ASCII STL), centred at x/y 0, z from 0."""
+    p = os.path.join(tmp, name)
+    v = [(x, y, z) for z in (0.0, h) for y in (-d / 2, d / 2) for x in (-w / 2, w / 2)]
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    with open(p, "w") as fh:
+        fh.write("solid b\n")
+        for a, b, c, dd in quads:
+            for t in ((a, b, c), (a, c, dd)):
+                fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[i] for i in t)
+                         + "  endloop\n endfacet\n")
+        fh.write("endsolid b\n")
+    return p
+
+
+def obj(mesh, position=None, copies=1, plate=1):
+    s = "[[object]]\nname = \"Box\"\n"
+    if plate != 1:
+        s += "plate = %d\n" % plate
+    if position:
+        s += "position = [%r, %r]\n" % position
+    if copies != 1:
+        s += "copies = %d\n" % copies
+    return s + "[[object.part]]\nmesh = \"%s\"\n" % mesh
+
+
+check("band overlap: a box whose front edge is at y 11 up to rounding (11 - 1e-14) does not touch it",
+      not purgeline.hits((100.0, 11.0 - 1e-14, 120.0, 30.0), BAND))
+check("band overlap: a box that ends at x 18 up to rounding does not touch it", not purgeline.hits((5.0, 2.0, 18.0 + 1e-14, 9.0), BAND))
+
+B173 = box_stl(17.3, 17.3, 5.0, "b173.stl")
+e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B173, copies=121), name="r173"), "r173.3mf")
+fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
+check("P1S, 121 boxes of 17.3 mm (11 rows of 11, 240.3 mm deep): the builder moves them behind the band and builds (lowest front %r)"
+      % (min(fr) if fr else None), e == "" and fr and min(fr) >= 11.0 - 1e-6, e)
+e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B173, position=(128.0, 11.0 + 17.3 / 2)), name="adv"), "adv.3mf")
+check("P1S, a 17.3 mm box placed as the error advises (front edge at y 11): builds", e == "", e)
+
+B21 = box_stl(20.0, 21.0, 5.0, "b21.stl")
+e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B21, copies=100), name="deep"), "deep.3mf")
+check("P1S, 100 boxes 20 x 21 mm (255 mm deep, no room behind the band): R41, not moved off the bed", "R41" in e and "does not fit" not in e, e)
+
+e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 128)) + obj(CUBE, (128, 128), plate=2) + obj(CUBE, (128, 17.6), plate=3),
+                         name="pl3"), "pl3.3mf")
+check("P1S, plate 3 with a part at Y 7.6: R41 names plate 3 (and only it)", "R41 plate 3" in e and "R41 plate 1" not in e and "R41 plate 2" not in e, e)
+
+PL3 = os.path.join(tmp, "pl3good.3mf")
+package.build(load_job(job("Bambu Lab P1S 0.4 nozzle", cube((128, 128)) + obj(CUBE, (128, 128), plate=2) + obj(CUBE, (128, 128), plate=3),
+                           name="pl3good")), PL3)
+
+
+def moved_item(src, k, dy, name):
+    """Move the k-th build item (1-based) by dy in y, so its plate offset stays as it was."""
+    out = os.path.join(tmp, name)
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            d = zi.read(i.filename)
+            if i.filename == "3D/3dmodel.model":
+                t = d.decode()
+                ms = list(re.finditer(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 [^ ]+ )([^ ]+) ', t))
+                m = ms[k - 1]
+                t = t[:m.start(2)] + "%r" % (float(m.group(2)) + dy) + t[m.end(2):]
+                d = t.encode()
+            zo.writestr(i, d)
+    return out
+
+
+rep = validate.validate(PL3, mode="strict")
+check("validator: three P1S plates, every part at Y 118 (plate 3 sits in the second row of plates): no R41",
+      not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
+rep = validate.validate(moved_item(PL3, 3, 17.6 - 128, "pl3bad.3mf"), mode="strict")
+r41 = [str(f) for f in rep.errors if f.rule == "R41"]
+check("validator: the part on plate 3 moved to Y 7.6: one R41, on plate 3", len(r41) == 1 and "plate 3" in r41[0], r41 or [str(f) for f in rep.errors][:3])
+rep = validate.validate(moved_item(PL3, 2, 17.6 - 128, "pl2bad.3mf"), mode="strict")
+r41 = [str(f) for f in rep.errors if f.rule == "R41"]
+check("validator: the part on plate 2 moved to Y 7.6: one R41, on plate 2", len(r41) == 1 and "plate 2" in r41[0], r41 or [str(f) for f in rep.errors][:3])
+
+G173 = os.path.join(tmp, "g173.3mf")
+package.build(load_job(job("Bambu Lab P1S 0.4 nozzle", obj(B173, (128.0, 128.0)), name="g173")), G173)
+for dy in (11.0 + 17.3 / 2 - 128.0, 11.0 + 17.3 / 2 - 128.0 + 1e-13):
+    rep = validate.validate(moved_item(G173, 1, dy, "v173.3mf"), mode="strict")
+    check("validator: a 17.3 mm box with its front edge at y 11 (item y %r): no R41" % (128.0 + dy),
+          not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:2])
+
+N06 = dict(filament="Bambu PLA Basic @BBL P1S 0.6 nozzle", process="0.24mm Standard @BBL X1C 0.6 nozzle")
+e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 23.0)), name="n06", **N06), "n06.3mf")
+check("P1S 0.6 nozzle, a part with its front edge at Y 13: R41 (the band reaches Y 15)", "R41" in e and "y 15" in e, e)
+e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 25.0)), name="n06ok", **N06), "n06ok.3mf")
+check("P1S 0.6 nozzle, front edge at Y 15: builds", e == "", e)
+G06 = os.path.join(tmp, "g06.3mf")
+package.build(load_job(job("Bambu Lab P1S 0.6 nozzle", cube((128, 128)), name="g06", **N06)), G06)
+rep = validate.validate(moved_item(G06, 1, 23.0 - 128, "g06bad.3mf"), mode="strict")
+check("validator: P1S 0.6 nozzle, a part at Y 13: R41", [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
+rep = validate.validate(moved_item(G06, 1, 25.0 - 128, "g06ok.3mf"), mode="strict")
+check("validator: P1S 0.6 nozzle, a part at Y 15: no R41", not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
+
+e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((30, 200)) + cube(copies=4), name="mixed"), "mixed.3mf")
+check("P1S, one positioned part and 4 automatic ones: builds, the positioned part where it was",
+      e == "" and s.objects[0].inst == [[30, 200]], e)
 
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

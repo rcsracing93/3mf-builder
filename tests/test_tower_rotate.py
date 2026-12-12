@@ -103,6 +103,8 @@ for turn in (0, 90, 180, 270):
 for bad in ("45", "-90", "360", "\"90\"", "90.0", "true"):
     e = errors("rotate = %s\n" % bad)
     check("rotate = %s is refused with the allowed values" % bad, "0, 90, 180 or 270" in e, e)
+e = errors("rotate = 45\nstart = 250\n")
+check("a bad rotate and a start without end: both reported in one run", "0, 90, 180 or 270" in e and "start and end go together" in e, e)
 p = os.path.join(tmp, "custom.toml")
 with open(p, "w") as fh:
     fh.write(HEAD + '[[object]]\n[[object.part]]\nmesh = "%s"\n[temperature_tower]\nstart = 230\nstep = -5\nstep_height = 4\nfirst_z = 4\nsteps = 2\nrotate = 90\n'

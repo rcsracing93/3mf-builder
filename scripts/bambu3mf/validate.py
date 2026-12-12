@@ -620,7 +620,7 @@ def check_wipe_tower(pkg, rep, cfg):
 
 def check_load_line(pkg, rep, cfg):
     """R41 (1.5.0): on the P1S no printable part may reach into the nozzle load line the start G-code draws at the front of the
-    bed (X 18..240, Y 1..11; purgeline.py). The band is used only when printer_model is the P1S and the file's
+    bed (X 18..240, Y 1..11, or Y 1..15 with the 0.6 mm nozzle; purgeline.py). The band is used only when printer_model is the P1S and the file's
     machine_start_gcode holds the load-line moves."""
     from . import purgeline
     band = purgeline.band(cfg)

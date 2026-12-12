@@ -312,7 +312,7 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
     if isinstance(rotate, bool) or not isinstance(rotate, int) or rotate not in calibration.ROTATIONS:
         chk.err(w + ".rotate", "%r. Use 0, 90, 180 or 270: degrees counter-clockwise seen from above (the numbers face front, "
                 "right, back or left)" % (rotate,))
-        return
+        rotate = None                                       # the other tower errors are still reported; nothing is built
     if not job.filaments or "meta" not in job.filaments[0]:
         return                                              # the filament errors are reported already
     if nfil > 1:
@@ -348,6 +348,8 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
         body, labels = calibration.build_tower(temps)
     except calibration.CalibrationError as e:
         chk.err(w, str(e))
+        return
+    if rotate is None:
         return
     # The first band's temperature is also the first-layer temperature.
     for key in ("nozzle_temperature", "nozzle_temperature_initial_layer"):
