@@ -70,7 +70,7 @@ Without an AMS, the color can change only at a layer height. Two colors cannot s
 
 > Make a temperature tower for Bambu PLA Silk+, from 235 down to 215 in 5-degree steps.
 
-Claude builds a labeled tower (each band shows its temperature, with an overhang, a bridge and stringing pins) when you have no
+Claude builds a labeled tower (each band shows its temperature, with an overhang, a bridge and a stringing cone) when you have no
 model. With your own tower model it sets one temperature per band height.
 
 ### 5. Fine layers where they matter (height ranges)
@@ -129,7 +129,7 @@ computer that has your Bambu Studio presets. The preset must be saved from a Bam
 | Settings | Set any Studio setting for the whole project, one object, or one part (walls, infill, speed, temperature, supports, seam, ironing, ...) |
 | Objects | Put several models on a plate or on several plates; set the position; make copies; use a model made in inches; set a part as modifier, negative part, support blocker or support enforcer |
 | Layers | Pause, change temperature, or add custom G-code at a height or a layer; set height ranges with their own layer height, walls, infill, speed or color |
-| Temperature tower | Make a labeled tower (1 to 20 temperature steps, one filament), or set the temperature steps on your own tower model |
+| Temperature tower | Make a labeled tower (1 to 15 temperature steps, one filament), or set the temperature steps on your own tower model |
 | Plate | Set the plate type for the project or per plate |
 | Check | Check any Bambu 3MF; scan it for personal data; clean it before sharing |
 | Slice | Test-slice in your installed Bambu Studio (only on the computer that has it) |

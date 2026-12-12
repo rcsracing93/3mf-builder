@@ -205,7 +205,7 @@ shape = "calibration"
 # range 2: start and end (either order; the hotter one is the bottom band)
 # start = 240
 # end = 220
-step = 5          # default 5; the range must be a whole number of steps; 1 to 20 bands
+step = 5          # default 5; the range must be a whole number of steps; 1 to 15 bands
 ```
 
 | Key | Meaning |
@@ -220,14 +220,16 @@ The default range is five bands (preset temperature +10, +5, 0, -5, -10), highes
 first-layer temperature: the builder sets `nozzle_temperature` and `nozzle_temperature_initial_layer` to it (a warning says so if your job set
 other values). Each later band starts with a temperature change on its first layer.
 
-Each band is 8 mm high on a 2 mm base plate under band 1 (42.2 x 20 mm; the body is 36.2 x 14 mm). A band has:
+The tower has the shape of Bambu Studio's own temperature tower, redrawn by the builder (no mesh is copied). Each band is 10 mm
+high, 44.5 mm wide and 10 mm deep; band 1 stands on the bed (no base plate). At most 15 bands (150 mm). A band has:
 
-- the temperature number, 3.6 mm high, 0.6 mm deep in the front face (7-segment digits, negative parts);
-- an overhang on the right: the underside rises at 45 degrees for 2 mm, then at 30 degrees for 2 mm, then at 20 degrees for 2 mm
-  (angles from the horizontal plane; 20 degrees from horizontal is 70 degrees from vertical), held by a 4 mm wall;
-- a slot with a 1.2 mm roof that bridges 15 mm;
-- two 3 mm pins, side by side 6 mm apart, 5.6 mm tall, in the slot. Seen from the front, stringing shows in the gap between them;
-- a 1.5 mm thin fin, 8 mm front to back and 5.6 mm tall, in the slot to the right of the pins, one per band. Nothing needs support.
+- the temperature number, 3.6 mm high, 0.6 mm deep in the front face (7-segment digits, negative parts), in the lower middle;
+- an overhang on the left: the underside rises at 30 degrees for 0.6 mm, then at 60, 45, 30 and 25 degrees from the horizontal
+  (angles from the horizontal plane), out to the band's full width; the band top is a flat ledge over it;
+- a slot, open front and back, with a 0.8 mm roof: the bridge is 30 mm long at the front, 22.5 mm in the middle and 15 mm at the back;
+- a 7 mm round hole through the band on the right, over a narrow neck, with a stringing cone (2.4 mm wide at the base, 7.7 mm tall)
+  standing in the neck. Strings show between the cone and the walls of the neck;
+- a rounded right end, and 0.4 mm V-grooves on the front and back at every band joint. Nothing needs support.
 
 The builder also writes these object settings on the tower:
 

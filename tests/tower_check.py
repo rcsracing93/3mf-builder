@@ -11,8 +11,9 @@ def checks(jobfile, gcodes):
     temps = job.calibration["temps"]
     if not gcodes:
         return [("tower", False, "no G-code (NOT CHECKED)")]
-    # band k (2 = second from the bottom) starts at z = 2 + 8 (k - 1); its first 0.2 mm layer prints at that z + 0.2
-    want = [(2.0 + 8.0 * (k - 1) + 0.2, temps[k - 1]) for k in range(2, len(temps) + 1)]
+    # band k (2 = second from the bottom) starts at z = 10 (k - 1) (1.5.0: 10 mm bands, no base plate); its first 0.2 mm layer
+    # prints at that z + 0.2
+    want = [(10.0 * (k - 1) + 0.2, temps[k - 1]) for k in range(2, len(temps) + 1)]
     ok, d = harness.check_temps(harness.parse_body(gcodes[0]), want)
     out = [("M104 at each band (%d changes)" % len(want), ok and bool(want), d)]
     brim_z = []

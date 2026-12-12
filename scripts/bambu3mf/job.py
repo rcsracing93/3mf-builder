@@ -361,7 +361,9 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
         zb = calibration.band_bottom(k)
         top = first + (int((zb - first) / lh + 1e-6) + 1) * lh
         job.layer_gcode.append({"plate": 1, "z": round(top, 4), "kind": "temperature", "value": temps[k - 1], "tower": True})
-    parts = [{"name": "Tower body", "mesh": "calibration_tower", "mesh_obj": body, "filament": 1, "type": "normal_part", "units": "mm", "settings": {}}]
+    parts = [{"name": "Tower body", "mesh": "calibration_tower", "mesh_obj": body, "filament": 1, "type": "normal_part", "units": "mm", "settings": {}},
+             {"name": "Tower trim", "mesh": "calibration_tower_trim", "mesh_obj": calibration.trim_mesh(len(temps)), "filament": 1,
+              "type": "negative_part", "units": "mm", "settings": {}}]
     for t, m in labels:
         parts.append({"name": m.name, "mesh": "calibration_tower_%d" % t, "mesh_obj": m, "filament": 1, "type": "negative_part", "units": "mm", "settings": {}})
     settings, info = _tower_settings(job, ps, by, f0, chk)

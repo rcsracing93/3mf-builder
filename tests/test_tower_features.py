@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Calibration tower features (1.4.0): bridge span, overhang angles, thin fin and pins measured from the mesh; no shared vertices;
-digit labels for several 3-digit ranges; the brim and seam object settings per material class, and job values that win.
+"""Calibration tower features (1.5.0: Bambu Studio's tower shape, redrawn): the finished shape probed against the measured
+target numbers T1-T8 (out/BAMBU-TOWER.md of the 1.5 build: left overhang, tapered bridge slot, hole and cone, round right end,
+band grooves, number box); no shared vertices; digit labels for several 3-digit ranges; the brim and seam object settings per
+material class, and job values that win; the 15-band tower.
 Run: python3 -I tests/test_tower_features.py"""
 import json, math, os, sys, tempfile, zipfile
 import xml.etree.ElementTree as ET
@@ -97,69 +99,179 @@ def solid_spans(shell_list, y, z):
     return merged
 
 
-for temps in ([280, 275, 270, 265, 260, 255, 250], [230, 225, 220, 215, 210], [240], [300 - 5 * i for i in range(20)]):
+# 1.5.0: the target is Bambu Studio's own tower, measured in out/BAMBU-TOWER.md (T1-T8). The numbers below are written out
+# from that file, not taken from the module. The finished shape is what the slicer prints: the union of the body shells minus
+# the negative parts (the trim: band grooves and the round right end; the labels). Tolerance 0.05 mm on the Y = 5 section and
+# for flat features, 0.10 mm for curved features off Y = 5: a probe 0.05 (0.10) inside the target outline must be solid and
+# a probe the same distance outside must be empty.
+B = 10.0                                                        # band height (T1)
+TOL, TOL_CURVED = 0.05, 0.10
+JIT = (1.3e-7, 2.9e-7)                                          # probes never sit exactly on an edge of a triangle
+
+
+class Solid:
+    """Point-in-part test for one finished tower: inside a body shell and inside no negative shell."""
+
+    def __init__(self, body, negatives):
+        self.pos = [self._prep(t) for _v, t in shells(body)]
+        self.neg = [self._prep(t) for m in negatives for _v, t in shells(m)]
+
+    @staticmethod
+    def _prep(t_list):
+        lo, hi = bbox([p for tri in t_list for p in tri])
+        return lo, hi, t_list
+
+    @staticmethod
+    def _inside(sh, p):
+        lo, hi, t_list = sh
+        if not all(lo[i] - 1e-9 <= p[i] <= hi[i] + 1e-9 for i in range(3)):
+            return False
+        y, z = p[1] + JIT[0], p[2] + JIT[1]
+        n = 0
+        for a, b, c in t_list:                                  # ray along +x
+            s = []
+            for u, w in ((a, b), (b, c), (c, a)):
+                s.append((w[1] - u[1]) * (z - u[2]) - (w[2] - u[2]) * (y - u[1]))
+            if not (all(v > 0 for v in s) or all(v < 0 for v in s)):
+                continue
+            ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+            wx, wy, wz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+            nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+            if abs(nx) < 1e-12:
+                continue
+            x = a[0] - (ny * (y - a[1]) + nz * (z - a[2])) / nx
+            if x > p[0]:
+                n += 1
+        return n % 2 == 1
+
+    def __call__(self, p):
+        return any(self._inside(s, p) for s in self.pos) and not any(self._inside(s, p) for s in self.neg)
+
+
+def edge(tag, solid, inner, outer):
+    """inner must be solid, outer must be empty."""
+    a, b = solid(inner), solid(outer)
+    check(tag, a and not b, "inner %s solid %s, outer %s solid %s" % (tuple(round(c, 3) for c in inner), a, tuple(round(c, 3) for c in outer), b))
+
+
+def outline(tag, solid, pts, y, z0, solid_right, tol=TOL, skip=lambda x, z: False):
+    """Probe both sides of every segment of a polyline in the plane Y = y (points (x, z) from the band bottom z0) at its middle."""
+    n = 0
+    for (x1, z1), (x2, z2) in zip(pts, pts[1:]):
+        dx, dz = x2 - x1, z2 - z1
+        ln = math.hypot(dx, dz)
+        if ln < 0.15:
+            continue
+        nx, nz = (dz / ln, -dx / ln) if solid_right else (-dz / ln, dx / ln)    # the solid side
+        mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
+        if skip(mx, mz):
+            continue
+        edge("%s: segment (%.3f, %.3f)-(%.3f, %.3f)" % (tag, x1, z1, x2, z2), solid,
+             (mx + nx * tol, y, z0 + mz + nz * tol), (mx - nx * tol, y, z0 + mz - nz * tol))
+        n += 1
+    return n
+
+
+LEFT = [(9.889, 0.0), (9.289, 0.346), (7.239, 3.897), (4.411, 6.725), (1.813, 8.225), (0.0, 9.071), (0.0, 10.0)]     # T2, walking up
+HOLE = [(39.717, 0.991), (39.950, 1.193), (40.150, 1.428), (40.310, 1.691), (40.429, 1.976), (40.502, 2.275), (40.524, 2.495),
+        (40.538, 2.670), (40.600, 2.835), (40.696, 2.950), (41.036, 3.258), (41.319, 3.588), (41.564, 3.958), (41.763, 4.361),
+        (41.907, 4.787), (41.996, 5.224), (42.029, 5.660), (42.006, 6.095), (41.928, 6.533), (41.794, 6.962), (41.605, 7.369),
+        (41.367, 7.746), (41.091, 8.085), (40.779, 8.380), (40.422, 8.643), (40.029, 8.862), (39.468, 9.072), (38.881, 9.182),
+        (38.282, 9.191), (37.691, 9.098), (37.125, 8.906), (36.599, 8.620), (36.130, 8.249), (35.731, 7.803), (35.414, 7.296),
+        (35.188, 6.742), (35.059, 6.158), (35.032, 5.560), (35.107, 4.966), (35.282, 4.394), (35.551, 3.860), (35.908, 3.380),
+        (36.406, 2.906), (36.496, 2.755), (36.520, 2.670), (36.556, 2.275), (36.629, 1.976), (36.748, 1.691), (36.908, 1.428),
+        (37.108, 1.193), (37.341, 0.991)]                                                                                # T4, void on the left
+BULGE = [(41.096, 0.386), (41.366, 1.104), (41.535, 1.438), (41.728, 1.753), (41.946, 2.044), (42.183, 2.307), (42.435, 2.543),
+         (42.694, 2.753), (42.946, 2.933), (43.449, 3.279), (43.875, 3.604), (44.130, 3.861), (44.311, 4.150), (44.402, 4.372),
+         (44.448, 4.559), (44.477, 4.764), (44.487, 4.976), (44.481, 5.195), (44.449, 5.505), (44.390, 5.851), (44.299, 6.241),
+         (44.174, 6.668), (44.012, 7.126), (43.814, 7.601), (43.578, 8.077), (43.303, 8.538), (42.986, 8.968), (42.616, 9.354),
+         (42.185, 9.674), (41.688, 9.896), (41.194, 9.991)]                                                                 # T6, walking up
+
+
+def cone_r(z):                                                   # T5
+    return 1.188 - 0.1544 * (z - 0.991)
+
+
+def round_end(y):                                                # T6 in plan: the vertical R 5 mm cylinder at X 39.986, Y 5
+    return 39.986 + math.sqrt(25.0 - (y - 5.0) ** 2)
+
+
+for temps in ([230, 225, 220, 215, 210], [240], [300 - 5 * i for i in range(15)]):
     n = len(temps)
     body, labels = cal.build_tower(temps)
+    trim = cal.trim_mesh(n)
     tag = "%d bands" % n
+    for m in [body, trim] + [l for _t, l in labels]:
+        check("%s: %s is closed manifold, no degenerate triangle, positive volume" % (tag, m.name),
+              m.edge_report() == (0, 0, 0) and m.degenerate() == 0 and m.volume() > 0, m.edge_report())
+    for m in (body, trim):
+        keys = verts(m)
+        check("%s: %s: no two vertices at one place (shells share no vertex), %d vertices" % (tag, m.name, len(keys)),
+              len({tuple(round(c, 5) for c in p) for p in keys}) == len(keys))
     sl = shells(body)
-    check("%s: body is closed manifold, no degenerate triangle, positive volume" % tag,
-          body.edge_report() == (0, 0, 0) and body.degenerate() == 0 and body.volume() > 0, body.edge_report())
-    keys = verts(body)
-    check("%s: no two vertices at one place (shells share no vertex), %d vertices" % (tag, len(keys)),
-          len({tuple(round(c, 4) for c in p) for p in keys}) == len(keys))
-    check("%s: %d shells = base, wall, support, wedge + (roof, 2 pins, fin) per band" % (tag, len(sl)), len(sl) == 4 + 4 * n, len(sl))
-    measured = 0
-    for k in range(1, n + 1):
-        zb = 2.0 + 8.0 * (k - 1)
-        # bridge: just under the roof slab (above the pins and fin), the open span between label wall and support wall
-        sp = solid_spans(sl, 5.5, zb + 6.0)
-        gaps = [(sp[i][1], sp[i + 1][0]) for i in range(len(sp) - 1)]
-        widest = max((b - a for a, b in gaps), default=0)
-        check("%s band %d: bridge span is 15.0 mm (%.4f)" % (tag, k, widest), abs(widest - 15.0) < 1e-6, gaps)
-        under = solid_spans(sl, 5.5, zb + 8.0 - 1.2 + 0.05)
-        check("%s band %d: the roof slab closes the span, 1.2 mm thick" % (tag, k),
-              any(a < -4.2 and b > 10.8 for a, b in under) and not any(a < -4.2 and b > 10.8 for a, b in solid_spans(sl, 5.5, zb + 6.75)),
-              under)
-        measured += 1
-    check("%s: bridge measured in %d bands" % (tag, measured), measured == n)
-    # pins and fin: the shells inside the slot that are not roof slabs
-    pins = [bbox(v) for v, _t in sl if len(v) == 34]
-    check("%s: %d pins of 3 mm" % (tag, len(pins)), len(pins) == 2 * n and all(abs((hi[0] - lo[0]) - 3.0) < 1e-6 for lo, hi in pins))
-    xs = sorted({round((lo[0] + hi[0]) / 2, 4) for lo, hi in pins})
-    check("%s: pin pair is 6 mm apart in x, 3 mm clear gap facing the front" % tag, len(xs) == 2 and abs(xs[1] - xs[0] - 6.0) < 1e-6, xs)
-    fins = [bbox(v) for v, _t in sl if len(v) == 8 and abs((bbox(v)[1][0] - bbox(v)[0][0]) - 1.5) < 1e-6]
-    check("%s: %d fins of 1.5 mm, one per band" % (tag, len(fins)), len(fins) == n, len(fins))
-    for k, (lo, hi) in enumerate(sorted(fins, key=lambda b: b[0][2]), 1):
-        zb = 2.0 + 8.0 * (k - 1)
-        check("%s band %d: fin stands on the floor (0.4 mm into it), ends 1.2 mm under the roof" % (tag, k),
-              abs(lo[2] - (zb - 0.4)) < 1e-6 and abs(hi[2] - (zb + 5.6)) < 1e-6 and abs((zb + 6.8) - hi[2] - 1.2) < 1e-6, (lo, hi))
-        check("%s band %d: fin is 1.5 mm from the right pin and the support wall" % (tag, k),
-              abs(lo[0] - (xs[1] + 1.5) - 1.5) < 1e-6 and abs(10.8 - hi[0] - 1.5) < 1e-6, (lo[0], hi[0]))
-    check("%s: the fin is right of both pins, so it hides neither the pin gap nor the label wall" % tag,
-          min(lo[0] for lo, _h in fins) > max(hi[0] for _l, hi in pins) and min(lo[0] for lo, _h in fins) > cal.WALL_X[1])
-    # overhang angles: the downward faces of the wedge, measured from their normals
-    wedge = [(v, t) for v, t in sl if abs(bbox(v)[1][0] - 20.8) < 1e-6 and bbox(v)[0][0] > 10.0 and bbox(v)[0][2] >= 2.0 - 1e-9]
-    check("%s: one wedge shell" % tag, len(wedge) == 1, len(wedge))
-    angles = []
-    for a, b, c in wedge[0][1]:
-        u = [b[i] - a[i] for i in range(3)]
-        w = [c[i] - a[i] for i in range(3)]
-        nx, ny, nz = u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]
-        if nz < -1e-9 and nx > 1e-9 and abs(ny) < 1e-9:
-            angles.append((min(p[0] for p in (a, b, c)), math.degrees(math.atan2(nx, -nz))))
-    for x0, want in ((14.8, 45.0), (16.8, 30.0), (18.8, 20.0)):
-        got = [g for x, g in angles if abs(x - x0) < 1e-6]
-        check("%s: step at x %.1f is %.0f degrees from horizontal, 2 mm long, %d faces measured" % (tag, x0, want, len(got)),
-              len(got) >= n and all(abs(g - want) < 1e-3 for g in got), got[:4])
-    tip = [p for p in wedge[0][0] if abs(p[0] - 20.8) < 1e-6]
-    tops = sorted({p[2] for p in tip})
-    want_tops = sorted([2.0 + 8.0 * k for k in range(1, n + 1)])
-    check("%s: the wedge top is flat at each band top, and 4.1 mm of material stays at the tip" % tag,
-          all(any(abs(t - w) < 1e-6 for t in tops) for w in want_tops)
-          and abs((10.0 - min(tops)) - (8.0 - 2 * sum(math.tan(math.radians(d)) for d in (45, 30, 20)))) < 1e-5, tops[:4])
+    check("%s: %d body shells = (band, slot end, cone) per band" % (tag, len(sl)), len(sl) == 3 * n, len(sl))
     lo, hi = body.bbox()
-    check("%s: footprint 42.2 x 20 mm, height %d mm" % (tag, 2 + 8 * n),
-          abs((hi[0] - lo[0]) - 42.2) < 1e-6 and abs((hi[1] - lo[1]) - 20.0) < 1e-6 and abs(hi[2] - (2 + 8 * n)) < 1e-6, (lo, hi))
+    check("%s: T1 bounding box X 0 .. 44.487, Y 0 .. 10, Z 0 .. %d (no base plate)" % (tag, 10 * n),
+          abs(lo[0]) <= TOL and abs(hi[0] - 44.487) <= TOL and abs(lo[1]) < 1e-9 and abs(hi[1] - 10.0) < 1e-9
+          and abs(lo[2]) < 1e-9 and abs(hi[2] - B * n) < 1e-9, (lo, hi))
+    S = Solid(body, [trim] + [l for _t, l in labels])
+    bands = sorted({1, (n + 1) // 2, n})
+    for k in bands:
+        z0 = B * (k - 1)
+        t = "%s band %d" % (tag, k)
+        # T1 bed contact / band bottom: X 9.889 .. 40.589 at Y = 5
+        edge("%s: T1 left end of the band bottom X 9.889" % t, S, (9.889 + 0.08, 5.0, z0 + 0.02), (9.889 - 0.12, 5.0, z0 + 0.02))
+        # T2 left overhang
+        outline("%s: T2 left overhang" % t, S, LEFT, 5.0, z0, solid_right=True)
+        # T3 slot
+        edge("%s: T3 floor z 4.700" % t, S, (22.0, 5.0, z0 + 4.7 - TOL), (22.0, 5.0, z0 + 4.7 + TOL))
+        edge("%s: T3 roof underside z 9.200" % t, S, (22.0, 5.0, z0 + 9.2 + TOL), (22.0, 5.0, z0 + 9.2 - TOL))
+        edge("%s: T3 roof 0.8 thick (solid at z 9.95)" % t, S, (22.0, 5.0, z0 + 9.95), (22.0, 5.0, z0 + 9.2 - TOL))
+        edge("%s: T3 right end X 33.489" % t, S, (33.489 + TOL, 5.0, z0 + 7.0), (33.489 - TOL, 5.0, z0 + 7.0))
+        for y, z in ((9.5, 6.0), (8.0, 7.0), (5.0, 7.0), (3.5, 8.0), (2.0, 8.5)):
+            xs = 10.989 + 1.5 * (y - 5.0)
+            d = TOL / math.cos(math.atan(1 / 1.5))                # along X, 0.05 from the slanted plane
+            edge("%s: T3 slanted left end at Y %.1f is X %.3f" % (t, y, xs), S, (xs - d, y, z0 + z), (xs + d, y, z0 + z))
+        for y, z in ((0.5, 6.5), (1.0, 6.0), (1.5, 7.0)):
+            xi = 8.489 - (z - 4.7) / 0.9
+            d = TOL / math.sin(math.atan(0.9))
+            edge("%s: T3 front incline at Y %.1f z %.1f is X %.3f" % (t, y, z, xi), S, (xi - d, y, z0 + z), (xi + d, y, z0 + z))
+        edge("%s: T3 span 15.000 at the back (left end X 18.489)" % t, S, (18.489 - 0.06, 9.99, z0 + 7.0), (18.489 + 0.06, 9.99, z0 + 7.0))
+        # T4 hole, through: the Y = 5 outline (cone side excluded) and Y = 1.5
+        outline("%s: T4 hole at Y 5" % t, S, HOLE, 5.0, z0, solid_right=True, skip=lambda x, z: z < 1.4)
+        outline("%s: T4 hole at Y 1.5" % t, S, HOLE, 1.5, z0, solid_right=True)
+        edge("%s: T4 neck floor z 0.991 (Y 1.5)" % t, S, (38.53, 1.5, z0 + 0.991 - TOL), (38.53, 1.5, z0 + 0.991 + TOL))
+        # T5 cone
+        for z in (1.5, 2.5, 5.5, 7.5):
+            r = cone_r(z)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                edge("%s: T5 cone radius %.3f at z %.1f (%+d, %+d)" % (t, r, z, dx, dy), S,
+                     (38.529 + dx * max(r - TOL, 0.0), 5.0 + dy * max(r - TOL, 0.0), z0 + z),
+                     (38.529 + dx * (r + TOL), 5.0 + dy * (r + TOL), z0 + z))
+        edge("%s: T5 cone apex z 8.693" % t, S, (38.529, 5.0, z0 + 8.693 - 0.1), (38.529, 5.0, z0 + 8.693 + TOL))
+        # T6 right bulge at Y = 5, and the round end in plan
+        outline("%s: T6 bulge at Y 5" % t, S, BULGE, 5.0, z0, solid_right=False)
+        for y in (0.5, 1.0, 2.0, 8.0, 9.0):
+            xr = round_end(y)
+            edge("%s: T6 round end at Y %.1f is X %.3f (z 5.5)" % (t, y, xr), S, (xr - TOL_CURVED, y, z0 + 5.5), (xr + TOL_CURVED, y, z0 + 5.5))
+        # T8 band joints: 0.4 mm 45 degree grooves on the front and the back
+        for zj, label in ((z0, "bottom"), (z0 + B, "top")):
+            for x in (20.0, 5.0) if label == "top" else (20.0,):
+                for dz in (0.0, 0.3, -0.3):
+                    zz = zj + dz
+                    if zz < 0 or zz > B * n or (x < 9.889 and dz >= 0):   # left of 9.889 the next band is empty (T2 ledge)
+                        continue
+                    yb = 0.4 - abs(dz)
+                    edge("%s: T8 %s groove at X %.0f z %+.1f: front Y %.2f" % (t, label, x, dz, yb), S,
+                         (x, yb + 0.06, zz + (0.02 if zz == 0 else -0.02 if zz == B * n else 0.0)), (x, yb - 0.06, zz + (0.02 if zz == 0 else -0.02 if zz == B * n else 0.0)))
+                    edge("%s: T8 %s groove at X %.0f z %+.1f: back Y %.2f" % (t, label, x, dz, 10 - yb), S,
+                         (x, 10 - yb - 0.06, zz + (0.02 if zz == 0 else -0.02 if zz == B * n else 0.0)), (x, 10 - yb + 0.06, zz + (0.02 if zz == 0 else -0.02 if zz == B * n else 0.0)))
+    # no pins, no fin, no base plate: the slot is empty at mid height across its whole floor
+    for k in bands:
+        z0 = B * (k - 1)
+        empty = [x for x in [15.0 + 2.0 * i for i in range(10)] if S((x, 7.5, z0 + 6.0))]    # the slanted end is at x 14.739
+        check("%s band %d: nothing stands in the slot (no pins, no fin)" % (tag, k), not empty, empty)
+    check("%s: no base plate: empty at X 5, Y 5, z 0.5 and at Y -1" % tag, not S((5.0, 5.0, 0.5)) and not S((20.0, -1.0, 0.5)))
 
 # ---- labels: 3-digit temperatures read back -------------------------------------------------------
 from tower_read import read_label    # noqa: E402
@@ -167,6 +279,12 @@ for temps in ([280, 275, 270, 265, 260, 255, 250], [230, 225, 220, 215, 210, 205
     _body, labels = cal.build_tower(temps)
     read = [read_label(m, t, k) for k, (t, m) in enumerate(labels, 1)]
     check("labels %d-%d: %d numbers read back" % (temps[0], temps[-1], len(read)), read == [str(t) for t in temps], read)
+    for k, (t, m) in enumerate(labels, 1):                     # T7: inside Bambu's number box, cut 0.6 deep into the front face
+        lo, hi = m.bbox()
+        z0 = B * (k - 1)
+        check("label %d: inside the number box X 20.589-29.994, z 0.607-4.273, cut 0.6 deep" % t,
+              lo[0] >= 20.589 - 1e-9 and hi[0] <= 29.994 + 1e-9 and lo[2] >= z0 + 0.607 - 1e-9 and hi[2] <= z0 + 4.273 + 1e-9
+              and abs(hi[1] - 0.6) < 1e-9 and lo[1] < 0, (lo, hi))
 
 # ---- object settings per material class ------------------------------------------------------------
 tmp = tempfile.mkdtemp()
@@ -248,17 +366,24 @@ check("PLA tower has exactly the three seam and wall keys besides name and extru
 _j, _s, _o, obj, cfg = make("Bambu PLA Basic @BBL P1S 0.4 nozzle", '[settings]\nseam_slope_type = "all"\n', version="2.9.1", name="w")
 check("recipe and job scarf keys stay process settings", cfg["seam_slope_type"] == "all", cfg["seam_slope_type"])
 
-# ---- P1S placement and the 20-band tower ------------------------------------------------------------
+# ---- P1S placement and the 15-band tower (MAX_BANDS 15 on a 10 mm deep tower) -----------------------------
 for version in ("2.8.2", "2.9.2"):
     p = os.path.join(tmp, "big.toml")
     with open(p, "w") as fh:
-        fh.write('studio = "%s"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n[[filament]]\n'
-                 'preset = "%s"\ncolor = "#000000"\n[temperature_tower]\nshape = "calibration"\nstart = 300\nend = 205\nstep = 5\n' % (version, ASA))
-    s = package.build(load_job(p), os.path.join(tmp, "big.3mf"))
+        fh.write('studio = "%s"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\nplate_type = "Textured PEI Plate"\n[[filament]]\n'
+                 'preset = "%s"\ncolor = "#000000"\n[temperature_tower]\nshape = "calibration"\nstart = 300\nend = 230\nstep = 5\n' % (version, ASA))
+    jb = load_job(p)
+    s = package.build(jb, os.path.join(tmp, "big.3mf"))
     ob = s.objects[0]
     x, y = ob.inst[0]
     x0, y0 = x - ob.w / 2, y - ob.d / 2
-    check("%s 20 bands: %g x %g x %g mm" % (version, ob.w, ob.d, ob.h), abs(ob.w - 42.2) < 1e-3 and abs(ob.h - 162) < 1e-3)
+    check("%s 15 bands: %g x %g x %g mm" % (version, ob.w, ob.d, ob.h), abs(ob.w - 44.487) < 0.05 and abs(ob.d - 10.0) < 1e-6 and abs(ob.h - 150) < 1e-6)
+    parts = [(p_["name"], p_["type"]) for p_ in jb.objects[0]["parts"]]
+    check("%s: parts are the body, one negative trim and 15 negative labels" % version,
+          parts[0] == ("Tower body", "normal_part") and parts[1] == ("Tower trim", "negative_part")
+          and len(parts) == 17 and all(t_ == "negative_part" for _n, t_ in parts[1:]), parts[:3])
+    rep = validate.validate(os.path.join(tmp, "big.3mf"), mode="strict")
+    check("%s: 15-band tower validates strict, no error" % version, not rep.errors, [str(f) for f in rep.errors][:3])
     check("%s: front edge Y %.1f >= 16 and clear of X 0-18 / Y 0-28, brim included" % (version, y0),
           y0 - 5.0 >= 16 and not (x0 - 5 < 18 and y0 - 5 < 28))
 

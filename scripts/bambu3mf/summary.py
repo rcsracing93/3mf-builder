@@ -1,6 +1,7 @@
 """Build summary (3f): what was built, in plain text, with the purge table in grams."""
 import os
 from . import ranges as rangesmod
+from .calibration import BAND_H as TOWER_BAND_H
 
 
 def _f(x):
@@ -75,7 +76,7 @@ def format_summary(job, s):
     if getattr(job, "calibration", None):
         t = job.calibration["temps"]
         L.append("")
-        L.append("Calibration tower: %d bands of 8 mm, %d C at the bottom down to %d C at the top" % (len(t), t[0], t[-1]))
+        L.append("Calibration tower: %d bands of %g mm, %d C at the bottom down to %d C at the top" % (len(t), TOWER_BAND_H, t[0], t[-1]))
         L.append("  " + _tower_brim(job, cfg))
     cal = getattr(job, "calib_job", None)
     if cal:
@@ -171,7 +172,7 @@ def format_summary_md(job, s, slice_info=None):
     L.append("")
     if getattr(job, "calibration", None):
         t = job.calibration["temps"]
-        L += ["## Calibration tower", "", "- %d bands of 8 mm: %s C, bottom to top (the first band's temperature is also the first-layer temperature)" % (len(t), ", ".join(str(x) for x in t)),
+        L += ["## Calibration tower", "", "- %d bands of %g mm: %s C, bottom to top (the first band's temperature is also the first-layer temperature)" % (len(t), TOWER_BAND_H, ", ".join(str(x) for x in t)),
               "- " + _tower_brim(job, cfg), ""]
     cal = getattr(job, "calib_job", None)
     if cal:

@@ -25,8 +25,8 @@ ABOUT = {
     "purge_matrix": "Two colors with a hand-set purge matrix: 1200 mm3 from slot 1 to slot 2 (above 900, so Studio 2.9.2) and 300 mm3 back.",
     "effect_plate": "The 3D Effect Plate (Studio 2.9.2 or newer) with a bed temperature of 60 C instead of the preset's 55 C.",
     "temperature_tower": "Temperature changes every 4 mm, 230 C down to 215 C.",
-    "calibration_tower": "A ready-made calibration temperature tower, no mesh needed: five 8 mm bands from 230 C (preset 220 C + 10) down to 210 C, "
-                         "each with its temperature cut into the front, overhangs at 45, 30 and 20 degrees from horizontal, a 15 mm bridge, a 1.5 mm thin fin and two stringing pins.",
+    "calibration_tower": "A ready-made calibration temperature tower, no mesh needed: five 10 mm bands from 230 C (preset 220 C + 10) down to 210 C, "
+                         "in the shape of Bambu Studio's tower: the temperature cut into the front, a stepped overhang, a bridge from 30 mm (front) to 15 mm (back) and a stringing cone.",
     "calib_flow": "Flow calibration (Studio 2.9.2): five 28 mm pads with object flow ratios 0.90 to 1.10, each with its ratio engraved on the front edge. "
                   "The effective flow is the filament flow ratio times the label. Validated, not print-tested.",
     "ledger_spool": "A spool from a calibration ledger (`examples/ledger/calibration.toml`, made-up values): its flow, pressure advance, speed and temperatures become changed filament settings (see references/job-format.md, \"Calibration ledger\").",

@@ -39,7 +39,7 @@ def errors(tower_text, head=HEAD):
 # ---- 1. default range: preset nozzle temperature +-10 in 5 C steps ----------------------------
 j = load_job(job_from('shape = "calibration"\n'))
 check("default range: 230 down to 210, five bands", j.calibration["temps"] == [230, 225, 220, 215, 210], j.calibration)
-check("no [[object]] needed: one object, one body and five labels", len(j.objects) == 1 and len(j.objects[0]["parts"]) == 6)
+check("no [[object]] needed: one object, one body, the trim and five labels", len(j.objects) == 1 and len(j.objects[0]["parts"]) == 7)
 types = [p["type"] for p in j.objects[0]["parts"]]
 check("one normal part (the body), the rest negative", types[0] == "normal_part" and set(types[1:]) == {"negative_part"} and types.count("normal_part") == 1, types)
 check("highest temperature at the bottom", j.calibration["temps"] == sorted(j.calibration["temps"], reverse=True))
@@ -71,7 +71,8 @@ check("custom-tower keys are refused for the calibration tower", "belongs to sha
 check("unknown shape", "calibration" in errors('shape = "pyramid"\n'))
 check("[[object]] with a calibration tower is refused", "makes its own object" in errors('shape = "calibration"\n', HEAD + '[[object]]\nname = "x"\n[[object.part]]\nmesh = "x.stl"\n'))
 check("two filaments are refused", "one filament" in errors('shape = "calibration"\n', HEAD + '[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#000000"\n'))
-check("more than 20 bands is refused", "1 to 20" in errors('shape = "calibration"\nstart = 300\nend = 100\nstep = 5\n'))
+check("more than 15 bands is refused", "1 to 15" in errors('shape = "calibration"\nstart = 300\nend = 225\nstep = 5\n'))
+check("15 bands are allowed", errors('shape = "calibration"\nstart = 300\nend = 230\nstep = 5\n') == "")
 check("custom tower without shape still works as before", errors('start = 230\nstep = -5\nstep_height = 4\nfirst_z = 4\nsteps = 2\n', HEAD + '[[object]]\n[[object.part]]\nmesh = "../examples/data/cube20.stl"\n').find("unknown key") < 0)
 
 # ---- 4. meshes: closed, positive volume, no degenerate triangles ---------------------------------
@@ -101,6 +102,13 @@ def winding_y(mesh, x, z, y0):
             w += 1 if n < 0 else -1
     return w
 
+def _refused(text):
+    try:
+        cal.digit_cells(text)
+    except cal.CalibrationError as e:
+        return e
+    return None
+
 STD = {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg", "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg"}   # written out here, not taken from the module
 
 def read_digit(mesh, x0, zc, y):
@@ -120,7 +128,7 @@ def read_digit(mesh, x0, zc, y):
 temps = [230, 225, 220, 215, 210]
 body, labels = cal.build_tower(temps)
 for k, (t, m) in enumerate(labels, 1):
-    zc = cal.band_bottom(k) + cal.BAND_H / 2
+    zc = 10.0 * (k - 1) + 2.44                                        # the centre of the number box (BAMBU-TOWER T7), written out
     read = "".join(read_digit(m, x0, zc, cal.Y0 + cal.CUT_DEPTH / 2) for _ch, x0 in cal.digit_cells(str(t)))
     check("band %d: digits read back as %d" % (k, t), read == str(t), read)
 for d in "0123456789":                                                # every digit, on its own
@@ -133,37 +141,38 @@ for t, m in labels:
     lo, hi = m.bbox()
     check("label %d: cut is %.1f mm deep into the front face and starts outside it" % (t, cal.CUT_DEPTH),
           abs(hi[1] - (cal.Y0 + cal.CUT_DEPTH)) < 1e-9 and lo[1] < cal.Y0)
-    check("label %d: digits are 3.6 mm high and inside the label wall" % t,
-          abs((hi[2] - lo[2]) - cal.DIGIT_H) < 1e-9 and lo[0] >= cal.WALL_X[0] and hi[0] <= cal.WALL_X[1])
+    check("label %d: digits are 3.6 mm high and inside the number box (x 20.589-29.994)" % t,
+          abs((hi[2] - lo[2]) - cal.DIGIT_H) < 1e-9 and lo[0] >= 20.589 and hi[0] <= 29.994)
 
 # readable size: 7-segment digits proven on the P1S (0.4 nozzle)
 check("digit width >= 2.4, stroke >= 0.6, gap >= 0.9", cal.DIGIT_W >= 2.4 and cal.STROKE >= 0.6 and cal.DIGIT_GAP >= 0.9, (cal.DIGIT_W, cal.STROKE, cal.DIGIT_GAP))
 for k, (t, m) in enumerate(labels, 1):
     cells = cal.digit_cells(str(t))
-    left = cells[0][1] - cal.WALL_X[0]
-    right = cal.WALL_X[1] - (cells[-1][1] + cal.DIGIT_W)
+    left = cells[0][1] - 20.589
+    right = 29.994 - (cells[-1][1] + cal.DIGIT_W)
     gaps = [cells[i + 1][1] - (cells[i][1] + cal.DIGIT_W) for i in range(len(cells) - 1)]
-    check("band %d (%d): face margin >= 1.0 mm each side (%.2f / %.2f), gaps >= 0.9" % (k, t, left, right),
-          left >= 1.0 - 1e-9 and right >= 1.0 - 1e-9 and all(g >= 0.9 - 1e-9 for g in gaps))
+    check("band %d (%d): centred in the number box (%.3f / %.3f), gaps >= 0.9" % (k, t, left, right),
+          abs(left - right) < 1e-6 and left >= 0.2 - 1e-9 and all(g >= 0.9 - 1e-9 for g in gaps))
     lo, hi = m.bbox()
     check("band %d (%d): cut width %.2f = 3 digits + 2 gaps" % (k, t, hi[0] - lo[0]), abs((hi[0] - lo[0]) - (3 * 2.4 + 2 * 0.9)) < 1e-6)
-check("label wall front is at least 11 mm", cal.WALL_X[1] - cal.WALL_X[0] >= 11.0)
+check("a 4-digit number does not fit the number box and is refused", "too wide" in str(_refused("1000")))
 
 # ---- 6. build: heights, bands, temperature changes, footprint ----------------------------------------
 out = os.path.join(tmp, "cal.3mf")
 j = load_job(job_from('shape = "calibration"\n'))
 s = package.build(j, out)
 ob = s.objects[0]
-check("object height = base plate + 5 bands of 8 mm", abs(ob.h - (2 + 5 * 8)) < 1e-9, ob.h)
+check("object height = 5 bands of 10 mm, no base plate", abs(ob.h - 5 * 10) < 1e-9, ob.h)
 bed = package.bed_rect(j.profiles.resolve("machine", j.printer)[0])
 x, y = ob.inst[0]
 check("footprint inside the bed", x - ob.w / 2 >= bed[0] and x + ob.w / 2 <= bed[2] and y - ob.d / 2 >= bed[1] and y + ob.d / 2 <= bed[3], (x, y, ob.w, ob.d))
-check("body is the whole footprint, base plate is 2 mm thick and wider than the body", ob.w > 34 and ob.d > 19 and abs(cal.BASE_T - 2.0) < 1e-9)
+check("footprint 44.49 x 10 mm (Bambu's tower)", abs(ob.w - 44.487) < 0.05 and abs(ob.d - 10.0) < 1e-9, (ob.w, ob.d))
 zs = [g["z"] for g in j.layer_gcode]
 check("four temperature changes, one per band boundary", len(zs) == 4 and all(g["kind"] == "temperature" for g in j.layer_gcode))
 for k, g in enumerate(sorted(j.layer_gcode, key=lambda g: g["z"]), 2):
-    zb = cal.band_bottom(k)
-    check("change %d lands on the first layer of band %d (z %.1f)" % (k - 1, k, zb), abs(g["z"] - (zb + 0.2)) < 1e-6 and g["value"] == temps[k - 1], (g["z"], g["value"]))
+    zb = 10.0 * (k - 1)                                               # 10 mm bands from the bed, written out
+    check("change %d lands on the first layer of band %d (z %.1f)" % (k - 1, k, zb), abs(cal.band_bottom(k) - zb) < 1e-9
+          and abs(g["z"] - (zb + 0.2)) < 1e-6 and g["value"] == temps[k - 1], (g["z"], g["value"]))
 gx = zipfile.ZipFile(out).read("Metadata/custom_gcode_per_layer.xml").decode()
 check("custom_gcode_per_layer.xml has the four M104 lines", all(("M104 S%d" % t) in gx for t in temps[1:]) and "M104 S230" not in gx)
 cfgtxt = zipfile.ZipFile(out).read("Metadata/project_settings.config").decode()
@@ -171,7 +180,7 @@ import json
 cfg = json.loads(cfgtxt)
 check("nozzle_temperature and first layer = band 1", cfg["nozzle_temperature"][0] == "230" and cfg["nozzle_temperature_initial_layer"][0] == "230")
 ms = zipfile.ZipFile(out).read("Metadata/model_settings.config").decode()
-check("model_settings: one normal part and five negative parts", ms.count('subtype="negative_part"') == 5 and ms.count('subtype="normal_part"') == 1)
+check("model_settings: one normal part and six negative parts (trim and five labels)", ms.count('subtype="negative_part"') == 6 and ms.count('subtype="normal_part"') == 1)
 
 # another layer height: 0.16 mm lands each change on the first layer above the band boundary
 jl = load_job(job_from('shape = "calibration"\n', HEAD + '[settings]\nlayer_height = 0.16\ninitial_layer_print_height = 0.16\n'))
@@ -195,8 +204,8 @@ s_b = package.build(load_job(job_from('shape = "calibration"\n')), os.path.join(
 check("same job, same bytes", open(os.path.join(tmp, "a.3mf"), "rb").read() == open(os.path.join(tmp, "b.3mf"), "rb").read())
 
 # a tower taller than the printer is refused with the printer volume in the message
-e = errors('shape = "calibration"\nstart = 300\nend = 110\nstep = 10\n', HEAD)      # 20 bands = 161 mm: fits the P1S; use A1 mini limit below
-check("20 bands still fit a P1S", e == "", e)
+e = errors('shape = "calibration"\nstart = 300\nend = 160\nstep = 10\n', HEAD)      # 15 bands = 150 mm: fits the P1S
+check("15 bands still fit a P1S", e == "", e)
 
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)
