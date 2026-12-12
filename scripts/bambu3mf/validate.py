@@ -618,6 +618,35 @@ def check_wipe_tower(pkg, rep, cfg):
                 break
 
 
+def check_load_line(pkg, rep, cfg):
+    """R41 (1.5.0): on the P1S no printable part may reach into the nozzle load line the start G-code draws at the front of the
+    bed (X 18..240, Y 1..11; purgeline.py). The band is used only when printer_model is the P1S and the file's
+    machine_start_gcode holds the load-line moves."""
+    from . import purgeline
+    band = purgeline.band(cfg)
+    bed = bed_rect(cfg)
+    if band is None or bed is None:
+        return
+    insts, _rm = instances(pkg, rep)
+    plate_map, nplates = plate_of_instances(pkg)
+    nplates = max(nplates, 1)
+    cols = colum_count(nplates)
+    sx = (bed[2] - bed[0]) * (1 + LOGICAL_PLATE_GAP)
+    sy = (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
+    done = set()
+    for it in insts:
+        if not it.get("printable", True):
+            continue
+        k = plate_map.get((it["wid"], it["idx"]), 1)
+        ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
+        (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
+        box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
+        if purgeline.hits(box, band) and (k, it["wid"]) not in done:
+            done.add((k, it["wid"]))
+            rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line" % (
+                box[0], box[2], box[1], box[3], purgeline.message(box[1], band)))
+
+
 def _range_filaments(pkg, rm, plate_map, n):
     """{plate: filaments the height ranges of its objects print with}. Bad files give nothing here; R40 reports them."""
     from . import ranges as rg
@@ -805,6 +834,7 @@ def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
     if cfg is not None and table_ok:
         _guarded(rep, "R37", check_wipe_tower, pkg, rep, cfg)
         _guarded(rep, "R40", check_height_ranges, pkg, rep, cfg, ps)
+        _guarded(rep, "R41", check_load_line, pkg, rep, cfg)
 
 
 def simulate_load(cfg, app, ps, nplates):

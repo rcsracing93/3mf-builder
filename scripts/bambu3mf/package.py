@@ -16,6 +16,7 @@ from . import config as cfgmod
 from . import mesh as meshmod
 from . import lint as lintmod
 from . import wipetower
+from . import purgeline
 from . import ranges as rangesmod
 from .job import JobError
 from .serialize import normalize
@@ -141,8 +142,10 @@ def load_geometry(job, bed, height):
     return objs, errs, warns
 
 
-def layout(objs, bed, errs):
-    """Assign (plate, x, y) per instance. Plate-local coordinates (bed origin = rect min). Returns plates count."""
+def layout(objs, bed, errs, keep_out=None):
+    """Assign (plate, x, y) per instance. Plate-local coordinates (bed origin = rect min). Returns plates count.
+    keep_out: the P1S load-line band (purgeline.band); a centred group that reaches into it moves back until its front edge is
+    at the band's back edge, when it still fits on the bed (R41 reports the rest)."""
     nplates = 0
     for ob in objs:
         nplates = max(nplates, ob.src["plate"])
@@ -181,9 +184,15 @@ def layout(objs, bed, errs):
             rowh = max(rowh, ob.d)
         tw = max(px + ob.w for _s, px, _y, ob in place)
         th = max(py + ob.d for _s, _x, py, ob in place)
+        gy = cy
+        if keep_out is not None:
+            front = cy - th / 2.0
+            group = (cx - tw / 2.0, front, cx + tw / 2.0, front + th)
+            if purgeline.hits(group, keep_out) and keep_out[3] + th <= bed[3] + 1e-9:
+                gy = keep_out[3] + th / 2.0                 # behind the load line (R41)
         for slot, px, py, ob in place:
             slot[0] = cx - tw / 2.0 + px + ob.w / 2.0
-            slot[1] = cy - th / 2.0 + py + ob.d / 2.0
+            slot[1] = gy - th / 2.0 + py + ob.d / 2.0
     # bounds check
     for ob in objs:
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
@@ -198,6 +207,21 @@ def layout(objs, bed, errs):
                 if abs(A[2] - B[2]) < (A[0].w + B[0].w) / 2 and abs(A[3] - B[3]) < (A[0].d + B[0].d) / 2:
                     errs.append("Plate %d: [[object]] #%d and #%d overlap. Change position or use automatic placement." % (k, A[0].index, B[0].index))
     return nplates
+
+
+def load_line_collisions(objs, keep_out, errs):
+    """R41: on the P1S no part may reach into the nozzle load line at the front of the bed (purgeline.py)."""
+    if keep_out is None:
+        return
+    for ob in objs:
+        for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
+            box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
+            if purgeline.hits(box, keep_out):
+                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s. Move it with position = [x, y] so its front edge is at y %g or more, "
+                            "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
+                                                                    (" instance %d" % n) if len(ob.inst) > 1 else "",
+                                                                    purgeline.message(box[1], keep_out), keep_out[3]))
+                break
 
 
 def tower_collisions(objs, cfg, n, max_height, bed, nplates, errs, extruders=1):
@@ -439,8 +463,12 @@ def build(job, out_path=None):
     height = float(mcfg.get("printable_height", ["250"])[0] if isinstance(mcfg.get("printable_height"), list) else mcfg.get("printable_height", 250))
     objs, errs, warns = load_geometry(job, bed, height)
     nplates = 0
+    keep_out = purgeline.band(mcfg)
+    if keep_out is not None:                                # the band in plate-local coordinates
+        keep_out = (keep_out[0] - bed[0], keep_out[1] - bed[1], keep_out[2] - bed[0], keep_out[3] - bed[1])
     if not errs:
-        nplates = layout(objs, bed, errs)
+        nplates = layout(objs, bed, errs, keep_out)
+        load_line_collisions(objs, keep_out, errs)
     if errs:
         raise JobError(errs)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}

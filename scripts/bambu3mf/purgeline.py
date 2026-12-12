@@ -1,0 +1,58 @@
+"""The nozzle load line at the front of the P1S bed (rule R41, 1.5.0). Stdlib only.
+
+Before the first layer the P1S start G-code (vendored machine_start_gcode, section "nozzle load line", the same in Studio
+2.8.2, 2.9.1 and 2.9.2) draws a line along the front of the bed:
+
+    G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
+    G0 X240 E15 ...        along Y 1.0               (0.6 mm nozzle: E25)
+    G0 Y11 E0.700 ...      up at X 240                (0.6 mm nozzle: up to Y 15)
+    G0 Y1.5 E0.700         back down to Y 1.5
+    G0 X18 E15 ...         along Y 1.5
+
+A part that reaches into the band from X 18 to that X, Y 1 to that Y is printed over the line. The band is read from these moves
+in the machine config (0.2 and 0.4 mm nozzles: X 18..240, Y 1..11; 0.6 mm: X 18..240, Y 1..15). It is used only when the
+printer model is the P1S and the start G-code holds the moves in this order, so a changed start G-code or another printer gets
+no band. 1.5.0 covers the P1S only.
+"""
+import re
+
+P1S_MODEL = "Bambu Lab P1S"
+START = "G1 X18.0 Y1.0 Z0.8"
+X0, Y0 = 18.0, 1.0
+_MOVES = re.compile(r"\nG0 X(\d+(?:\.\d+)?) E[\d.]+[^\n]*\nG0 Y(\d+(?:\.\d+)?) E[\d.]+[^\n]*\nG0 X[\d.]+\n(?:G0 E[\d.]+\n)?"
+                    r"G0 Y1\.5 E[\d.]+[^\n]*\nG0 X18 E[\d.]+")
+
+
+def _one(v):
+    if isinstance(v, list):
+        return v[0] if v else None
+    return v
+
+
+def band(cfg):
+    """(x0, y0, x1, y1) of the load-line band for this machine config, in bed coordinates, or None."""
+    if not isinstance(cfg, dict) or _one(cfg.get("printer_model")) != P1S_MODEL:
+        return None
+    start = _one(cfg.get("machine_start_gcode"))
+    if not isinstance(start, str):
+        return None
+    at = start.find(START)
+    if at < 0:
+        return None
+    m = _MOVES.search(start, at)
+    if m is None or m.start() - at > 400:                   # the moves follow the start move (a heat-up line between)
+        return None
+    x1, y1 = float(m.group(1)), float(m.group(2))
+    if not (X0 < x1 and Y0 < y1):
+        return None
+    return (X0, Y0, x1, y1)
+
+
+def hits(box, b):
+    """True when the box (x0, y0, x1, y1) overlaps the band b."""
+    return box[2] > b[0] and box[0] < b[2] and box[3] > b[1] and box[1] < b[3]
+
+
+def message(front, b):
+    return ("reaches into the nozzle load line that the P1S start G-code draws before the first layer (x %g..%g, y %g..%g): "
+            "its front edge is at y %.1f" % (b[0], b[2], b[1], b[3], front))

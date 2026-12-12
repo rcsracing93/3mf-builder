@@ -286,6 +286,7 @@ _x = _tb[0] + 0.5 - 10.0                        # cube20 right edge 0.5 mm into 
 _y = (_tb[1] + _tb[3]) / 2
 c_("R37 part 0.5 mm into the tower", "R37", GOODT, {M3: sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 )[^ ]+ [^ ]+ ', r"\g<1>%.3f %.3f " % (_x, _y))})
 _w0 = wipetower.estimate_size(_c, 1, 20.0)[0]                  # the plate prints with one filament; Studio sizes the tower for that
+c_("R41 a part at Y 7.6 on the P1S (nozzle load line)", "R41", GOOD, {M3: sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 [^ ]+ )[^ ]+ ', r"\g<1>17.6 ")})
 c_("R37 saved tower 2 mm off the bed", "R37", GOODT, {PS: setk("wipe_tower_x", ["%.3f" % (256 + 2 - _w0)])})
 # R39 bed temperature 0 for the plate type of the file (Cool Plate in GOOD), on a used filament
 c_("R39 bed temperature 0 on the selected plate", "R39", GOOD, {PS: setk("cool_plate_temp", ["0", "0", "0", "0"])})

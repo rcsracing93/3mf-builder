@@ -13,7 +13,8 @@ Rules every type follows (the frame checks them, so a type cannot break them):
     every stroke stays FACE_MARGIN inside the face.
   - Placement (place): every object stays on the bed, outside the printer's bed_exclude_area (from the machine preset; on the P1S
     X 0-18, Y 0-28) and at least FRONT_MARGIN (15 mm) from the front edge, clear of the nozzle load line the start G-code draws
-    there (Y -3 to 1 on the P1S). Objects are packed in rows from the front-left of the free area, GAP apart.
+    there (on the P1S X 18-240, Y 1-11, or Y 1-15 with the 0.6 mm nozzle; rule R41, purgeline.py). Objects are packed in rows
+    from the front-left of the free area, GAP apart.
   - Settings go through the job's own setting checks (names, types, ranges, aliases) like settings a user writes.
 """
 import importlib
