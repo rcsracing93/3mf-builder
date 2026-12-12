@@ -60,11 +60,20 @@ jobs:
           python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version 2.9.2 --build-version 2.9.2 --report slice-report-built-292.json
           python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root --build-version 2.9.2
           python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version 2.9.2 --build-version 2.9.1 --report slice-report-built-291.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: studio-${{ matrix.version }}-report
+          retention-days: 30
           path: |
             slice-report*.json
             mutation-report.json
             gallery/*.svg
+      - name: The G-code this Linux Studio sliced, one file per plate of every example (to compare with a local slice)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: studio-${{ matrix.version }}-gcode
+          retention-days: 14
+          if-no-files-found: error
+          path: slice-work/**/*.gcode
