@@ -45,7 +45,8 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 
 `[temperature_tower] shape = "calibration"` needs no model. The tower has the shape of Bambu Studio's own temperature tower, redrawn
 by the builder: 10 mm bands (up to 15) with the temperature cut into the front, a stepped overhang from 60 to 25 degrees from
-horizontal, a bridge that runs from 30 mm at the front to 15 mm at the back, and a stringing cone in a round hole. The builder turns off the scarf seam and
+horizontal, a bridge that runs from 30 mm at the front to 15 mm at the back, and a stringing cone in a round hole. `rotate = 90`,
+`180` or `270` turns it so the numbers face the right, the back or the left. The builder turns off the scarf seam and
 "alternate extra wall" for the tower, and adds a 5 mm outer brim for warping materials (ASA, ABS, PC, PA, the CF and GF types). Your
 `[settings]` win. The new geometry is validated and test-sliced, not print-tested. Details in [references/job-format.md](references/job-format.md).
 

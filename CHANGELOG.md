@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.5.0 (2026-12-12)
+
+Everything here is validated (built, checked and sliced in a real Bambu Studio), not print-tested.
+
+### Calibration temperature tower: Bambu Studio's shape
+- The tower now has the shape of Bambu Studio's own temperature tower, redrawn by the builder from measurements (no mesh is
+  copied; NOTICE credits Bambu Studio and gaaZolee's tower it derives from).
+- 10 mm bands (was 8 mm), 44.5 x 10 mm footprint, no base plate: band 1 stands on the bed. Up to 15 bands (was 20).
+- Each band: a stepped overhang on the left (60, 45, 30 and 25 degrees from horizontal); a slot open front and back whose
+  bridge runs from 30 mm at the front to 15 mm at the back under a 0.8 mm roof; a 7 mm round hole with a stringing cone in it;
+  a rounded right end; 0.4 mm grooves at the band joints. The two pins and the thin fin are gone.
+- The temperature numbers (our 7-segment digits) sit in the lower middle of the front face. Any range and step still works.
+- Temperature changes are on the first layer of each band (z 10.2, 20.2, ... with 0.2 mm layers).
+- The brim for warping materials, the scarf-seam and extra-wall settings and "your [settings] win" are as in 1.4.0.
+- `rotate = 90`, `180` or `270` turns the tower counter-clockwise (seen from above); the numbers then face the right, the back
+  or the left. Default 0.
+
+### P1S nozzle load line (rule R41)
+- The P1S start G-code draws a load line along the front of the bed before the first layer: X 18 to 240, Y 1 to 11 (Y 1 to 15
+  with the 0.6 mm nozzle). A part that reaches into it is an error in the builder and in the validator. Automatic placement
+  moves a crowded plate behind the line. The band is read from the vendored start G-code; P1S only in this release.
+
+### CI
+- The Studio workflow uploads the G-code that the Linux Studio sliced for every example (kept 14 days) next to the reports;
+  upload-artifact is pinned to a commit hash.
+
+### Files
+- Tower files differ from 1.4.0. Every other example builds byte-identical to 1.4.0.
+
 ## 1.4.0 (2026-11-29)
 
 Everything here is validated (built, checked and sliced in a real Bambu Studio), not print-tested.
