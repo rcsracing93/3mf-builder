@@ -238,5 +238,195 @@ e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((30, 200)) + cube(copie
 check("P1S, one positioned part and 4 automatic ones: builds, the positioned part where it was",
       e == "" and s.objects[0].inst == [[30, 200]], e)
 
+# ---- 7. 1.5.1: the brim and the skirt count (R41) ------------------------------------------------------------------
+# The band is X 18..240, Y 1..11 (0.4 nozzle). A part with a 5 mm outer brim and the 0.1 mm gap prints from 5.1 mm in front of
+# its edge, so its front edge must be at y 16.1 or more. Touching is fine. Front edges below are written as the front edge; the
+# position is the centre of the 20 mm cube, so y = front + 10.
+def jobs(printer, objects, settings=None, **kw):
+    """Like job(), with a [settings] table (a dict of key -> toml text)."""
+    p = os.path.join(tmp, kw.pop("name", "j") + ".toml")
+    version, filament = kw.get("version", "2.9.2"), kw.get("filament", "Bambu PLA Basic @BBL P1S 0.4 nozzle")
+    process = kw.get("process", "0.20mm Standard @BBL X1C")
+    with open(p, "w") as fh:
+        fh.write('studio = "%s"\nprinter = "%s"\nprocess = "%s"\n' % (version, printer, process))
+        if settings:
+            fh.write("[settings]\n" + "".join("%s = %s\n" % kv for kv in sorted(settings.items())))
+        fh.write('[[filament]]\npreset = "%s"\ncolor = "#808080"\n%s' % (filament, objects))
+    return p
+
+
+def cubeo(front, settings=None, mesh=CUBE, name="Cube", plate=1):
+    """A 20 mm part with its front edge at y `front`, centred on x 128, with optional [object.settings]."""
+    s = '[[object]]\nname = "%s"\nposition = [128.0, %r]\n' % (name, front + 10.0)
+    if plate != 1:
+        s += "plate = %d\n" % plate
+    if settings:
+        s += "[object.settings]\n" + "".join("%s = %s\n" % kv for kv in sorted(settings.items()))
+    return s + '[[object.part]]\nmesh = "%s"\n' % mesh
+
+
+P = "Bambu Lab P1S 0.4 nozzle"
+OUTER = {"brim_type": '"outer_only"', "brim_width": "5", "brim_object_gap": "0.1"}
+_n = [0]
+
+
+def run(printer, objects, settings=None, **kw):
+    _n[0] += 1
+    kw["name"] = "br%d" % _n[0]
+    return build_errors(jobs(printer, objects, settings, **kw), "br%d.3mf" % _n[0])
+
+
+e, s = run(P, cubeo(11.0), OUTER)
+check("(a) P1S, a 5 mm outer brim, front edge at y 11: R41 names the brim and says y 16.1",
+      "R41" in e and "load line" in e and "brim" in e and "y 16.1 or more" in e and "position" in e, e)
+e, s = run(P, cubeo(16.1), OUTER)
+check("(b) the same part with its front edge at y 16.1 (11 + 5 + 0.1): builds, touching is clear", e == "", e)
+e, s = run(P, cubeo(16.1 - 0.05), OUTER)
+check("(b) front edge at y 16.05: R41", "R41" in e and "y 16.1 or more" in e, e)
+e, s = run(P, cubeo(16.1 - 1e-12), OUTER)
+check("(float) a grown front edge at 16.1 - 1e-12: no R41", e == "", e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), OUTER, filament="Bambu PLA Basic @BBL X1C")
+check("(g) X1 Carbon, the same brim at y 11: no R41", "R41" not in e, e)
+
+# each brim type
+for kind, margin5 in (("outer_only", True), ("outer_and_inner", True), ("brim_ears", True), ("inner_only", False), ("no_brim", False)):
+    e, s = run(P, cubeo(11.0), dict(OUTER, brim_type='"%s"' % kind))
+    check("brim_type %s, front edge at y 11: %s" % (kind, "R41 naming the brim" if margin5 else "builds (no brim outside the part)"),
+          ("R41" in e and "brim" in e and "y 16.1 or more" in e) if margin5 else e == "", e)
+e, s = run(P, cubeo(11.0), dict(OUTER, brim_width="0"))
+check("outer_only with brim_width 0: no margin, builds", e == "", e)
+
+# automatic placement with a brim
+B19 = box_stl(20.0, 19.0, 5.0, "b19.stl")
+e, s = run(P, obj(B19, copies=100), OUTER)
+fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
+check("(c) P1S, 100 boxes 20 x 19 mm (235 mm deep) with an outer brim: moved behind y 16.1 (lowest front %r)" % (min(fr) if fr else None),
+      e == "" and fr and min(fr) >= 16.1 - 1e-6 and min(fr) < 16.1 + 1e-6, e)
+check("(c) ... and the back row is on the bed", s is not None and max(y + s.objects[0].d / 2 for _x, y in s.objects[0].inst) <= 256 + 1e-9)
+e, s = run(P, obj(B19, copies=100), {"brim_type": '"no_brim"'})
+fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
+check("(c) the same grid without a brim: front edge at y 11 as before", e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:1]))
+e, s = run(P, obj(CUBE, copies=100), OUTER)
+check("(c) P1S, 100 cubes (245 mm deep) with an outer brim: no room behind the band, R41 (not moved off the bed)",
+      "R41" in e and "does not fit" not in e and "brim" in e, e)
+e, s = run(P, obj(CUBE, copies=100), {"brim_type": '"no_brim"'})
+check("(c) the same 100 cubes without a brim: still builds (front edge 11)", e == "", e)
+
+# skirt
+SK = {"skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "1"}
+e, s = run(P, cubeo(11.0), SK)
+check("skirt, per object (2 loops, 3 mm, 0.5 mm line = 4 mm), front edge 11: R41 naming the skirt and y 15",
+      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
+e, s = run(P, cubeo(15.0), SK)
+check("skirt, per object, front edge at y 15: builds", e == "", e)
+e, s = run(P, cubeo(11.0), dict(SK, skirt_loops="0"))
+check("skirt_loops 0: no margin", e == "", e)
+SKC = dict(SK, skirt_per_object="0")
+e, s = run(P, cubeo(50.0, name="Back") + cubeo(12.0, name="Front"), SKC)
+check("skirt, combined: the front part decides (R41, names Front and y 15)", "R41" in e and "skirt" in e and "Front" in e and "y 15 or more" in e, e)
+e, s = run(P, cubeo(50.0, name="Back") + cubeo(15.0, name="Front"), SKC)
+check("skirt, combined: the front part at y 15: builds", e == "", e)
+e, s = run(P, obj(B19, copies=100), SKC)
+fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
+check("skirt, combined, automatic grid 235 mm deep: moved behind y 15 (lowest front %r)" % (min(fr) if fr else None),
+      e == "" and fr and abs(min(fr) - 15.0) < 1e-6, e)
+
+# an object's own setting wins
+e, s = run(P, cubeo(11.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
+check("override: process no_brim, object outer_only: R41", "R41" in e and "brim" in e, e)
+e, s = run(P, cubeo(11.0, {"brim_type": '"no_brim"'}), OUTER)
+check("override: process outer_only, object no_brim: builds", e == "", e)
+
+# 0.6 nozzle: the band reaches y 15
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.1), OUTER, **N06)
+check("P1S 0.6 nozzle with a brim, front edge 20.1 (15 + 5.1): builds", e == "", e)
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.0), OUTER, **N06)
+check("P1S 0.6 nozzle with a brim, front edge 20.0: R41, y 20.1", "R41" in e and "y 20.1 or more" in e, e)
+
+# auto_brim (the Studio default): a warning, never an error
+e, s = run(P, cubeo(11.0))
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("(h) auto_brim (default), front edge at y 11: builds with one warning naming 5.1 mm and the plate",
+      e == "" and len(ws) == 1 and "5.1" in ws[0] and "plate 1" in ws[0] and "auto_brim" in ws[0] and "no_brim" in ws[0], (e, ws))
+e, s = run(P, cubeo(16.1))
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("(h) auto_brim, front edge at y 16.1: no warning", e == "" and not ws, (e, ws))
+e, s = run(P, cubeo(11.0), {"brim_type": '"no_brim"'})
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("(h) no_brim, front edge at y 11: no warning", e == "" and not ws, (e, ws))
+e, s = run(P, cubeo(11.0, {"brim_type": '"auto_brim"'}) + cubeo(60.0, name="Far"), {"brim_type": '"no_brim"'})
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("(h) object auto_brim at y 11 over a no_brim process: one warning, for that object only", e == "" and len(ws) == 1 and "Cube" in ws[0], (e, ws))
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), filament="Bambu PLA Basic @BBL X1C")
+check("(h) X1 Carbon, auto_brim: no load-line warning", e == "" and not [w for w in s.warnings if "load line" in w], e)
+
+# the validator
+def r41(rep):
+    return [str(f) for f in rep.errors if f.rule == "R41"]
+
+
+def r41w(rep):
+    return [str(f) for f in rep.warnings if f.rule == "R41"]
+
+
+def built(name, objects, settings=None, **kw):
+    out = os.path.join(tmp, name + ".3mf")
+    package.build(load_job(jobs(P, objects, settings, name=name, **kw)), out)
+    return out
+
+
+GB = built("vbrim", cubeo(40.0), OUTER)
+rep = validate.validate(moved(GB, 23.0, "vb13.3mf"), mode="strict")
+check("(d) validator: outer brim, part with its front edge at y 13: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep) or [str(f) for f in rep.findings][:3])
+rep = validate.validate(moved(GB, 26.1, "vb161.3mf"), mode="strict")
+check("(d) validator: the same part at y 16.1: no R41", not r41(rep) and not r41w(rep), r41(rep) + r41w(rep))
+rep = validate.validate(moved(GB, 26.05, "vb1605.3mf"), mode="strict")
+check("(d) validator: the same part at y 16.05: R41", len(r41(rep)) == 1, r41(rep))
+GBX = os.path.join(tmp, "vbrimx.3mf")
+package.build(load_job(jobs("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(40.0), OUTER, name="vbrimx", filament="Bambu PLA Basic @BBL X1C")), GBX)
+rep = validate.validate(moved(GBX, 21.0, "vbx.3mf"), mode="strict")
+check("(g) validator: X1 Carbon with a brim at y 11: no R41", not r41(rep) and not r41w(rep), r41(rep))
+GO = built("vover1", cubeo(40.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
+rep = validate.validate(moved(GO, 21.0, "vo1.3mf"), mode="strict")
+check("validator override: project no_brim, object outer_only: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
+GO2 = built("vover2", cubeo(40.0, {"brim_type": '"no_brim"'}), OUTER)
+rep = validate.validate(moved(GO2, 21.0, "vo2.3mf"), mode="strict")
+check("validator override: project outer_only, object no_brim: no R41", not r41(rep) and not r41w(rep), r41(rep))
+GS = built("vskirt", cubeo(40.0), SK)
+rep = validate.validate(moved(GS, 21.0, "vs11.3mf"), mode="strict")
+check("validator: a skirt (4 mm), front edge at y 11: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GS, 25.0, "vs15.3mf"), mode="strict")
+check("validator: a skirt, front edge at y 15: no R41", not r41(rep), r41(rep))
+GA = built("vauto", cubeo(40.0))
+rep = validate.validate(moved(GA, 21.0, "va11.3mf"), mode="strict")
+check("validator, strict: auto_brim (default), front edge at y 11: no R41 finding at all (the builder warns, the validator does not)",
+      not [f for f in rep.findings if f.rule == "R41"], [str(f) for f in rep.findings if f.rule == "R41"])
+rep = validate.validate(moved(GA, 26.1, "va161.3mf"), mode="strict")
+check("validator, strict: auto_brim, front edge at y 16.1: no R41 finding", not [f for f in rep.findings if f.rule == "R41"])
+
+# a job without brim or skirt keeps today's placement
+e, s = run(P, obj(CUBE, copies=4), {"brim_type": '"no_brim"'})
+check("no_brim, 4 cubes: centred as before", s is not None and abs(sum(y for _x, y in s.objects[0].inst) / 4 - 128) < 1e-9, e)
+
+# the purgeline helpers (after the behaviour checks, so a base run prints those first)
+_margin = getattr(purgeline, "margin", None)
+if _margin is None:
+    check("purgeline.margin exists", False)
+else:
+    def lookup(d):
+        return lambda k: d.get(k)
+    m, label = _margin(lookup({"brim_type": ["outer_only"], "brim_width": ["5"], "brim_object_gap": 0.1}))
+    check("purgeline.margin: list and string values (outer_only, 5, 0.1) give 5.1 and a label", abs(m - 5.1) < 1e-9 and "brim" in label, (m, label))
+    m, label = _margin(lookup({"skirt_loops": "2", "skirt_distance": "3", "initial_layer_line_width": "0.5"}))
+    check("purgeline.margin: a skirt of 2 loops at 3 mm and 0.5 mm gives 4", abs(m - 4.0) < 1e-9 and "skirt" in label, (m, label))
+    m, label = _margin(lookup({"skirt_loops": "2", "skirt_distance": "3", "nozzle_diameter": ["0.4"]}))
+    check("purgeline.margin: no line width: 2 x nozzle (0.8) per loop, 3 + 1.6", abs(m - 4.6) < 1e-9, (m, label))
+    m, label = _margin(lookup({"brim_type": "auto_brim", "brim_width": "5", "brim_object_gap": "0.1"}))
+    check("purgeline.margin: auto_brim gives 0 (and auto_width gives 5.1)",
+          m == 0 and label is None and abs(purgeline.auto_width(lookup({"brim_type": "auto_brim", "brim_width": "5", "brim_object_gap": "0.1"})) - 5.1) < 1e-9, (m, label))
+    m, label = _margin(lookup({"brim_type": "outer_only", "brim_width": "5", "brim_object_gap": "0.1", "skirt_loops": "1", "skirt_distance": "2",
+                               "initial_layer_line_width": "0.5"}))
+    check("purgeline.margin: brim and skirt add up (5.1 + 2.5)", abs(m - 7.6) < 1e-9, (m, label))
+
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

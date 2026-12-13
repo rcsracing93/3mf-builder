@@ -56,6 +56,92 @@ def hits(box, b):
     return box[2] > b[0] + EPS and box[0] < b[2] - EPS and box[3] > b[1] + EPS and box[1] < b[3] - EPS
 
 
-def message(front, b):
-    return ("reaches into the nozzle load line that the P1S start G-code draws before the first layer (x %g..%g, y %g..%g): "
-            "its front edge is at y %.1f" % (b[0], b[2], b[1], b[3], front))
+def message(front, b, label=None, grow=0.0):
+    """The text for a part whose front edge is at y `front`. With a brim or skirt (label, grow mm) the printed edge is `grow` further front."""
+    s = ("reaches into the nozzle load line that the P1S start G-code draws before the first layer (x %g..%g, y %g..%g): "
+         "its front edge is at y %.1f" % (b[0], b[2], b[1], b[3], front))
+    if label and grow > 0:
+        s += ", and with %s the first layer reaches y %.1f" % (label, front - grow)
+    return s
+
+
+# ---- brim and skirt (1.5.1) ---------------------------------------------------------------------------------
+# A brim or a skirt is printed on the first layer, so it can reach the load line from outside the part. `get(key)` returns the
+# effective value of a setting (the object's own value first, then the process or project value), as a string, a number or a
+# one-element list; None when it is not known.
+
+def _num(v):
+    v = _one(v)
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _word(v):
+    v = _one(v)
+    return None if v is None else str(v).strip()
+
+
+_BRIM_NAMES = {"outer_only": "outer brim", "outer_and_inner": "outer and inner brim", "brim_ears": "brim with ears"}
+
+
+def brim_margin(get):
+    """(mm, label): how far a brim reaches beyond the part. outer_only, outer_and_inner and brim_ears: brim_object_gap + brim_width
+    (when the width is above 0). inner_only and no_brim: 0. auto_brim: 0 here (see auto_width)."""
+    kind = _word(get("brim_type"))
+    width = _num(get("brim_width"))
+    gap = _num(get("brim_object_gap")) or 0.0
+    if kind in _BRIM_NAMES and width is not None and width > 0:
+        return max(gap, 0.0) + width, "a %g mm %s (brim_type %s, brim_width %g, brim_object_gap %g)" % (width, _BRIM_NAMES[kind], kind, width, gap)
+    return 0.0, None
+
+
+def auto_width(get):
+    """The widest brim Studio may add for brim_type auto_brim, or 0.0 for another brim type. Brim.cpp is not vendored; the job's own
+    brim width is the bound (head REVIEW-P0 Q3)."""
+    if _word(get("brim_type")) != "auto_brim":
+        return 0.0
+    width = _num(get("brim_width"))
+    if width is None or width <= 0:
+        return 0.0
+    return max(_num(get("brim_object_gap")) or 0.0, 0.0) + width
+
+
+def skirt_margin(get):
+    """(mm, label): skirt_distance + skirt_loops x initial_layer_line_width when skirt_loops is above 0, else 0."""
+    loops = _num(get("skirt_loops"))
+    if loops is None or loops <= 0:
+        return 0.0, None
+    dist = max(_num(get("skirt_distance")) or 0.0, 0.0)
+    line = _num(get("initial_layer_line_width"))
+    if line is None or line <= 0:
+        # Studio's automatic first layer line width is not vendored; 2 x the nozzle diameter is a stated upper bound.
+        line = 2.0 * (_num(get("nozzle_diameter")) or 0.0)
+    return dist + loops * line, "a skirt (skirt_loops %g, skirt_distance %g, first layer line width %g)" % (loops, dist, line)
+
+
+def per_object_skirt(get):
+    """True when each object gets its own skirt (skirt_per_object 1, the Studio default), False for one skirt round the plate."""
+    v = _word(get("skirt_per_object"))
+    return v is None or v.lower() not in ("0", "false")
+
+
+def margin(get, skirt=True):
+    """(mm, label): the front margin of one object. Brim and skirt together add up (conservative: the skirt may be laid outside
+    the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin)."""
+    bm, bl = brim_margin(get)
+    sm, sl = skirt_margin(get) if skirt else (0.0, None)
+    labels = [x for x in (bl, sl) if x]
+    return bm + sm, " and ".join(labels) if labels else None
+
+
+def grown(box, m):
+    """The box (x0, y0, x1, y1) grown by m mm on every side."""
+    return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
+
+
+def auto_message(what, front, b, width, hard=0.0):
+    return ("brim_type is auto_brim, and Studio may add a brim of up to %g mm to %s over the nozzle load line (x %g..%g, y %g..%g; its "
+            "front edge is at y %.1f). The job does not show what Studio will choose. Set brim_type = \"no_brim\", or put the front edge at "
+            "y %g or more" % (width, what, b[0], b[2], b[1], b[3], front, b[3] + hard + width))

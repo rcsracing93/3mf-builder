@@ -142,10 +142,11 @@ def load_geometry(job, bed, height):
     return objs, errs, warns
 
 
-def layout(objs, bed, errs, keep_out=None):
+def layout(objs, bed, errs, keep_out=None, combined=None):
     """Assign (plate, x, y) per instance, in the bed coordinates of the printable area (the same on every plate). Returns plates count.
-    keep_out: the P1S load-line band (purgeline.band, bed coordinates); a centred group that reaches into it moves back until
-    its front edge is at the band's back edge, when it still fits on the bed (R41 reports the rest)."""
+    keep_out: the P1S load-line band (purgeline.band, bed coordinates); a centred group whose boxes, grown by their brim or skirt
+    margin (ob.grow; combined: {plate: (mm, label)} for a skirt round the plate), reach into it moves back until the front-most
+    grown edge is at the band's back edge, when the part boxes still fit on the bed (R41 reports the rest)."""
     nplates = 0
     for ob in objs:
         nplates = max(nplates, ob.src["plate"])
@@ -188,8 +189,20 @@ def layout(objs, bed, errs, keep_out=None):
         if keep_out is not None:
             front = cy - th / 2.0
             group = (cx - tw / 2.0, front, cx + tw / 2.0, front + th)
-            if purgeline.hits(group, keep_out) and keep_out[3] + th <= bed[3] + 1e-9:
-                gy = keep_out[3] + th / 2.0                 # behind the load line (R41)
+            # every box grown by its brim or skirt margin (0 without one: then this is the plain group box test)
+            sk = (combined or {}).get(k, (0.0, None))[0]
+            hit = purgeline.hits(group, keep_out) or (sk > 0 and purgeline.hits(purgeline.grown(group, sk), keep_out))
+            lift = sk                                       # how far the front-most grown edge is in front of the part boxes
+            for _s, px, py, ob in place:
+                m = getattr(ob, "grow", 0.0)
+                if m > 0:
+                    x0 = cx - tw / 2.0 + px
+                    hit = hit or purgeline.hits(purgeline.grown((x0, front + py, x0 + ob.w, front + py + ob.d), m), keep_out)
+                    lift = max(lift, m - py)
+            if hit:
+                need = keep_out[3] + th / 2.0 + lift        # behind the load line (R41): the front-most grown edge on its back edge
+                if need + th / 2.0 <= bed[3] + 1e-9:
+                    gy = need
         for slot, px, py, ob in place:
             slot[0] = cx - tw / 2.0 + px + ob.w / 2.0
             slot[1] = gy - th / 2.0 + py + ob.d / 2.0
@@ -209,18 +222,79 @@ def layout(objs, bed, errs, keep_out=None):
     return nplates
 
 
-def load_line_collisions(objs, keep_out, errs):
-    """R41: on the P1S no part may reach into the nozzle load line at the front of the bed (purgeline.py)."""
+def set_margins(job, objs, mcfg):
+    """Brim and skirt margins for R41 (purgeline.py): sets ob.grow / ob.grow_label (the object's own brim, and its own skirt when
+    skirts are per object) and ob.auto (the widest brim Studio may add for auto_brim). Returns {plate: (mm, label)} for a skirt
+    round the whole plate (skirt_per_object 0; process values only). An object's own setting wins over the process value."""
+    ps = job.profiles
+    pcfg = ps.resolve("process", job.process)[0]
+    defaults = getattr(ps, "defaults", {}) or {}
+
+    def process_get(key):
+        for src in (job.settings, pcfg):
+            if key in src:
+                return src[key]
+        if key == "nozzle_diameter":
+            return mcfg.get(key)
+        return defaults.get(key)
+
+    combined = {}
+    plate_skirt = purgeline.skirt_margin(process_get) if not purgeline.per_object_skirt(process_get) else (0.0, None)
+    for ob in objs:
+        so = ob.src["settings"]
+
+        def get(key, so=so):
+            return so[key] if key in so else process_get(key)
+
+        ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.per_object_skirt(get))
+        ob.auto = purgeline.auto_width(get)
+        if plate_skirt[0] > 0:
+            combined[ob.src["plate"]] = plate_skirt
+    return combined
+
+
+def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
+    """R41: on the P1S no part may reach into the nozzle load line at the front of the bed (purgeline.py). A part counts with the
+    brim or skirt it prints (ob.grow). With warns, an auto_brim object that Studio's brim might push over the line gets a warning."""
     if keep_out is None:
         return
+    flagged = set()
     for ob in objs:
+        grow = getattr(ob, "grow", 0.0)
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
-            if purgeline.hits(box, keep_out):
+            if purgeline.hits(purgeline.grown(box, grow), keep_out):
                 errs.append("R41 plate %d: [[object]] #%d (%s)%s %s. Move it with position = [x, y] so its front edge is at y %g or more, "
                             "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
                                                                     (" instance %d" % n) if len(ob.inst) > 1 else "",
-                                                                    purgeline.message(box[1], keep_out), keep_out[3]))
+                                                                    purgeline.message(box[1], keep_out, ob.grow_label, grow),
+                                                                    keep_out[3] + grow))
+                flagged.add(id(ob))
+                break
+    for k, (sk, label) in sorted((combined or {}).items()):
+        boxes = [(y - ob.d / 2.0, ob, (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0))
+                 for ob in objs if ob.src["plate"] == k for (x, y) in getattr(ob, "inst", [])]
+        if not boxes:
+            continue
+        union = (min(b[2][0] for b in boxes), min(b[2][1] for b in boxes), max(b[2][2] for b in boxes), max(b[2][3] for b in boxes))
+        if purgeline.hits(purgeline.grown(union, sk), keep_out):
+            front, ob, _b = min(boxes, key=lambda t: t[0])
+            errs.append("R41 plate %d: the skirt round all objects on the plate (the front-most is [[object]] #%d (%s)) %s. Move it with "
+                        "position = [x, y] so its front edge is at y %g or more, or put fewer objects on the plate, or set skirt_per_object = 1." % (
+                            k, ob.index, ob.name, purgeline.message(front, keep_out, label, sk), keep_out[3] + sk))
+    if warns is None:
+        return
+    for ob in objs:
+        wide = getattr(ob, "auto", 0.0)
+        if wide <= 0 or id(ob) in flagged:
+            continue
+        grow = getattr(ob, "grow", 0.0)
+        for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
+            box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
+            if purgeline.hits(purgeline.grown(box, grow + wide), keep_out):
+                warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
+                    ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
+                    purgeline.auto_message("the part", box[1], keep_out, wide, grow)))
                 break
 
 
@@ -465,8 +539,9 @@ def build(job, out_path=None):
     nplates = 0
     keep_out = purgeline.band(mcfg)                         # bed coordinates, like the instance positions
     if not errs:
-        nplates = layout(objs, bed, errs, keep_out)
-        load_line_collisions(objs, keep_out, errs)
+        combined = set_margins(job, objs, mcfg) if keep_out is not None else None
+        nplates = layout(objs, bed, errs, keep_out, combined)
+        load_line_collisions(objs, keep_out, errs, warns, combined)
     if errs:
         raise JobError(errs)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}

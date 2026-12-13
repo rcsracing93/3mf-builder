@@ -633,7 +633,19 @@ def check_load_line(pkg, rep, cfg):
     cols = colum_count(nplates)
     sx = (bed[2] - bed[0]) * (1 + LOGICAL_PLATE_GAP)
     sy = (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
+    # 1.5.1: the brim and the skirt count. An object's own setting (model_settings.config) wins over the project value.
+    from . import rules_package as rp
+    # a scratch report: R25 (missing file) is reported by the package rules
+    ms = rp.parse_model_settings(pkg, Report()) if pkg.has("Metadata/model_settings.config") else None
+    meta = {o["id"]: o["meta"] for o in (ms or {}).get("objects", [])}
+
+    def getter(wid):
+        so = meta.get(wid, {})
+        return lambda key: so[key] if key in so else cfg.get(key)
+
+    plate_skirt = purgeline.skirt_margin(cfg.get) if not purgeline.per_object_skirt(cfg.get) else (0.0, None)
     done = set()
+    per_plate = {}
     for it in insts:
         if not it.get("printable", True):
             continue
@@ -641,10 +653,25 @@ def check_load_line(pkg, rep, cfg):
         ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
         (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
         box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
-        if purgeline.hits(box, band) and (k, it["wid"]) not in done:
-            done.add((k, it["wid"]))
-            rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line" % (
-                box[0], box[2], box[1], box[3], purgeline.message(box[1], band)))
+        per_plate.setdefault(k, []).append((it["wid"], box))
+        get = getter(it["wid"])
+        grow, label = purgeline.margin(get, skirt=purgeline.per_object_skirt(get))
+        if purgeline.hits(purgeline.grown(box, grow), band):
+            if (k, it["wid"]) not in done:
+                done.add((k, it["wid"]))
+                rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
+                        "Move it so its front edge is at y %g or more" % (box[0], box[2], box[1], box[3],
+                                                                         purgeline.message(box[1], band, label, grow), band[3] + grow))
+    # auto_brim: no finding here. Every Studio-saved P1S file carries auto_brim, and a validator warning becomes an error in strict
+    # mode; the builder warns instead (package.load_line_collisions).
+    if plate_skirt[0] > 0:
+        for k, parts in sorted(per_plate.items()):
+            union = (min(b[0] for _w, b in parts), min(b[1] for _w, b in parts), max(b[2] for _w, b in parts), max(b[3] for _w, b in parts))
+            if purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
+                rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is "
+                        "printed over that line. Move the parts so the front edge is at y %g or more" % (
+                            union[0], union[2], union[1], union[3], purgeline.message(union[1], band, plate_skirt[1], plate_skirt[0]),
+                            band[3] + plate_skirt[0]))
 
 
 def _range_filaments(pkg, rm, plate_map, n):

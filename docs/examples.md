@@ -1085,6 +1085,16 @@ Plates
 Calibration print: flow, 5 objects
   meaning: each pad prints with its label as the object flow ratio; effective flow = filament flow ratio x label
   ratios: 0.90, 0.95, 1.00, 1.05, 1.10
+
+warning: R41 plate 1: [[object]] #1 (Flow 0.90): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #2 (Flow 0.95): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #3 (Flow 1.00): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #4 (Flow 1.05): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #5 (Flow 1.10): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
 ```
 
 ## calib_pa
@@ -1143,6 +1153,10 @@ Layer G-code (7 steps)
   plate 1  z 20.2  gcode M900 K0.04
   plate 1  z 25.2  gcode M900 K0.05
   plate 1  z 30.2  gcode M900 K0.06
+
+warning: R41 plate 1: [[object]] #1 (PA tower): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #2 (PA labels): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
 ```
 
 ## calib_mvs
@@ -1202,6 +1216,8 @@ Calibration print: mvs, 1 object
   layer_height_mm: 0.2
   line_width_mm: 0.42
   outer_wall_speeds_mm_per_s: 132.6, 159.12, 185.64, 212.16, 238.68, 265.2, 291.72, 318.24, 344.75, 371.27, 397.79
+
+warning: R41 plate 1: [[object]] #1 (MVS tube): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
 ```
 
 ## calib_tolerance
@@ -1255,6 +1271,22 @@ Calibration print: tolerance, 10 objects
   clearances: 0.1, 0.15, 0.2, 0.25, 0.3
   depth: 6
   size: 10
+
+warning: R41 plate 1: [[object]] #1 (Hole 0.1): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #2 (Peg 0.1): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #3 (Hole 0.15): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #4 (Peg 0.15): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #5 (Hole 0.2): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #6 (Peg 0.2): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #7 (Hole 0.25): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
+
+warning: R41 plate 1: [[object]] #8 (Peg 0.25): brim_type is auto_brim, and Studio may add a brim of up to 5.1 mm to the part over the nozzle load line (x 18..240, y 1..11; its front edge is at y 16.0). The job does not show what Studio will choose. Set brim_type = "no_brim", or put the front edge at y 16.1 or more.
 ```
 
 ## recipe_visible_face
