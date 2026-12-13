@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.1 (2026-12-13)
+
+### P1S nozzle load line (rule R41)
+- R41 counts the brim and skirt. A part with an outer brim (`outer_only`, `outer_and_inner`, `brim_ears`) needs
+  `brim_object_gap` + `brim_width` more room; a skirt needs `skirt_distance` + `skirt_loops` x `initial_layer_line_width`.
+  An object's own setting wins over the process value.
+- With `auto_brim` (the Studio default) there is no error; the builder warns when the part plus the possible brim reaches
+  the band. The validator does not report `auto_brim`.
+- The automatic move behind the band no longer lands on a positioned part or the prime tower; R41 says so instead.
+- The calibration grid with a brim on the 0.6 mm nozzle clears the band: it starts at 15 mm, or at the band plus the
+  brim and skirt when that is more.
+
+### Files
+- Every example builds byte-identical to 1.5.0.
+
 ## 1.5.0 (2026-12-12)
 
 Everything here is validated (built, checked and sliced in a real Bambu Studio), not print-tested.
