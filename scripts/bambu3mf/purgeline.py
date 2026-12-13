@@ -1,26 +1,53 @@
-"""The nozzle load line at the front of the P1S bed (rule R41, 1.5.0). Stdlib only.
+"""The lines a Bambu start G-code draws on the plate before the first layer (rule R41; 1.5.0 P1S, 1.5.2 every Bambu printer).
+Stdlib only.
 
-Before the first layer the P1S start G-code (vendored machine_start_gcode, section "nozzle load line", the same in Studio
-2.8.2, 2.9.1 and 2.9.2) draws a line along the front of the bed:
+Before the first layer some Bambu start G-codes (vendored machine_start_gcode, the same in Studio 2.8.2, 2.9.1 and 2.9.2) draw
+lines on the plate. A part (or its brim or skirt) that reaches into such a line is printed over it. The lines are read from the
+start G-code moves with five fixed patterns, each anchored to its own start move (no G-code interpreter; `{if}` and F
+expressions are not evaluated; the numbers come from the moves):
 
-    G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
-    G0 X240 E15 ...        along Y 1.0               (0.6 mm nozzle: E25)
-    G0 Y11 E0.700 ...      up at X 240                (0.6 mm nozzle: up to Y 15)
-    G0 Y1.5 E0.700         back down to Y 1.5
-    G0 X18 E15 ...         along Y 1.5
+  LOAD   P1S, P1P, X1, X1 Carbon, X1E: the nozzle load line along the front.
+             G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
+             G0 E.. F300 / G0 X240 E15 / G0 Y11 E0.700 / G0 X239.5 / G0 Y1.5 E0.700 / G0 X18 E15 (P1; the X1 returns with
+             G0 X231 E.. / M400). 0.6 mm nozzle: up to Y 15. 0.8 mm nozzle: from Y 0.5, with a turn at X 129 each way.
+  PURGE  X1, X1 Carbon, X1E 0.4: the final purge line, X 18..239, Y 2.5..12 ("G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position").
+  XCALI  X1 family, drawn only when a calibration runs (counted: BUILD question 1): the extrinsic and extruder calibration lines and
+         the handeye test lines, X 18..231, Y 1.5..12, between "M1002 judge_flag extrude_cali_flag / M622 J1" and its M623.
+  BACK   X1E 0.2, 0.6, 0.8: an L at the back right, X 128..253 at Y 252.5..253 and X 252.5..253 at Y 128..253 (two boxes).
+  ACALI  A1, drawn only when flow calibration runs: a line along Y 1 from X 108 to X 153 at Z 0.3 (box height: A1_HALF_WIDTH).
 
-A part that reaches into the band from X 18 to that X, Y 1 to that Y is printed over the line. The band is read from these moves
-in the machine config (0.2 and 0.4 mm nozzles: X 18..240, Y 1..11; 0.6 mm: X 18..240, Y 1..15). It is used only when the
-printer model is the P1S and the start G-code holds the moves in this order, so a changed start G-code or another printer gets
-no band. 1.5.0 covers the P1S only.
+Front boxes (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
+and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..153 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
+H2D, H2D Pro, H2S, H3C, P2S, P3C, X2D) draw their line off the plate (Y 0 or less) or in a firmware macro (G130): no box.
+A start G-code where an anchor is present but its moves are not as above gives no box at all (never a guess); a start G-code
+without any anchor gives no box and no error.
 """
 import re
 
-P1S_MODEL = "Bambu Lab P1S"
-START = "G1 X18.0 Y1.0 Z0.8"
-X0, Y0 = 18.0, 1.0
-_MOVES = re.compile(r"\nG0 X(\d+(?:\.\d+)?) E[\d.]+[^\n]*\nG0 Y(\d+(?:\.\d+)?) E[\d.]+[^\n]*\nG0 X[\d.]+\n(?:G0 E[\d.]+\n)?"
-                    r"G0 Y1\.5 E[\d.]+[^\n]*\nG0 X18 E[\d.]+")
+N = r"(\d+(?:\.\d+)?)"
+_LOAD = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000;Move to start position\n")
+_LOAD_MOVES = re.compile(r"\nG0 E[\d.]+ F300\n(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+[^\n]*\n"
+                         r"G0 X[\d.]+\n(?:G0 E[\d.]+\n)?G0 Y1\.5 E[\d.]+[^\n]*\n"
+                         r"(?:(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X18 E[\d.]+|G0 X[\d.]+ E[\d.]+[^\n]*\nM400)")
+_PURGE = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000\.0;Move to start position\n")
+_PURGE_MOVES = re.compile(r"G1 E\{[^}\n]*\} F1800\nM109 S\{[^}\n]*\}\nG1 Z0\.2\nG0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+")
+_BACK = re.compile(r"\nG1 X" + N + r" Y" + N + r" Z0\.2 F24000\.0;Move to start position\n")
+_BACK_MOVES = re.compile(r"G1 E\{[^}\n]*\} F1800\nM109 S\{[^}\n]*\}\nG0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+\nG0 X" + N +
+                         r"\nG0 Y" + N + r" E[\d.]+\nG0 X" + N + r" E[\d.]+")
+_XCALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*\n\s*M1002 gcode_claim_action : 8\n")
+_XJ0 = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J0\n\s*G0 X" + N + r" Y" + N + r" F30000\n(?:\s*G0 X[\d.]+ E[\d.]+[^\n]*\n)?"
+                  r"\s*G0 X" + N + r" E[\d.]+[^\n]*\nM623")
+_HANDEYE = re.compile(r"\n;=========== handeye calibration =+\nM1002 judge_flag extrude_cali_flag\nM622 J1\n")
+_ACALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*G90\n\s*G1 X" + N + r" Y" + N + r" F30000\n\s*G91\n\s*G1 Z-?[\d.]+ F1200\n"
+                    r"\s*G90\n\s*M83\n((?:\s*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)")
+_XY = re.compile(r"\b([XY])(-?\d+(?:\.\d+)?)\b")
+
+# The A1 flow-calibration line is one line along X, so it needs a height. Its first leg, G0 X128 E10 from X 108, lays 10 mm of
+# 1.75 mm filament (24.05 mm3) over 20 mm: 1.2 mm2 per mm, 4.0 mm wide at its height of 0.3 mm. Half of that on each side of
+# Y 1, cut at the plate front (y 0): Y 0..3 (head REVIEW-P0 D1). The later 5 mm legs (E 0.3742) are about 0.6 mm wide.
+A1_HALF_WIDTH = 2.0
+
+FRONT, BACK_RIGHT = "front", "back-right"
 
 
 def _one(v):
@@ -29,23 +56,113 @@ def _one(v):
     return v
 
 
-def band(cfg):
-    """(x0, y0, x1, y1) of the load-line band for this machine config, in bed coordinates, or None."""
-    if not isinstance(cfg, dict) or _one(cfg.get("printer_model")) != P1S_MODEL:
+def _block_box(text, at):
+    """Box of every literal X and Y on the G0/G1 lines from `at` to the M623 that closes the first M622 after it, or None."""
+    depth = 0
+    xs, ys = [], []
+    for line in text[at:].split("\n"):
+        s = line.split(";", 1)[0].strip()
+        if s.startswith("M622"):
+            depth += 1
+        elif s.startswith("M623"):
+            depth -= 1
+            if depth <= 0:
+                break
+        elif re.match(r"G[01]\b", s):
+            for k, v in _XY.findall(s):
+                (xs if k == "X" else ys).append(float(v))
+    if not xs or not ys or depth > 0:
         return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _union(a, b):
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
+def lines(cfg):
+    """[(box, where, what)] for this machine config, front box first: box (x0, y0, x1, y1) in bed coordinates, where FRONT or
+    BACK_RIGHT, what the line's name for messages. [] when the start G-code draws no line on the plate, or when a line's moves
+    cannot be read."""
+    if not isinstance(cfg, dict):
+        return []
     start = _one(cfg.get("machine_start_gcode"))
     if not isinstance(start, str):
-        return None
-    at = start.find(START)
-    if at < 0:
-        return None
-    m = _MOVES.search(start, at)
-    if m is None or m.start() - at > 400:                   # the moves follow the start move (a heat-up line between)
-        return None
-    x1, y1 = float(m.group(1)), float(m.group(2))
-    if not (X0 < x1 and Y0 < y1):
-        return None
-    return (X0, Y0, x1, y1)
+        return []
+    s = "\n" + start.replace("\r\n", "\n")                  # so an anchor on the first line is found too
+    front, what = None, None
+    a = _LOAD.search(s)
+    if a:
+        m = _LOAD_MOVES.search(s, a.end() - 1)
+        if m is None or m.start() - a.end() > 400:           # the moves follow the start move (a heat-up line between)
+            return []
+        y0, x1, y1 = float(a.group(1)), float(m.group(1)), float(m.group(2))
+        if not (18.0 < x1 and y0 < y1):
+            return []
+        front, what = (18.0, y0, x1, y1), "nozzle load line"
+    p = _PURGE.search(s)
+    if p:
+        m = _PURGE_MOVES.match(s, p.end())
+        if m is None or front is None:
+            return []
+        front = _union(front, (18.0, float(p.group(1)), float(m.group(1)), float(m.group(2))))
+    c = _XCALI.search(s)
+    if c:
+        box = _block_box(s, c.start() + 1)
+        j = _XJ0.search(s, c.end())
+        if box is None or front is None or j is None:
+            return []
+        xs = (float(j.group(1)), float(j.group(3)))
+        front = _union(front, _union(box, (min(xs), float(j.group(2)), max(xs), float(j.group(2)))))
+        h = _HANDEYE.search(s)
+        if h:
+            hb = _block_box(s, h.start() + 1)
+            if hb is None:
+                return []
+            front = _union(front, hb)
+    ac = _ACALI.search(s)
+    if ac:
+        x0, y = float(ac.group(1)), float(ac.group(2))
+        xs = [x0] + [float(v) for v in re.findall(r"G0 X(\d+(?:\.\d+)?) E", ac.group(3))]
+        box = (min(xs), max(0.0, y - A1_HALF_WIDTH), max(xs), y + A1_HALF_WIDTH)
+        if front is None:
+            front, what = box, "flow-calibration line (drawn when flow calibration runs)"
+        else:
+            front = _union(front, box)
+    out = [(front, FRONT, what)] if front else []
+    b = _BACK.search(s)
+    if b:
+        m = _BACK_MOVES.match(s, b.end())
+        if m is None:
+            return []
+        xa, ya = float(b.group(1)), float(b.group(2))
+        xb, yb, xc, yc, xd = (float(v) for v in m.groups())
+        out.append(((min(xa, xd, xb), min(ya, yc), max(xa, xd, xb), max(ya, yc)), BACK_RIGHT, "back-right line"))
+        out.append(((min(xb, xc), min(ya, yb), max(xb, xc), max(ya, yb)), BACK_RIGHT, "back-right line"))
+    return out
+
+
+def bands(cfg):
+    """Every box (x0, y0, x1, y1) a part must not reach into, front box first; [] for none."""
+    return [box for box, _w, _t in lines(cfg)]
+
+
+def band(cfg):
+    """The front box (x0, y0, x1, y1), or None: the box the builder moves an automatic group behind and the calibration grids
+    start behind. The back-right boxes are checked (R41) but never moved away from."""
+    for box, where, _t in lines(cfg):
+        if where == FRONT:
+            return box
+    return None
+
+
+def model(cfg):
+    """The printer's name for messages: printer_model without "Bambu Lab " ("X1 Carbon"), or "printer's" when unknown."""
+    m = _one(cfg.get("printer_model")) if isinstance(cfg, dict) else None
+    if not m:
+        return "printer's"
+    m = str(m)
+    return m[len("Bambu Lab "):] if m.startswith("Bambu Lab ") else m
 
 
 EPS = 1e-6                                                  # a box that touches the band, up to float rounding, is clear of it
@@ -56,12 +173,28 @@ def hits(box, b):
     return box[2] > b[0] + EPS and box[0] < b[2] - EPS and box[3] > b[1] + EPS and box[1] < b[3] - EPS
 
 
-def message(front, b, label=None, grow=0.0):
-    """The text for a part whose front edge is at y `front`. With a brim or skirt (label, grow mm) the printed edge is `grow` further front."""
-    s = ("reaches into the nozzle load line that the P1S start G-code draws before the first layer (x %g..%g, y %g..%g): "
-         "its front edge is at y %.1f" % (b[0], b[2], b[1], b[3], front))
+def clear_at(b, where, m=0.0):
+    """Where a part with a margin of m mm (brim, skirt) is clear of the box b: the advice text of an R41 message."""
+    if where == BACK_RIGHT:                                 # one strip of the L: along X (clear below it) or along Y (clear left of it)
+        if b[2] - b[0] >= b[3] - b[1]:
+            return "its back edge is at y %g or less" % (b[1] - m)
+        return "its right edge is at x %g or less" % (b[0] - m)
+    return "its front edge is at y %g or more" % (b[3] + m)
+
+
+def message(box, b, label=None, grow=0.0, name="P1S", where=FRONT, what="nozzle load line"):
+    """The text for a part box (x0, y0, x1, y1) that reaches into b. With a brim or skirt (label, grow mm) the printed edge is
+    `grow` further out. name: the printer (model()); where and what: from lines()."""
+    s = "reaches into the %s that the %s start G-code draws before the first layer (x %g..%g, y %g..%g): " % (
+        what, name, b[0], b[2], b[1], b[3])
+    if where == BACK_RIGHT:
+        s += "its back edge is at y %.1f and its right edge at x %.1f" % (box[3], box[2])
+        if label and grow > 0:
+            s += ", and with %s the first layer reaches y %.1f, x %.1f" % (label, box[3] + grow, box[2] + grow)
+        return s
+    s += "its front edge is at y %.1f" % box[1]
     if label and grow > 0:
-        s += ", and with %s the first layer reaches y %.1f" % (label, front - grow)
+        s += ", and with %s the first layer reaches y %.1f" % (label, box[1] - grow)
     return s
 
 
@@ -161,7 +294,9 @@ def grown(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
 
 
-def auto_message(what, front, b, width, hard=0.0):
-    return ("brim_type is auto_brim, and Studio may add a brim of up to %g mm to %s over the nozzle load line (x %g..%g, y %g..%g; its "
-            "front edge is at y %.1f). The job does not show what Studio will choose. Set brim_type = \"no_brim\", or put the front edge at "
-            "y %g or more" % (width, what, b[0], b[2], b[1], b[3], front, b[3] + hard + width))
+def auto_message(what, box, b, width, hard=0.0, name="P1S", where=FRONT, line="nozzle load line"):
+    edge = ("its back edge is at y %.1f and its right edge at x %.1f" % (box[3], box[2]) if where == BACK_RIGHT
+            else "its front edge is at y %.1f" % box[1])
+    return ("brim_type is auto_brim, and Studio may add a brim of up to %g mm to %s over the %s that the %s start G-code draws "
+            "(x %g..%g, y %g..%g; %s). The job does not show what Studio will choose. Set brim_type = \"no_brim\", or move it so %s" % (
+                width, what, line, name, b[0], b[2], b[1], b[3], edge, clear_at(b, where, hard + width)))

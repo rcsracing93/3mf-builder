@@ -8,6 +8,8 @@ starts behind it; the validator reports R41 on a file with a part at Y 7.6, and 
 1.5.1: the brim and skirt count (per object and round the plate, object settings win, auto_brim warns only, builder and
 validator); the automatic move does not land on a positioned part or the prime tower; the calibration grids clear the
 band with their brim.
+1.5.2: the X1 Carbon, P1P and A1 have bands too (test_load_bands.py covers every printer); the checks here that said "no band"
+for them now expect the band (X1 Carbon 0.4: X 18..240, Y 1..12).
 Run: python3 -I tests/test_purge_band.py"""
 import os, re, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -66,9 +68,10 @@ for version in ("2.8.2", "2.9.1", "2.9.2"):
         check("%s P1S %s: the start G-code draws the load line X 18-240, Y 1.0-%g (moves in order)" % (version, nozzle, want[3]),
               all(p >= 0 for p in pos) and pos == sorted(pos), pos)
         check("%s P1S %s: band x 18..240, y 1..%g" % (version, nozzle, want[3]), purgeline.band(mcfg) == want, purgeline.band(mcfg))
-    for other in ("Bambu Lab X1 Carbon 0.4 nozzle", "Bambu Lab P1P 0.4 nozzle", "Bambu Lab A1 0.4 nozzle"):
+    for other, want in (("Bambu Lab X1 Carbon 0.4 nozzle", (18.0, 1.0, 240.0, 12.0)), ("Bambu Lab P1P 0.4 nozzle", BAND),
+                        ("Bambu Lab A1 0.4 nozzle", (108.0, 0.0, 153.0, 3.0))):
         mcfg = j.profiles.resolve("machine", other)[0]
-        check("%s %s: no band (the rule is for the P1S in 1.5.0)" % (version, other), purgeline.band(mcfg) is None)
+        check("%s %s: band %r (1.5.2; 1.5.1 had none)" % (version, other, want), purgeline.band(mcfg) == want, purgeline.band(mcfg))
     mcfg = dict(j.profiles.resolve("machine", "Bambu Lab P1S 0.4 nozzle")[0])
     mcfg["machine_start_gcode"] = "G28\n"
     check("%s P1S with a start G-code that has no load line: no band" % version, purgeline.band(mcfg) is None)
@@ -86,7 +89,8 @@ e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 21.0)), name="y11
 check("P1S, a part with its front edge at Y 11: builds", e == "", e)
 e, _s = build_errors(job("Bambu Lab X1 Carbon 0.4 nozzle", cube((128, 17.6)), name="x1c76",
                          filament="Bambu PLA Basic @BBL X1C"))
-check("X1 Carbon, the same part at Y 7.6: no R41 (P1S only)", "R41" not in e, e)
+check("X1 Carbon, the same part at Y 7.6: R41 naming the X1 Carbon and y 12 (1.5.2; 1.5.1: no R41)",
+      "R41" in e and "X1 Carbon start G-code" in e and "y 12 or more" in e, e)
 
 # ---- 3. automatic placement: a full plate moves behind the band ----------------------------------------------
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube(copies=100), name="full"), "full.3mf")
@@ -96,7 +100,8 @@ check("P1S, 100 cubes (10 rows, 245 mm deep): built, every front edge at Y 11 or
 check("P1S, 100 cubes: the back row still on the bed", s is not None and max(y + s.objects[0].d / 2 for _x, y in s.objects[0].inst) <= 256 + 1e-9)
 e2, s2 = build_errors(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(copies=100), name="fullx", filament="Bambu PLA Basic @BBL X1C"), "fullx.3mf")
 fronts2 = [y - s2.objects[0].d / 2 for _x, y in s2.objects[0].inst] if s2 else []
-check("X1 Carbon, 100 cubes: placed as before (centred, front edge 5.5)", e2 == "" and fronts2 and abs(min(fronts2) - 5.5) < 1e-9, (e2, fronts2[:1]))
+check("X1 Carbon, 100 cubes (245 mm deep): no room behind Y 12 (12 + 245 > 256), R41, not moved off the bed (1.5.2; 1.5.1: centred, front 5.5)",
+      "R41" in e2 and "does not fit" not in e2 and s2 is None, e2)
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube(copies=4), name="few"), "few.3mf")
 check("P1S, 4 cubes: centred as before (nothing to move)", s is not None and abs(sum(y for _x, y in s.objects[0].inst) / 4 - 128) < 1e-9)
 
@@ -138,7 +143,9 @@ check("validator: a part at Y 11 is fine", not [f for f in rep.errors if f.rule 
 GOODX = os.path.join(tmp, "goodx.3mf")
 package.build(load_job(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(), name="goodx", filament="Bambu PLA Basic @BBL X1C")), GOODX)
 rep = validate.validate(moved(GOODX, 17.6, "badx.3mf"), mode="strict")
-check("validator: the same move on an X1 Carbon file is not R41", not [f for f in rep.errors if f.rule == "R41"])
+r41x = [str(f) for f in rep.errors if f.rule == "R41"]
+check("validator: the same move on an X1 Carbon file is R41 naming the X1 Carbon (1.5.2; 1.5.1: none)",
+      len(r41x) == 1 and "X1 Carbon" in r41x[0], r41x)
 
 # ---- 6. review PRE-1.5: rounding, later plates, the 0.6 mm band, a group too deep to move, mixed placement ----------
 def box_stl(w, d, h, name):
@@ -289,7 +296,10 @@ check("(b) front edge at y 16.05: R41", "R41" in e and "y 16.1 or more" in e, e)
 e, s = run(P, cubeo(16.1 - 1e-12), OUTER)
 check("(float) a grown front edge at 16.1 - 1e-12: no R41", e == "", e)
 e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), OUTER, filament="Bambu PLA Basic @BBL X1C")
-check("(g) X1 Carbon, the same brim at y 11: no R41", "R41" not in e, e)
+check("(g) X1 Carbon, the same brim at y 11: R41 naming the brim and y 17.1 (12 + 5.1; 1.5.2, 1.5.1: none)",
+      "R41" in e and "brim" in e and "y 17.1 or more" in e, e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(17.1), OUTER, filament="Bambu PLA Basic @BBL X1C")
+check("(g) X1 Carbon, the brim with the front edge at y 17.1: builds", e == "", e)
 
 # each brim type
 for kind, margin5 in (("outer_only", True), ("outer_and_inner", True), ("brim_ears", True), ("inner_only", False), ("no_brim", False)):
@@ -385,7 +395,11 @@ e, s = run(P, cubeo(11.0, {"brim_type": '"auto_brim"'}) + cubeo(60.0, name="Far"
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
 check("(h) object auto_brim at y 11 over a no_brim process: one warning, for that object only", e == "" and len(ws) == 1 and "Cube" in ws[0], (e, ws))
 e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), filament="Bambu PLA Basic @BBL X1C")
-check("(h) X1 Carbon, auto_brim: no load-line warning", e == "" and not [w for w in s.warnings if "load line" in w], e)
+check("(h) X1 Carbon, auto_brim, front edge at y 11: R41 (inside Y 1..12; 1.5.2, 1.5.1: builds without a warning)", "R41" in e, e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(12.0), filament="Bambu PLA Basic @BBL X1C")
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("(h) X1 Carbon, auto_brim, front edge at y 12: builds with one warning naming the X1 Carbon and y 17.1",
+      e == "" and len(ws) == 1 and "X1 Carbon" in ws[0] and "y 17.1 or more" in ws[0], (e, ws))
 
 # the validator
 def r41(rep):
@@ -412,7 +426,10 @@ check("(d) validator: the same part at y 16.05: R41", len(r41(rep)) == 1, r41(re
 GBX = os.path.join(tmp, "vbrimx.3mf")
 package.build(load_job(jobs("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(40.0), OUTER, name="vbrimx", filament="Bambu PLA Basic @BBL X1C")), GBX)
 rep = validate.validate(moved(GBX, 21.0, "vbx.3mf"), mode="strict")
-check("(g) validator: X1 Carbon with a brim at y 11: no R41", not r41(rep) and not r41w(rep), r41(rep))
+check("(g) validator: X1 Carbon with a brim at y 11: R41 naming the brim (1.5.2; 1.5.1: none)",
+      len(r41(rep)) == 1 and "brim" in r41(rep)[0] and "X1 Carbon" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GBX, 27.1, "vbx171.3mf"), mode="strict")
+check("(g) validator: X1 Carbon with a brim at y 17.1: no R41", not r41(rep) and not r41w(rep), r41(rep))
 GO = built("vover1", cubeo(40.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
 rep = validate.validate(moved(GO, 21.0, "vo1.3mf"), mode="strict")
 check("validator override: project no_brim, object outer_only: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
@@ -497,12 +514,12 @@ def without(src, member, name):
 
 MS = "Metadata/model_settings.config"
 rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
-_band = purgeline.band
-purgeline.band = lambda mcfg: None            # the same file with the load-line check switched off
+_lines = purgeline.lines
+purgeline.lines = lambda mcfg: []             # the same file with the load-line check switched off
 try:
     rep0 = validate.validate(os.path.join(tmp, "nm13b.3mf"), mode="strict")
 finally:
-    purgeline.band = _band
+    purgeline.lines = _lines
 check("validator, no model_settings.config: the project brim (outer_only) still gives R41", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 check("validator, no model_settings.config: check_load_line adds no R25 of its own",
       not r41(rep0) and len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
@@ -638,7 +655,11 @@ check("calibration flow, P1S 0.4 nozzle, no brim: front edge 16 as before (%r)" 
 e, f = calib(P06, "flow", {"brim_type": '"outer_only"', "brim_width": "5", "brim_object_gap": "0.1", "skirt_loops": "0"}, **N06)
 check("calibration flow, 0.6 nozzle, brim: the front margin is 20.1 (+1 clearance): front %r" % f, e == "" and f is not None and abs(f - 21.1) < 1e-6, e)
 e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", OUTER, filament="Bambu PLA Basic @BBL X1C")
-check("calibration flow, X1 Carbon, outer brim: no band, front margin stays 15 (front %r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
+check("calibration flow, X1 Carbon, outer brim: front margin 12 + 5.1 = 17.1 (+1 clearance): front %r (1.5.2; 1.5.1: 16)" % f,
+      e == "" and f is not None and abs(f - 18.1) < 1e-6, e)
+e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", filament="Bambu PLA Basic @BBL X1C")
+check("calibration flow, X1 Carbon, no brim: front margin stays 15 (front 16; the band ends at 12): %r" % f,
+      e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
 
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

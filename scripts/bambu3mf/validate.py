@@ -619,13 +619,14 @@ def check_wipe_tower(pkg, rep, cfg):
 
 
 def check_load_line(pkg, rep, cfg):
-    """R41 (1.5.0): on the P1S no printable part may reach into the nozzle load line the start G-code draws at the front of the
-    bed (X 18..240, Y 1..11, or Y 1..15 with the 0.6 mm nozzle; purgeline.py). The band is used only when printer_model is the P1S and the file's
-    machine_start_gcode holds the load-line moves."""
+    """R41 (1.5.0, every Bambu printer from 1.5.2): no printable part may reach into a line the file's machine_start_gcode draws on
+    the plate before the first layer (purgeline.lines: the load line at the front, P1S X 18..240 by Y 1..11; the X1 purge and
+    calibration lines; the A1 flow-calibration line; the X1E back-right line). The boxes are read from the file's own start G-code."""
     from . import purgeline
-    band = purgeline.band(cfg)
+    lines = purgeline.lines(cfg)
+    name = purgeline.model(cfg)
     bed = bed_rect(cfg)
-    if band is None or bed is None:
+    if not lines or bed is None:
         return
     insts, _rm = instances(pkg, rep)
     plate_map, nplates = plate_of_instances(pkg)
@@ -656,13 +657,15 @@ def check_load_line(pkg, rep, cfg):
         get = getter(it["wid"])
         grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
         per_plate.setdefault(k, []).append((box, grow, label))
-        if purgeline.hits(purgeline.grown(box, grow), band):
-            if (k, it["wid"]) not in done:
-                done.add((k, it["wid"]))
-                rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
-                        "Move it so its front edge is at y %g or more" % (box[0], box[2], box[1], box[3],
-                                                                         purgeline.message(box[1], band, label, grow), band[3] + grow))
-    # auto_brim: no finding here. Every Studio-saved P1S file carries auto_brim, and the file does not show the width Studio will
+        for band, where, what in lines:
+            if purgeline.hits(purgeline.grown(box, grow), band):
+                if (k, it["wid"]) not in done:
+                    done.add((k, it["wid"]))
+                    rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
+                            "Move it so %s" % (box[0], box[2], box[1], box[3], purgeline.message(box, band, label, grow, name, where, what),
+                                               purgeline.clear_at(band, where, grow)))
+                break
+    # auto_brim: no finding here. Every Studio-saved Bambu file carries auto_brim, and the file does not show the width Studio will
     # choose; the builder warns instead (package.load_line_collisions).
     if plate_skirt[0] > 0:
         for k, parts in sorted(per_plate.items()):
@@ -670,13 +673,17 @@ def check_load_line(pkg, rep, cfg):
             # the union box is a safe-side stand-in for Studio's convex hull round all objects
             grownb = [(purgeline.grown(b, g), b, g, lab) for b, g, lab in parts]
             union = (min(t[0][0] for t in grownb), min(t[0][1] for t in grownb), max(t[0][2] for t in grownb), max(t[0][3] for t in grownb))
-            if purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
-                _gb, fb, fg, flab = min(grownb, key=lambda t: t[0][1])
+            for band, where, what in lines:
+                if not purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
+                    continue
+                back = where == purgeline.BACK_RIGHT
+                _gb, fb, fg, flab = max(grownb, key=lambda t: t[0][3]) if back else min(grownb, key=lambda t: t[0][1])
                 both = " and ".join(x for x in (flab, plate_skirt[1]) if x)
                 rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is "
-                        "printed over that line. Move the parts so the front edge is at y %g or more" % (
-                            union[0], union[2], union[1], union[3], purgeline.message(fb[1], band, both, fg + plate_skirt[0]),
-                            band[3] + fg + plate_skirt[0]))
+                        "printed over that line. Move the parts so %s" % (
+                            union[0], union[2], union[1], union[3], purgeline.message(fb, band, both, fg + plate_skirt[0], name, where, what),
+                            purgeline.clear_at(band, where, fg + plate_skirt[0]).replace("its ", "the ", 1)))
+                break
 
 
 def _range_filaments(pkg, rm, plate_map, n):
