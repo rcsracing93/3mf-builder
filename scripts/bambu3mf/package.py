@@ -195,10 +195,10 @@ def layout(objs, bed, errs, keep_out=None, combined=None):
             lift = sk                                       # how far the front-most grown edge is in front of the part boxes
             for _s, px, py, ob in place:
                 m = getattr(ob, "grow", 0.0)
-                if m > 0:
+                if m + sk > 0:                              # the plate skirt lies outside each object's own brim
                     x0 = cx - tw / 2.0 + px
-                    hit = hit or purgeline.hits(purgeline.grown((x0, front + py, x0 + ob.w, front + py + ob.d), m), keep_out)
-                    lift = max(lift, m - py)
+                    hit = hit or purgeline.hits(purgeline.grown((x0, front + py, x0 + ob.w, front + py + ob.d), m + sk), keep_out)
+                    lift = max(lift, sk + m - py)
             if hit:
                 need = keep_out[3] + th / 2.0 + lift        # behind the load line (R41): the front-most grown edge on its back edge
                 if need + th / 2.0 <= bed[3] + 1e-9:
@@ -272,16 +272,22 @@ def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
                 flagged.add(id(ob))
                 break
     for k, (sk, label) in sorted((combined or {}).items()):
-        boxes = [(y - ob.d / 2.0, ob, (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0))
+        # each part box grown by its own brim first, then the union grown by the skirt (the skirt lies outside the brim)
+        boxes = [(y - ob.d / 2.0, ob, purgeline.grown((x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0), getattr(ob, "grow", 0.0)))
                  for ob in objs if ob.src["plate"] == k for (x, y) in getattr(ob, "inst", [])]
         if not boxes:
             continue
+        # the union box is a safe-side stand-in for Studio's convex hull round all objects
         union = (min(b[2][0] for b in boxes), min(b[2][1] for b in boxes), max(b[2][2] for b in boxes), max(b[2][3] for b in boxes))
         if purgeline.hits(purgeline.grown(union, sk), keep_out):
-            front, ob, _b = min(boxes, key=lambda t: t[0])
-            errs.append("R41 plate %d: the skirt round all objects on the plate (the front-most is [[object]] #%d (%s)) %s. Move it with "
-                        "position = [x, y] so its front edge is at y %g or more, or put fewer objects on the plate, or set skirt_per_object = 1." % (
-                            k, ob.index, ob.name, purgeline.message(front, keep_out, label, sk), keep_out[3] + sk))
+            _g, ob, gbox = min(boxes, key=lambda t: t[2][1])
+            front = gbox[1] + getattr(ob, "grow", 0.0)
+            tot = getattr(ob, "grow", 0.0) + sk
+            both = " and ".join(x for x in (ob.grow_label, label) if x)
+            errs.append("R41 plate %d: the skirt round all objects on the plate (the front-most is [[object]] #%d (%s)) %s. Move the front-most "
+                        "part with position = [x, y] so its front edge is at y %g or more, or put fewer objects on the plate, or set "
+                        "skirt_per_object = 1." % (k, ob.index, ob.name, purgeline.message(front, keep_out, both, tot), keep_out[3] + tot))
+            flagged.add(id(ob))
     if warns is None:
         return
     for ob in objs:
@@ -291,10 +297,11 @@ def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
         grow = getattr(ob, "grow", 0.0)
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
-            if purgeline.hits(purgeline.grown(box, grow + wide), keep_out):
+            skp = (combined or {}).get(ob.src["plate"], (0.0, None))[0]
+            if purgeline.hits(purgeline.grown(box, grow + wide + skp), keep_out):
                 warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
                     ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
-                    purgeline.auto_message("the part", box[1], keep_out, wide, grow)))
+                    purgeline.auto_message("the part", box[1], keep_out, wide, grow + skp)))
                 break
 
 

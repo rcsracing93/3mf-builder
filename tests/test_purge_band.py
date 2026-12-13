@@ -404,6 +404,69 @@ check("validator, strict: auto_brim (default), front edge at y 11: no R41 findin
 rep = validate.validate(moved(GA, 26.1, "va161.3mf"), mode="strict")
 check("validator, strict: auto_brim, front edge at y 16.1: no R41 finding", not [f for f in rep.findings if f.rule == "R41"])
 
+# ---- 8. review round 2: a skirt round the plate lies outside each object's brim -----------------------------------
+# brim 5 + gap 0.1 and a skirt of 1 loop at 2 mm (2 + 0.5 = 2.5): the skirt prints 7.6 mm in front of the part, so the front edge is
+# at y 18.6 or more.
+BRSK = dict(OUTER, skirt_loops="1", skirt_distance="2", skirt_per_object="0")
+e, s = run(P, cubeo(16.2), BRSK)
+check("combined skirt + brim, front edge 16.2 (skirt at about 8.6): R41 naming the skirt and y 18.6",
+      "R41" in e and "skirt" in e and "y 18.6 or more" in e and "Move the front-most part" in e, e)
+e, s = run(P, cubeo(18.6), BRSK)
+check("combined skirt + brim, front edge 18.6 (11 + 5.1 + 2.5): builds", e == "", e)
+GBS = built("vbrimsk", cubeo(40.0), BRSK)
+rep = validate.validate(moved(GBS, 26.2, "vbs162.3mf"), mode="strict")
+check("validator: combined skirt + brim, front edge 16.2: R41 naming the skirt and y 18.6",
+      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 18.6 or more" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GBS, 28.6, "vbs186.3mf"), mode="strict")
+check("validator: combined skirt + brim, front edge 18.6: no R41", not r41(rep), r41(rep))
+e, s = run(P, cubeo(16.0), SKC)
+ws = [w for w in (s.warnings if s else []) if "load line" in w]
+check("auto_brim warning counts the plate skirt: front edge 16 clears the 4 mm skirt, but skirt + 5.1 mm possible brim warns, suggesting y 20.1",
+      e == "" and len(ws) == 1 and "y 20.1 or more" in ws[0], (e, ws))
+
+# validator, skirt_per_object = 0 (two parts: the front one decides)
+GC = built("vskc", cubeo(40.0, name="Front") + cubeo(70.0, name="Back"), SKC)
+rep = validate.validate(moved(GC, 22.0, "vc12.3mf"), mode="strict")
+check("validator: combined skirt (4 mm), front part at y 12: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GC, 25.0, "vc15.3mf"), mode="strict")
+check("validator: combined skirt (4 mm), front part at y 15: no R41", not r41(rep), r41(rep))
+
+# a two-row automatic grid: row 1 has a big brim of its own, row 0 none; the group moves until row 1's grown front edge is at y 11
+BIGA, BIGB = box_stl(250.0, 20.0, 5.0, "bigA.stl"), box_stl(250.0, 200.0, 5.0, "bigB.stl")
+
+
+def rowobj(mesh, name, settings):
+    return '[[object]]\nname = "%s"\n[object.settings]\n%s[[object.part]]\nmesh = "%s"\n' % (
+        name, "".join("%s = %s\n" % kv for kv in sorted(settings.items())), mesh)
+
+
+e, s = run(P, rowobj(BIGA, "RowA", {"brim_type": '"no_brim"'}) + rowobj(BIGB, "RowB", dict(OUTER, brim_width="40")))
+if s:
+    fa = s.objects[0].inst[0][1] - s.objects[0].d / 2
+    fb = s.objects[1].inst[0][1] - s.objects[1].d / 2
+else:
+    fa = fb = None
+check("two rows, row 1 with a 40 mm brim: row 1's grown front edge lands on y 11 (row 1 front %r, row 0 front %r)" % (fb, fa),
+      e == "" and s is not None and abs(fb - 40.1 - 11.0) < 1e-6 and abs(fa - (11.0 + 40.1 - 25.0)) < 1e-6, e)
+
+# the validator on a file without model_settings.config: the project brim still counts, no extra R25
+def without(src, member, name):
+    out = os.path.join(tmp, name)
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            if i.filename != member:
+                zo.writestr(i, zi.read(i.filename))
+    return out
+
+
+MS = "Metadata/model_settings.config"
+rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
+rep0 = validate.validate(without(moved(GOOD, 23.0, "nm0.3mf"), MS, "nm0b.3mf"), mode="strict")
+check("validator, no model_settings.config: the project brim (outer_only) still gives R41", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
+check("validator, no model_settings.config: check_load_line adds no R25 of its own",
+      len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
+      ([str(f) for f in rep.errors if f.rule == "R25"], [str(f) for f in rep0.errors if f.rule == "R25"]))
+
 # a job without brim or skirt keeps today's placement
 e, s = run(P, obj(CUBE, copies=4), {"brim_type": '"no_brim"'})
 check("no_brim, 4 cubes: centred as before", s is not None and abs(sum(y for _x, y in s.objects[0].inst) / 4 - 128) < 1e-9, e)

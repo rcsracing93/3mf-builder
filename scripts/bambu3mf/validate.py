@@ -653,9 +653,9 @@ def check_load_line(pkg, rep, cfg):
         ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
         (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
         box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
-        per_plate.setdefault(k, []).append((it["wid"], box))
         get = getter(it["wid"])
         grow, label = purgeline.margin(get, skirt=purgeline.per_object_skirt(get))
+        per_plate.setdefault(k, []).append((box, grow, label))
         if purgeline.hits(purgeline.grown(box, grow), band):
             if (k, it["wid"]) not in done:
                 done.add((k, it["wid"]))
@@ -666,12 +666,17 @@ def check_load_line(pkg, rep, cfg):
     # mode; the builder warns instead (package.load_line_collisions).
     if plate_skirt[0] > 0:
         for k, parts in sorted(per_plate.items()):
-            union = (min(b[0] for _w, b in parts), min(b[1] for _w, b in parts), max(b[2] for _w, b in parts), max(b[3] for _w, b in parts))
+            # each part box grown by its own brim first, then the union grown by the skirt (the skirt lies outside the brim);
+            # the union box is a safe-side stand-in for Studio's convex hull round all objects
+            grownb = [(purgeline.grown(b, g), b, g, lab) for b, g, lab in parts]
+            union = (min(t[0][0] for t in grownb), min(t[0][1] for t in grownb), max(t[0][2] for t in grownb), max(t[0][3] for t in grownb))
             if purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
+                _gb, fb, fg, flab = min(grownb, key=lambda t: t[0][1])
+                both = " and ".join(x for x in (flab, plate_skirt[1]) if x)
                 rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is "
                         "printed over that line. Move the parts so the front edge is at y %g or more" % (
-                            union[0], union[2], union[1], union[3], purgeline.message(union[1], band, plate_skirt[1], plate_skirt[0]),
-                            band[3] + plate_skirt[0]))
+                            union[0], union[2], union[1], union[3], purgeline.message(fb[1], band, both, fg + plate_skirt[0]),
+                            band[3] + fg + plate_skirt[0]))
 
 
 def _range_filaments(pkg, rm, plate_map, n):
