@@ -142,11 +142,26 @@ def load_geometry(job, bed, height):
     return objs, errs, warns
 
 
-def layout(objs, bed, errs, keep_out=None, combined=None):
+def _clash(fixed, boxes):
+    """The first positioned object that a box (object, x, y) overlaps (the same test as the overlap check in layout), or None."""
+    for ob, x, y in boxes:
+        for f in fixed:
+            fx, fy = f.inst[0]
+            if abs(x - fx) < (ob.w + f.w) / 2 and abs(y - fy) < (ob.d + f.d) / 2:
+                return f
+    return None
+
+
+def layout(objs, bed, errs, keep_out=None, combined=None, notes=None):
     """Assign (plate, x, y) per instance, in the bed coordinates of the printable area (the same on every plate). Returns plates count.
     keep_out: the P1S load-line band (purgeline.band, bed coordinates); a centred group whose boxes, grown by their brim or skirt
     margin (ob.grow; combined: {plate: (mm, label)} for a skirt round the plate), reach into it moves back until the front-most
-    grown edge is at the band's back edge, when the part boxes still fit on the bed (R41 reports the rest)."""
+    grown edge is at the band's back edge, when the part boxes still fit on the bed (R41 reports the rest). The move is not made
+    when it would put the group on a positioned part of the plate. notes (a dict with "blocked" and "shifted") records that:
+    blocked[plate] = (text naming the part, ids of the automatic objects); shifted[plate] = [(slot, y after, y before, object)], so that
+    build() can undo a move that lands on the prime tower."""
+    if notes is None:
+        notes = {"blocked": {}, "shifted": {}}
     nplates = 0
     for ob in objs:
         nplates = max(nplates, ob.src["plate"])
@@ -157,6 +172,7 @@ def layout(objs, bed, errs, keep_out=None, combined=None):
     cx, cy = (bed[0] + bed[2]) / 2.0, (bed[1] + bed[3]) / 2.0
     for k in range(1, nplates + 1):
         items = []
+        fixed = []
         for ob in objs:
             if ob.src["plate"] != k:
                 continue
@@ -166,6 +182,7 @@ def layout(objs, bed, errs, keep_out=None, combined=None):
                     errs.append("[[object]] #%d: position can only be used with copies = 1" % ob.index)
                     continue
                 ob.inst.append([ob.src["position"][0], ob.src["position"][1]])
+                fixed.append(ob)
                 continue
             for c in range(ob.src["copies"]):
                 slot = [0.0, 0.0]
@@ -203,6 +220,17 @@ def layout(objs, bed, errs, keep_out=None, combined=None):
                 need = keep_out[3] + th / 2.0 + lift        # behind the load line (R41): the front-most grown edge on its back edge
                 if need + th / 2.0 <= bed[3] + 1e-9:
                     gy = need
+            if gy != cy:
+                # the move must not put the group on a positioned part of this plate (the prime tower is checked in build())
+                def boxes_at(g):
+                    return [(ob, cx - tw / 2.0 + px + ob.w / 2.0, g - th / 2.0 + py + ob.d / 2.0) for _s, px, py, ob in place]
+                clash = _clash(fixed, boxes_at(gy))
+                if clash is not None and _clash(fixed, boxes_at(cy)) is None:
+                    notes["blocked"][k] = ("[[object]] #%d (%s)" % (clash.index, clash.name), {id(ob) for _s, _x, _y, ob in place})
+                    gy = cy
+                else:
+                    notes["shifted"][k] = [(slot, gy - th / 2.0 + py + ob.d / 2.0, cy - th / 2.0 + py + ob.d / 2.0, ob)
+                                           for slot, _x, py, ob in place]
         for slot, px, py, ob in place:
             slot[0] = cx - tw / 2.0 + px + ob.w / 2.0
             slot[1] = gy - th / 2.0 + py + ob.d / 2.0
@@ -253,22 +281,32 @@ def set_margins(job, objs, mcfg):
     return combined
 
 
-def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
+def load_line_collisions(objs, keep_out, errs, warns=None, combined=None, blocked=None):
     """R41: on the P1S no part may reach into the nozzle load line at the front of the bed (purgeline.py). A part counts with the
-    brim or skirt it prints (ob.grow). With warns, an auto_brim object that Studio's brim might push over the line gets a warning."""
+    brim or skirt it prints (ob.grow). With warns, an auto_brim object that Studio's brim might push over the line gets a warning.
+    blocked: {plate: (what, ids)}: layout did not move that plate's automatic group because the move would put it on `what`;
+    the message of such a part says so."""
     if keep_out is None:
         return
+    blocked = blocked or {}
+
+    def why(k, ob=None):
+        what, ids = blocked.get(k, (None, ()))
+        if what is None or (ob is not None and id(ob) not in ids):
+            return ""
+        return "; moving the grid behind the load line would put it on %s" % what
+
     flagged = set()
     for ob in objs:
         grow = getattr(ob, "grow", 0.0)
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
             if purgeline.hits(purgeline.grown(box, grow), keep_out):
-                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s. Move it with position = [x, y] so its front edge is at y %g or more, "
+                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. Move it with position = [x, y] so its front edge is at y %g or more, "
                             "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
                                                                     (" instance %d" % n) if len(ob.inst) > 1 else "",
                                                                     purgeline.message(box[1], keep_out, ob.grow_label, grow),
-                                                                    keep_out[3] + grow))
+                                                                    why(ob.src["plate"], ob), keep_out[3] + grow))
                 flagged.add(id(ob))
                 break
     for k, (sk, label) in sorted((combined or {}).items()):
@@ -284,9 +322,9 @@ def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
             front = gbox[1] + getattr(ob, "grow", 0.0)
             tot = getattr(ob, "grow", 0.0) + sk
             both = " and ".join(x for x in (ob.grow_label, label) if x)
-            errs.append("R41 plate %d: the skirt round all objects on the plate (the front-most is [[object]] #%d (%s)) %s. Move the front-most "
+            errs.append("R41 plate %d: the skirt round all objects on the plate (the front-most is [[object]] #%d (%s)) %s%s. Move the front-most "
                         "part with position = [x, y] so its front edge is at y %g or more, or put fewer objects on the plate, or set "
-                        "skirt_per_object = 1." % (k, ob.index, ob.name, purgeline.message(front, keep_out, both, tot), keep_out[3] + tot))
+                        "skirt_per_object = 1." % (k, ob.index, ob.name, purgeline.message(front, keep_out, both, tot), why(k), keep_out[3] + tot))
             flagged.add(id(ob))
     if warns is None:
         return
@@ -303,6 +341,28 @@ def load_line_collisions(objs, keep_out, errs, warns=None, combined=None):
                     ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
                     purgeline.auto_message("the part", box[1], keep_out, wide, grow + skp)))
                 break
+
+
+def undo_tower_shifts(objs, cfg, n, max_height, bed, shifted):
+    """layout() moved some plates' automatic groups behind the load line. Where that move put a group on the prime tower (and the
+    group where layout first centred it was clear of it), put the group back and return {plate: (text, ids)} for R41 to explain.
+    A group that the move took off a positioned part stays where it is (R37 then reports the tower)."""
+    blocked = {}
+    for k, moved in sorted(shifted.items()):
+        fixed = [ob for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
+        for tb in wipetower.tower_boxes(cfg, n, max_height, bed, k):
+            x0, y0, x1, y1 = tb[:4]
+
+            def hit(which, x0=x0, y0=y0, x1=x1, y1=y1):        # which: 1 = the moved y, 2 = the centred y
+                return any(s[0][0] + s[3].w / 2 > x0 and s[0][0] - s[3].w / 2 < x1 and s[which] + s[3].d / 2 > y0 and s[which] - s[3].d / 2 < y1
+                           for s in moved)
+
+            if hit(1) and not hit(2) and _clash(fixed, [(s[3], s[0][0], s[2]) for s in moved]) is None:
+                for s in moved:
+                    s[0][1] = s[2]
+                blocked[k] = ("the prime tower (x %.0f..%.0f, y %.0f..%.0f)" % (x0, x1, y0, y1), {id(s[3]) for s in moved})
+                break
+    return blocked
 
 
 def tower_collisions(objs, cfg, n, max_height, bed, nplates, errs, extruders=1):
@@ -547,8 +607,9 @@ def build(job, out_path=None):
     keep_out = purgeline.band(mcfg)                         # bed coordinates, like the instance positions
     if not errs:
         combined = set_margins(job, objs, mcfg) if keep_out is not None else None
-        nplates = layout(objs, bed, errs, keep_out, combined)
-        load_line_collisions(objs, keep_out, errs, warns, combined)
+        notes = {"blocked": {}, "shifted": {}}
+        nplates = layout(objs, bed, errs, keep_out, combined, notes)
+        load_line_collisions(objs, keep_out, errs, warns, combined, notes["blocked"])
     if errs:
         raise JobError(errs)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}
@@ -558,6 +619,11 @@ def build(job, out_path=None):
     cfg = res.config
     n = res.n
     warns.extend(lintmod.lint(job, cfg, objs, res))          # settings lint: warnings only, never blocks
+    if notes["shifted"]:
+        # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)
+        undone = undo_tower_shifts(objs, cfg, n, max_h, bed, notes["shifted"])
+        if undone:
+            load_line_collisions(objs, keep_out, errs, None, combined, undone)
     tower_collisions(objs, cfg, n, max_h, bed, nplates, errs)
     xml_gc = None
     try:

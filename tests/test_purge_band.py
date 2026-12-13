@@ -491,5 +491,77 @@ else:
                                "initial_layer_line_width": "0.5"}))
     check("purgeline.margin: brim and skirt add up (5.1 + 2.5)", abs(m - 7.6) < 1e-9, (m, label))
 
+# ---- 9. 1.5.1 P2: the move behind the load line does not run into a positioned part or the prime tower ---------------------------
+# 100 cubes of 20 mm: centred they fill y 5.5..250.5 (10 rows, 5 mm apart) and reach into the band; moved back they fill y 11..256.
+# A small part positioned in the strip y 251.5..255.5 is clear of the centred grid, but the moved grid would lie on it. The builder
+# then keeps the grid centred and says why R41 stays; it must not report an overlap that its own move caused.
+PIN = box_stl(4.0, 4.0, 5.0, "pin4.stl")
+PINJOB = lambda pos, name: job(P, obj(PIN, position=pos) + cube(copies=100), name=name)
+e, s = build_errors(PINJOB((15.5, 253.5), "pin1"), "pin1.3mf")
+check("(f) positioned part in the strip the move would cover: R41 that names it (the move is not made)",
+      "R41 plate 1" in e and "moving the grid behind the load line would put it on [[object]] #1 (Box)" in e and "load line" in e, e)
+check("(f) ... and no overlap message for the builder's own move", "overlap" not in e and "R37" not in e, e)
+_j = load_job(PINJOB((15.5, 253.5), "pin1b"))
+_m = _j.profiles.resolve("machine", P)[0]
+_bed = package.bed_rect(_m)
+_objs, _errs, _w = package.load_geometry(_j, _bed, 250.0)
+_lay = []
+package.layout(_objs, _bed, _lay, purgeline.band(_m))
+check("(f) layout leaves the positioned part where it is and the grid centred (front edge 5.5), without an overlap error",
+      _objs[0].inst == [[15.5, 253.5]] and abs(min(y - 10.0 for _x, y in _objs[1].inst) - 5.5) < 1e-9 and not _lay,
+      (_objs[0].inst, min(y - 10.0 for _x, y in _objs[1].inst), _lay))
+# a positioned part on the same plate but clear of the moved grid (right of the last column, x 251.5..255.5): the grid still moves
+e, s = build_errors(PINJOB((253.5, 253.5), "pinside"), "pinside.3mf")
+cf = [y - 10.0 for _x, y in s.objects[1].inst] if s else []
+check("(f) a positioned part clear of the moved grid: builds, the grid moves as before (front edge 11), the part stays",
+      e == "" and cf and abs(min(cf) - 11.0) < 1e-9 and s.objects[0].inst == [[253.5, 253.5]], (e, cf[:1]))
+# a positioned part inside the grid overlaps it where it is centred and where it is moved: the old overlap error, not blamed on the move
+e, s = build_errors(PINJOB((115.5, 40.0), "pinmid"), "pinmid.3mf")
+check("(f) a positioned part inside the grid area: the overlap error stays", "overlap" in e and "would put it on" not in e, e)
+
+# prime tower: 2 filaments, the tower sits at the back right (165, 241 - depth). Two rows, left-aligned in the grid: a wide box
+# (200 mm, reaches over the tower's x) whose back edge is 1 mm in front of the tower when centred, then a narrow box (100 mm) that
+# is clear of the tower in x. The grid is 240 mm deep, so centred it starts at y 8 (in the band) and moves back 3 mm, which would
+# put the wide box 2 mm into the tower.
+def job2(objects, name):
+    p = os.path.join(tmp, name + ".toml")
+    with open(p, "w") as fh:
+        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "0.20mm Standard @BBL X1C"\n' % P)
+        for col in ("#808080", "#FF0000"):
+            fh.write('[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "%s"\n' % col)
+        fh.write(objects)
+    return p
+
+
+def tower_of(name):
+    """The tower box on plate 1 of a two-filament job with 5 mm high parts, from a build that does not touch it."""
+    _e, _s = build_errors(job2(obj(box_stl(10.0, 10.0, 5.0, "probe.stl"), position=(60.0, 128.0)), name), name + ".3mf")
+    assert _e == "" and _s is not None, _e
+    from bambu3mf import wipetower
+    return wipetower.tower_boxes(_s.config, 2, 5.0, (0.0, 0.0, 256.0, 256.0), 1)[0][:4]
+
+
+TX0, TY0, TX1, TY1 = tower_of("towerprobe")
+check("(f) tower probe: the prime tower is at the back right, clear of x 128 and with its front edge behind y 150",
+      TX0 > 140.0 and TY0 > 150.0 and TY1 <= 256.0, (TX0, TY0, TX1, TY1))
+TH = 240.0
+
+
+def towerjob(gap, name):
+    """The wide box's back edge, centred, is `gap` mm in front of the tower."""
+    wd = TY0 - gap - (128.0 - TH / 2)
+    return job2(obj(box_stl(200.0, wd, 5.0, "wide%s.stl" % name), position=None).replace('"Box"', '"Wide"')
+                + obj(box_stl(100.0, TH - wd - 5.0, 5.0, "narrow%s.stl" % name)).replace('"Box"', '"Narrow"'), name)
+
+
+e, s = build_errors(towerjob(1.0, "tw1"), "tw1.3mf")
+check("(f) prime tower the move would hit: R41 naming the tower, the group stays centred",
+      "R41 plate 1" in e and "moving the grid behind the load line would put it on the prime tower (x " in e, e)
+check("(f) ... and no R37 overlap for the builder's own move", "R37" not in e and "overlap" not in e, e)
+e, s = build_errors(towerjob(10.0, "tw10"), "tw10.3mf")
+fr = [y - ob.d / 2 for ob in s.objects for _x, y in ob.inst] if s else []
+check("(f) the same grid with the tower 10 mm away (more than the 3 mm move): moved as before, front edge 11, builds",
+      e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:2]))
+
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)
