@@ -176,10 +176,25 @@ def hits(box, b):
 def clear_at(b, where, m=0.0):
     """Where a part with a margin of m mm (brim, skirt) is clear of the box b: the advice text of an R41 message."""
     if where == BACK_RIGHT:                                 # one strip of the L: along X (clear below it) or along Y (clear left of it)
-        if b[2] - b[0] >= b[3] - b[1]:
+        if _along_x(b):
             return "its back edge is at y %g or less" % (b[1] - m)
         return "its right edge is at x %g or less" % (b[0] - m)
     return "its front edge is at y %g or more" % (b[3] + m)
+
+
+def _along_x(b):
+    return b[2] - b[0] >= b[3] - b[1]
+
+
+def nearest(b, where):
+    """For a skirt round all parts of a plate that reaches the box b: (word, key). key(part box) is largest for the part that
+    lies nearest b and that the advice of clear_at() moves: the front-most part for the front box, the back-most part for the
+    back-right strip along X, the right-most part for the strip along Y."""
+    if where == BACK_RIGHT:
+        if _along_x(b):
+            return "back-most", lambda box: box[3]
+        return "right-most", lambda box: box[2]
+    return "front-most", lambda box: -box[1]
 
 
 def message(box, b, label=None, grow=0.0, name="P1S", where=FRONT, what="nozzle load line"):

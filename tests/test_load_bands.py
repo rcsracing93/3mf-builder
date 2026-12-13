@@ -235,6 +235,28 @@ e, s, _o = run("Bambu Lab X1E 0.2 nozzle", cube(200.0, 230.0, "Back") + cube(100
                {"brim_type": '"no_brim"', "skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "0", "initial_layer_line_width": "0.5"})
 check("(i) X1E 0.2, a skirt round the plate (4 mm) reaching the back-right line: R41 naming the back-most part and y 248.5",
       "R41" in e and "back-most is [[object]] #1 (Back)" in e and "back edge is at y 248.5 or less" in e, e)
+# F-P1-1 (REVIEW-P1): the skirt reaches the strip along Y (x 252.5..253): name the right-most part, not the back-most one.
+# A: x 230..250, y 130..150 (clear itself; its skirt reaches x 254). B: x 90..110, y 220..240 (back-most; skirt to y 244, clear of y 252.5).
+SKIRT4 = {"brim_type": '"no_brim"', "skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "0", "initial_layer_line_width": "0.5"}
+e, s, _o = run("Bambu Lab X1E 0.2 nozzle", cube(240.0, 130.0, "A") + cube(100.0, 220.0, "B"), SKIRT4)
+check("(i) F-P1-1 X1E 0.2, a skirt round the plate reaching the back-right strip along Y: R41 naming the right-most part (A), x 248.5",
+      "R41" in e and "right-most is [[object]] #1 (A)" in e and "Move the right-most part" in e
+      and "right edge is at x 248.5 or less" in e and "(B)" not in e, e)
+e, s, good = run("Bambu Lab X1E 0.2 nozzle", cube(200.0, 130.0, "A") + cube(100.0, 190.0, "B"), SKIRT4)
+check("(i) F-P1-1 validator: the file with A at x 200 and B at y 200 builds", e == "" and good, e)
+if good:
+    with zipfile.ZipFile(good) as zi:
+        t = zi.read("3D/3dmodel.model").decode()
+    pos = iter([(240.0, 140.0), (100.0, 230.0)])                 # the items in object order: A, then B
+    t2 = re.sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 )[^ ]+ [^ ]+ ', lambda m: m.group(1) + "%r %r " % next(pos), t)
+    vf = os.path.join(tmp, "vskirt.3mf")
+    with zipfile.ZipFile(good) as zi, zipfile.ZipFile(vf, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            zo.writestr(i, t2.encode() if i.filename == "3D/3dmodel.model" else zi.read(i.filename))
+    f = [str(x) for x in validate.validate(vf, mode="strict").errors if x.rule == "R41"]
+    check("(i) F-P1-1 validator: A moved to x 230..250, B to y 220..240: one R41 naming the right-most part at x 230.0..250.0, x 248.5",
+          len(f) == 1 and "right-most part is at x 230.0..250.0" in f[0] and "Move the right-most part" in f[0]
+          and "right edge is at x 248.5 or less" in f[0], f)
 
 # messages name the printer, never "P1S" on another printer
 e, s, _o = run("Bambu Lab P1P 0.4 nozzle", cube(128.0, 5.0))

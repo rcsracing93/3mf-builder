@@ -676,13 +676,14 @@ def check_load_line(pkg, rep, cfg):
             for band, where, what in lines:
                 if not purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
                     continue
-                back = where == purgeline.BACK_RIGHT
-                _gb, fb, fg, flab = max(grownb, key=lambda t: t[0][3]) if back else min(grownb, key=lambda t: t[0][1])
+                most, key = purgeline.nearest(band, where)
+                _gb, fb, fg, flab = max(grownb, key=lambda t: key(t[0]))
                 both = " and ".join(x for x in (flab, plate_skirt[1]) if x)
-                rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is "
-                        "printed over that line. Move the parts so %s" % (
-                            union[0], union[2], union[1], union[3], purgeline.message(fb, band, both, fg + plate_skirt[0], name, where, what),
-                            purgeline.clear_at(band, where, fg + plate_skirt[0]).replace("its ", "the ", 1)))
+                rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f; the %s part is at "
+                        "x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. Move the %s part so %s" % (
+                            union[0], union[2], union[1], union[3], most, fb[0], fb[2], fb[1], fb[3],
+                            purgeline.message(fb, band, both, fg + plate_skirt[0], name, where, what), most,
+                            purgeline.clear_at(band, where, fg + plate_skirt[0])))
                 break
 
 

@@ -326,13 +326,12 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
         for b, where, what in lines:
             if not purgeline.hits(purgeline.grown(union, sk), b):
                 continue
-            back = where == purgeline.BACK_RIGHT
-            ob, gbox = max(boxes, key=lambda t: t[1][3]) if back else min(boxes, key=lambda t: t[1][1])
+            most, key = purgeline.nearest(b, where)
+            ob, gbox = max(boxes, key=lambda t: key(t[1]))
             g = getattr(ob, "grow", 0.0)
             part = (gbox[0] + g, gbox[1] + g, gbox[2] - g, gbox[3] - g)
             tot = g + sk
             both = " and ".join(x for x in (ob.grow_label, label) if x)
-            most = "back-most" if back else "front-most"
             errs.append("R41 plate %d: the skirt round all objects on the plate (the %s is [[object]] #%d (%s)) %s%s. Move the %s "
                         "part with position = [x, y] so %s, or put fewer objects on the plate, or set skirt_per_object = 1." % (
                             k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where), most,
