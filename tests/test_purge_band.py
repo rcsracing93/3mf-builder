@@ -563,5 +563,41 @@ fr = [y - ob.d / 2 for ob in s.objects for _x, y in ob.inst] if s else []
 check("(f) the same grid with the tower 10 mm away (more than the 3 mm move): moved as before, front edge 11, builds",
       e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:2]))
 
+# ---- 10. 1.5.1 P3: the calibration grid keeps its brim off the load line ---------------------------------------------------------
+def calib(printer, ctype, settings=None, **kw):
+    _n[0] += 1
+    nm = "cal%d" % _n[0]
+    p = os.path.join(tmp, nm + ".toml")
+    if ctype == "mvs" and "0.6" in printer:                      # mvs needs the first layer as thick as the others
+        settings = dict(settings or {}, initial_layer_print_height="0.24")
+    with open(p, "w") as fh:
+        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\n' % (printer, kw.get("process", "0.20mm Standard @BBL X1C")))
+        if settings:
+            fh.write("[settings]\n" + "".join("%s = %s\n" % kv for kv in sorted(settings.items())))
+        fh.write('[[filament]]\npreset = "%s"\ncolor = "#808080"\n[calibration]\ntype = "%s"\n'
+                 % (kw.get("filament", "Bambu PLA Basic @BBL P1S 0.4 nozzle"), ctype))
+        if ctype == "mvs" and "0.6" in printer:
+            fh.write("band_height = 4.8\n")                      # a whole number of 0.24 mm layers
+    e, s = build_errors(p, nm + ".3mf")
+    return e, (min(y - ob.d / 2 for ob in s.objects for _x, y in ob.inst) if s else None)
+
+
+P06 = "Bambu Lab P1S 0.6 nozzle"
+for ct in ("flow", "pa", "mvs", "tolerance"):
+    e, f = calib(P06, ct, OUTER, **N06)
+    check("(e) calibration %s, P1S 0.6 nozzle, 5 mm outer brim: builds, front edge - 5.1 on or behind y 15 (front %r)" % (ct, f),
+          e == "" and f is not None and f - 5.1 >= 15.0 - 1e-6, e)
+e, f = calib(P, "flow", OUTER)
+check("(e) calibration flow, P1S 0.4 nozzle, outer brim: front edge - 5.1 on or behind y 11 (front %r)" % f,
+      e == "" and f is not None and f - 5.1 >= 11.0 - 1e-6, e)
+e, f = calib(P06, "flow", **N06)
+check("calibration flow, P1S 0.6 nozzle, no brim: front edge 16 as before (%r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
+e, f = calib(P, "flow")
+check("calibration flow, P1S 0.4 nozzle, no brim: front edge 16 as before (%r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
+e, f = calib(P06, "flow", {"brim_type": '"outer_only"', "brim_width": "5", "brim_object_gap": "0.1", "skirt_loops": "0"}, **N06)
+check("calibration flow, 0.6 nozzle, brim: the front margin is 20.1 (+1 clearance): front %r" % f, e == "" and f is not None and abs(f - 21.1) < 1e-6, e)
+e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", OUTER, filament="Bambu PLA Basic @BBL X1C")
+check("calibration flow, X1 Carbon, outer brim: no band, front margin stays 15 (front %r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
+
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

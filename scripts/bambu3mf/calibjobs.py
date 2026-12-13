@@ -13,20 +13,24 @@ Rules every type follows (the frame checks them, so a type cannot break them):
     every stroke stays FACE_MARGIN inside the face.
   - Placement (place): every object stays on the bed, outside the printer's bed_exclude_area (from the machine preset; on the P1S
     X 0-18, Y 0-28) and at least FRONT_MARGIN (15 mm) from the front edge, clear of the nozzle load line the start G-code draws
-    there (on the P1S X 18-240, Y 1-11, or Y 1-15 with the 0.6 mm nozzle; rule R41, purgeline.py). Objects are packed in rows
-    from the front-left of the free area, GAP apart.
+    there (on the P1S X 18-240, Y 1-11, or Y 1-15 with the 0.6 mm nozzle; rule R41, purgeline.py). With a brim or skirt (the
+    job's brim_type outer_only / outer_and_inner / brim_ears with brim_width and brim_object_gap, skirt_loops; auto_brim counts 0) the
+    margin is larger on a P1S: the band's back edge plus the brim and skirt margin, if that is more than 15 mm (0.6 mm nozzle with a
+    5 mm brim and 0.1 mm gap: 20.1; 0.4 mm: 16.1), so no part and no brim lies on the line. Objects are packed in rows from the
+    front-left of the free area, GAP apart.
   - Settings go through the job's own setting checks (names, types, ranges, aliases) like settings a user writes.
 """
 import importlib
 
 from .calibration import CalibrationError, _Shells, SEGMENTS
+from . import purgeline
 
 TYPES = ("flow", "pa", "mvs", "tolerance")
 COMMON_KEYS = {"type"}
 LABEL_DEPTH = 0.5          # mm, engraved marks
 LABEL_MIN_FLOOR = 1.0      # mm of solid material left under a label cut
 FACE_MARGIN = 0.8          # mm, least bare face around a label
-FRONT_MARGIN = 15.0        # mm from the front edge of the bed (nozzle load line)
+FRONT_MARGIN = 15.0        # mm from the front edge of the bed (least; front_margin() makes it larger on a P1S when a brim or skirt needs it)
 GAP = 5.0                  # mm between calibration objects
 PLACE_CLEARANCE = 1.0      # mm: rows start this far behind the front margin, so float rounding of a size never lands under it
 # label characters: 7-segment digits, the decimal point and the minus sign. Size in mm.
@@ -292,6 +296,36 @@ def check_placement(centers, sizes, bed, excludes, front=FRONT_MARGIN):
     return probs
 
 
+def front_margin(ctx, bed):
+    """Distance from the front edge of the bed to the front of the first row: FRONT_MARGIN, or more when the printer has a load line
+    band (R41) and the job's brim or skirt would reach it: band back edge - bed front edge + the brim and skirt margin (purgeline.margin;
+    auto_brim counts 0, as in R41). Values are read like package.set_margins: an object's own setting, then the job's [settings], the
+    process preset, the defaults of the profiles."""
+    b = purgeline.band(ctx.mcfg)
+    if b is None:
+        return FRONT_MARGIN
+    defaults = getattr(ctx.ps, "defaults", {}) or {}
+
+    def process_get(key):
+        for src in (ctx.job.settings, ctx.pcfg):
+            if key in src:
+                return src[key]
+        if key == "nozzle_diameter":
+            return ctx.mcfg.get(key)
+        return defaults.get(key)
+
+    hard = 0.0
+    for ent, _s in ctx.objects:
+        so = ent["settings"]
+
+        def get(key, so=so):
+            return so[key] if key in so else process_get(key)
+
+        hard = max(hard, purgeline.margin(get, skirt=purgeline.per_object_skirt(get))[0])
+    plate = purgeline.skirt_margin(process_get)[0] if not purgeline.per_object_skirt(process_get) else 0.0
+    return max(FRONT_MARGIN, b[3] - bed[1] + hard + plate)
+
+
 # ---- the job ------------------------------------------------------------------------------------
 def type_module(t):
     return importlib.import_module("bambu3mf.calib_%s" % t)
@@ -326,8 +360,9 @@ def run(raw, job, ps, by, chk, ver, settings_table, nfil):
             raise CalibrationError("internal: type %s made no object" % t)
         bed, ex = free_area(ctx.mcfg)
         sizes = [s for _e, s in ctx.objects]
-        centers = place(sizes, bed, ex)
-        probs = check_placement(centers, sizes, bed, ex)
+        front = front_margin(ctx, bed)
+        centers = place(sizes, bed, ex, front)
+        probs = check_placement(centers, sizes, bed, ex, front)
         if probs:
             raise CalibrationError("internal: placement: " + "; ".join(probs))
     except CalibrationError as e:
