@@ -5,6 +5,9 @@ part that reaches into the band X 18..240, Y 1..11 is printed over that line. Ch
 G-code of every P1S nozzle in every supported Studio version, and only for the P1S; the builder refuses a part at Y 7.6 and
 takes one at Y 11; automatic placement moves a crowded plate behind the band (and only when it has to); the calibration grid
 starts behind it; the validator reports R41 on a file with a part at Y 7.6, and not for another printer.
+1.5.1: the brim and skirt count (per object and round the plate, object settings win, auto_brim warns only, builder and
+validator); the automatic move does not land on a positioned part or the prime tower; the calibration grids clear the
+band with their brim.
 Run: python3 -I tests/test_purge_band.py"""
 import os, re, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -337,6 +340,11 @@ check("override: process no_brim, object outer_only: R41", "R41" in e and "brim"
 e, s = run(P, cubeo(11.0, {"brim_type": '"no_brim"'}), OUTER)
 check("override: process outer_only, object no_brim: builds", e == "", e)
 
+# an object that says skirt_per_object = 0 under a per-object process keeps its skirt in R41 (PRE-1.5.1 finding 1)
+e, s = run(P, cubeo(11.0, {"skirt_per_object": "0"}), SK)
+check("skirt, process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt (y 15)",
+      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
+
 # 0.6 nozzle: the band reaches y 15
 e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.1), OUTER, **N06)
 check("P1S 0.6 nozzle with a brim, front edge 20.1 (15 + 5.1): builds", e == "", e)
@@ -431,6 +439,10 @@ check("validator: combined skirt (4 mm), front part at y 12: R41 naming the skir
 rep = validate.validate(moved(GC, 25.0, "vc15.3mf"), mode="strict")
 check("validator: combined skirt (4 mm), front part at y 15: no R41", not r41(rep), r41(rep))
 
+GOS = built("vskobj", cubeo(40.0, {"skirt_per_object": "0"}), SK)
+rep = validate.validate(moved(GOS, 21.0, "vso11.3mf"), mode="strict")
+check("validator: process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+
 # a two-row automatic grid: row 1 has a big brim of its own, row 0 none; the group moves until row 1's grown front edge is at y 11
 BIGA, BIGB = box_stl(250.0, 20.0, 5.0, "bigA.stl"), box_stl(250.0, 200.0, 5.0, "bigB.stl")
 
@@ -461,10 +473,15 @@ def without(src, member, name):
 
 MS = "Metadata/model_settings.config"
 rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
-rep0 = validate.validate(without(moved(GOOD, 23.0, "nm0.3mf"), MS, "nm0b.3mf"), mode="strict")
+_band = purgeline.band
+purgeline.band = lambda mcfg: None            # the same file with the load-line check switched off
+try:
+    rep0 = validate.validate(os.path.join(tmp, "nm13b.3mf"), mode="strict")
+finally:
+    purgeline.band = _band
 check("validator, no model_settings.config: the project brim (outer_only) still gives R41", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 check("validator, no model_settings.config: check_load_line adds no R25 of its own",
-      len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
+      not r41(rep0) and len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
       ([str(f) for f in rep.errors if f.rule == "R25"], [str(f) for f in rep0.errors if f.rule == "R25"]))
 
 # a job without brim or skirt keeps today's placement

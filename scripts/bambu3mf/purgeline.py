@@ -127,6 +127,12 @@ def per_object_skirt(get):
     return v is None or v.lower() not in ("0", "false")
 
 
+def object_skirt(get, process_get):
+    """True when an object's own skirt counts: the object's value OR the process value says one skirt per object. Whether an
+    object setting can switch the plate's skirt mode is not proven, so the object's skirt is never dropped."""
+    return per_object_skirt(get) or per_object_skirt(process_get)
+
+
 def margin(get, skirt=True):
     """(mm, label): the front margin of one object. Brim and skirt together add up (conservative: the skirt may be laid outside
     the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin)."""

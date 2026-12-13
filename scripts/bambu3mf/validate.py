@@ -654,7 +654,7 @@ def check_load_line(pkg, rep, cfg):
         (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
         box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
         get = getter(it["wid"])
-        grow, label = purgeline.margin(get, skirt=purgeline.per_object_skirt(get))
+        grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get))
         per_plate.setdefault(k, []).append((box, grow, label))
         if purgeline.hits(purgeline.grown(box, grow), band):
             if (k, it["wid"]) not in done:

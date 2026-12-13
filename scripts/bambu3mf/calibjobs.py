@@ -321,7 +321,7 @@ def front_margin(ctx, bed):
         def get(key, so=so):
             return so[key] if key in so else process_get(key)
 
-        hard = max(hard, purgeline.margin(get, skirt=purgeline.per_object_skirt(get))[0])
+        hard = max(hard, purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get))[0])
     plate = purgeline.skirt_margin(process_get)[0] if not purgeline.per_object_skirt(process_get) else 0.0
     return max(FRONT_MARGIN, b[3] - bed[1] + hard + plate)
 

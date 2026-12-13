@@ -274,7 +274,7 @@ def set_margins(job, objs, mcfg):
         def get(key, so=so):
             return so[key] if key in so else process_get(key)
 
-        ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.per_object_skirt(get))
+        ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get))
         ob.auto = purgeline.auto_width(get)
         if plate_skirt[0] > 0:
             combined[ob.src["plate"]] = plate_skirt
