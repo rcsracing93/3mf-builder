@@ -133,11 +133,25 @@ def object_skirt(get, process_get):
     return per_object_skirt(get) or per_object_skirt(process_get)
 
 
-def margin(get, skirt=True):
+def _larger_skirt(get, process_get):
+    """An object's getter with skirt_loops and skirt_distance never below the process values. Whether Studio reads these keys per
+    object is not proven, so an object can raise its skirt margin but not lower it."""
+    def larger(key):
+        v = get(key)
+        if key in ("skirt_loops", "skirt_distance"):
+            p = process_get(key)
+            if (_num(p) or 0.0) > (_num(v) or 0.0):
+                return p
+        return v
+    return larger
+
+
+def margin(get, skirt=True, process_get=None):
     """(mm, label): the front margin of one object. Brim and skirt together add up (conservative: the skirt may be laid outside
-    the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin)."""
+    the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin). With
+    process_get, the skirt uses the larger of the object value and the process value for skirt_loops and skirt_distance."""
     bm, bl = brim_margin(get)
-    sm, sl = skirt_margin(get) if skirt else (0.0, None)
+    sm, sl = skirt_margin(_larger_skirt(get, process_get) if process_get else get) if skirt else (0.0, None)
     labels = [x for x in (bl, sl) if x]
     return bm + sm, " and ".join(labels) if labels else None
 

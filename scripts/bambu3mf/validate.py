@@ -654,7 +654,7 @@ def check_load_line(pkg, rep, cfg):
         (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
         box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
         get = getter(it["wid"])
-        grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get))
+        grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
         per_plate.setdefault(k, []).append((box, grow, label))
         if purgeline.hits(purgeline.grown(box, grow), band):
             if (k, it["wid"]) not in done:
@@ -662,8 +662,8 @@ def check_load_line(pkg, rep, cfg):
                 rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
                         "Move it so its front edge is at y %g or more" % (box[0], box[2], box[1], box[3],
                                                                          purgeline.message(box[1], band, label, grow), band[3] + grow))
-    # auto_brim: no finding here. Every Studio-saved P1S file carries auto_brim, and a validator warning becomes an error in strict
-    # mode; the builder warns instead (package.load_line_collisions).
+    # auto_brim: no finding here. Every Studio-saved P1S file carries auto_brim, and the file does not show the width Studio will
+    # choose; the builder warns instead (package.load_line_collisions).
     if plate_skirt[0] > 0:
         for k, parts in sorted(per_plate.items()):
             # each part box grown by its own brim first, then the union grown by the skirt (the skirt lies outside the brim);

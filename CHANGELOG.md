@@ -5,9 +5,12 @@
 ### P1S nozzle load line (rule R41)
 - R41 counts the brim and skirt. A part with an outer brim (`outer_only`, `outer_and_inner`, `brim_ears`) needs
   `brim_object_gap` + `brim_width` more room; a skirt needs `skirt_distance` + `skirt_loops` x `initial_layer_line_width`.
-  An object's own setting wins over the process value.
+  An object's own brim setting wins over the process value; for the skirt the larger of the object and the process value
+  counts.
 - With `auto_brim` (the Studio default) there is no error; the builder warns when the part plus the possible brim reaches
   the band. The validator does not report `auto_brim`.
+- The P1S calibration grids start at y 16, so with `auto_brim` they show this warning. `brim_type = "no_brim"` in
+  `[settings]` removes it.
 - The automatic move behind the band no longer lands on a positioned part or the prime tower; R41 says so instead.
 - The calibration grid with a brim on the 0.6 mm nozzle clears the band: it starts at 15 mm, or at the band plus the
   brim and skirt when that is more.

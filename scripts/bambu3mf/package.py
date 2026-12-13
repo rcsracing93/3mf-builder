@@ -253,7 +253,8 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None):
 def set_margins(job, objs, mcfg):
     """Brim and skirt margins for R41 (purgeline.py): sets ob.grow / ob.grow_label (the object's own brim, and its own skirt when
     skirts are per object) and ob.auto (the widest brim Studio may add for auto_brim). Returns {plate: (mm, label)} for a skirt
-    round the whole plate (skirt_per_object 0; process values only). An object's own setting wins over the process value."""
+    round the whole plate (skirt_per_object 0; process values only). An object's own setting wins over the process value, but
+    its skirt_loops and skirt_distance never lower the skirt below the process one."""
     ps = job.profiles
     pcfg = ps.resolve("process", job.process)[0]
     defaults = getattr(ps, "defaults", {}) or {}
@@ -274,7 +275,7 @@ def set_margins(job, objs, mcfg):
         def get(key, so=so):
             return so[key] if key in so else process_get(key)
 
-        ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get))
+        ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get), process_get=process_get)
         ob.auto = purgeline.auto_width(get)
         if plate_skirt[0] > 0:
             combined[ob.src["plate"]] = plate_skirt

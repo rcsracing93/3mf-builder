@@ -264,7 +264,9 @@ Rules for every type:
   leaves a small void, so the face is a 1.5 mm solid plate (shells only); with sparse infill under the thin bands around the marks,
   Studio's floating-concentric fill there can lose pieces on the Linux build of Studio 2.9.2.
 - Placement: every object stays outside the printer's `bed_exclude_area` (on the P1S X 0-18, Y 0-28) and at least 15 mm from the
-  front edge, clear of the nozzle load line the start G-code draws there.
+  front edge, clear of the nozzle load line the start G-code draws there. On the P1S a brim or skirt set in the job moves the first
+  row further back: the band plus the brim and skirt margin, when that is more than 15 mm (20.1 mm with the 0.6 mm nozzle and a
+  5 mm brim).
 - Settings the type writes are checked like the settings you write (names, types, ranges).
 - `[settings]` and `[[filament]]` settings still apply; a key the type sets wins over the same key in `[settings]`.
 

@@ -344,6 +344,25 @@ check("override: process outer_only, object no_brim: builds", e == "", e)
 e, s = run(P, cubeo(11.0, {"skirt_per_object": "0"}), SK)
 check("skirt, process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt (y 15)",
       "R41" in e and "skirt" in e and "y 15 or more" in e, e)
+# an object cannot lower its own skirt below the process skirt (NOTE-P5 item 1)
+e, s = run(P, cubeo(11.0, {"skirt_loops": "0"}), SK)
+check("skirt, object skirt_loops 0 under a process skirt, front edge 11: R41 keeps the process skirt (y 15)",
+      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
+e, s = run(P, cubeo(11.0, {"skirt_distance": "0"}), SK)
+check("skirt, object skirt_distance 0 under a process skirt of 3 mm: R41 keeps the process distance (y 15)",
+      "R41" in e and "y 15 or more" in e, e)
+e, s = run(P, cubeo(11.0, {"skirt_loops": "4"}), SK)
+check("skirt, object skirt_loops 4 over a process 2: the larger margin (y 16)", "R41" in e and "y 16 or more" in e, e)
+
+# coverage (Fable finding 6): the 0.6 nozzle line width, and both skirts when only the object says per object
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(19.2), SK, **N06)
+check("P1S 0.6 nozzle, per-object skirt (0.62 mm line = 4.24 mm), front edge 19.2: R41, y 19.24", "R41" in e and "y 19.24 or more" in e, e)
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(19.24), SK, **N06)
+check("P1S 0.6 nozzle, per-object skirt, front edge 19.24: builds", e == "", e)
+e, s = run(P, cubeo(18.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
+check("process skirt_per_object 0, object 1, front edge 18: both skirts count (y 19)", "R41" in e and "y 19 or more" in e, e)
+e, s = run(P, cubeo(19.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
+check("process skirt_per_object 0, object 1, front edge 19: builds", e == "", e)
 
 # 0.6 nozzle: the band reaches y 15
 e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.1), OUTER, **N06)
@@ -442,6 +461,11 @@ check("validator: combined skirt (4 mm), front part at y 15: no R41", not r41(re
 GOS = built("vskobj", cubeo(40.0, {"skirt_per_object": "0"}), SK)
 rep = validate.validate(moved(GOS, 21.0, "vso11.3mf"), mode="strict")
 check("validator: process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+
+GOL = built("vskobj0", cubeo(40.0, {"skirt_loops": "0"}), SK)
+rep = validate.validate(moved(GOL, 21.0, "vsl11.3mf"), mode="strict")
+check("validator: object skirt_loops 0 under a process skirt, front edge 11: R41 keeps the process skirt (y 15)",
+      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 15 or more" in r41(rep)[0], r41(rep))
 
 # a two-row automatic grid: row 1 has a big brim of its own, row 0 none; the group moves until row 1's grown front edge is at y 11
 BIGA, BIGB = box_stl(250.0, 20.0, 5.0, "bigA.stl"), box_stl(250.0, 200.0, 5.0, "bigB.stl")
