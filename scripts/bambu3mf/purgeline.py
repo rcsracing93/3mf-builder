@@ -247,10 +247,8 @@ def skirt_margin(get):
     if loops is None or loops <= 0:
         return 0.0, None
     dist = max(_num(get("skirt_distance")) or 0.0, 0.0)
-    line = _num(get("initial_layer_line_width"))
-    if line is None or line <= 0:
-        # Studio's automatic first layer line width is not vendored; 2 x the nozzle diameter is a stated upper bound.
-        line = 2.0 * (_num(get("nozzle_diameter")) or 0.0)
+    # Studio's automatic first layer line width (0) is not vendored; 2 x the nozzle diameter is a stated upper bound.
+    line = _line_width(get)
     return dist + loops * line, "a skirt (skirt_loops %g, skirt_distance %g, first layer line width %g)" % (loops, dist, line)
 
 
@@ -266,15 +264,26 @@ def object_skirt(get, process_get):
     return per_object_skirt(get) or per_object_skirt(process_get)
 
 
+def _line_width(get):
+    """The first layer line width skirt_margin uses: initial_layer_line_width, or 2 x the nozzle diameter when it is 0 or unknown."""
+    line = _num(get("initial_layer_line_width"))
+    if line is None or line <= 0:
+        line = 2.0 * (_num(get("nozzle_diameter")) or 0.0)
+    return line
+
+
 def _larger_skirt(get, process_get):
-    """An object's getter with skirt_loops and skirt_distance never below the process values. Whether Studio reads these keys per
-    object is not proven, so an object can raise its skirt margin but not lower it."""
+    """An object's getter with skirt_loops, skirt_distance and the first layer line width never below the process values. Whether
+    Studio reads these keys per object is not proven, so an object can raise its skirt margin but not lower it (1.5.2: the line width
+    too; 0 counts as its 2 x nozzle bound on both sides)."""
     def larger(key):
         v = get(key)
         if key in ("skirt_loops", "skirt_distance"):
             p = process_get(key)
             if (_num(p) or 0.0) > (_num(v) or 0.0):
                 return p
+        if key == "initial_layer_line_width":
+            return max(_line_width(get), _line_width(process_get))
         return v
     return larger
 
@@ -282,7 +291,8 @@ def _larger_skirt(get, process_get):
 def margin(get, skirt=True, process_get=None):
     """(mm, label): the front margin of one object. Brim and skirt together add up (conservative: the skirt may be laid outside
     the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin). With
-    process_get, the skirt uses the larger of the object value and the process value for skirt_loops and skirt_distance."""
+    process_get, the skirt uses the larger of the object value and the process value for skirt_loops, skirt_distance and
+    initial_layer_line_width (1.5.2)."""
     bm, bl = brim_margin(get)
     sm, sl = skirt_margin(_larger_skirt(get, process_get) if process_get else get) if skirt else (0.0, None)
     labels = [x for x in (bl, sl) if x]

@@ -514,12 +514,14 @@ def without(src, member, name):
 
 MS = "Metadata/model_settings.config"
 rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
-_lines = purgeline.lines
-purgeline.lines = lambda mcfg: []             # the same file with the load-line check switched off
+# the same file with the load-line check switched off (the validator reads purgeline.lines from 1.5.2, purgeline.band before)
+_entry, _off = ("lines", lambda mcfg: []) if hasattr(purgeline, "lines") else ("band", lambda mcfg: None)
+_saved = getattr(purgeline, _entry)
+setattr(purgeline, _entry, _off)
 try:
     rep0 = validate.validate(os.path.join(tmp, "nm13b.3mf"), mode="strict")
 finally:
-    purgeline.lines = _lines
+    setattr(purgeline, _entry, _saved)
 check("validator, no model_settings.config: the project brim (outer_only) still gives R41", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 check("validator, no model_settings.config: check_load_line adds no R25 of its own",
       not r41(rep0) and len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
@@ -661,5 +663,30 @@ e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", filament="Bambu PLA Basic
 check("calibration flow, X1 Carbon, no brim: front margin stays 15 (front 16; the band ends at 12): %r" % f,
       e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
 
+# ---- 11. 1.5.2 P2 (g): the skirt's first layer line width is the larger of the object and the process value -------------------------
+# Process skirt (per object): 2 loops, 3 mm, process initial_layer_line_width 0.5 -> 4 mm, front edge 15 or more. An object that sets a
+# thinner first layer line (0.3) must not shrink that margin (1.5.1 used the object's 0.3: 3.6 mm, front 14.6).
+SKW = dict(SK, initial_layer_line_width="0.5")
+e, s = run(P, cubeo(14.8, {"initial_layer_line_width": "0.3"}), SKW)
+check("(g) object initial_layer_line_width 0.3 under a process skirt with 0.5, front edge 14.8: R41 keeps the process width (y 15)",
+      "R41" in e and "skirt" in e and "y 15 or more" in e and "line width 0.5" in e, e)
+e, s = run(P, cubeo(15.0, {"initial_layer_line_width": "0.3"}), SKW)
+check("(g) the same object with its front edge at y 15: builds", e == "", e)
+e, s = run(P, cubeo(15.2, {"initial_layer_line_width": "0.6"}), SKW)
+check("(g) object initial_layer_line_width 0.6 over a process 0.5 (3 + 2 x 0.6 = 4.2 mm), front edge 15.2 (touching): builds", e == "", e)
+e, s = run(P, cubeo(15.1, {"initial_layer_line_width": "0.6"}), SKW)
+check("(g) object 0.6 over a process 0.5, front edge 15.1: R41, y 15.2", "R41" in e and "y 15.2 or more" in e, e)
+e, s = run(P, cubeo(15.5, {"initial_layer_line_width": "0.3"}), dict(SK, initial_layer_line_width="0"))
+check("(g) process line width 0 (automatic: 2 x 0.4 nozzle = 0.8 bound) and object 0.3, front edge 15.5: R41, y 15.6",
+      "R41" in e and "y 15.6 or more" in e, e)
+GW = built("vskw", cubeo(40.0, {"initial_layer_line_width": "0.3"}), SKW)
+rep = validate.validate(moved(GW, 24.8, "vskw148.3mf"), mode="strict")
+check("(g) validator: object line width 0.3 under a process skirt with 0.5, front edge 14.8: R41, y 15",
+      len(r41(rep)) == 1 and "y 15 or more" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GW, 25.0, "vskw15.3mf"), mode="strict")
+check("(g) validator: the same part at y 15: no R41", not r41(rep), r41(rep))
+
+for f in fails:
+    print("FAILED: " + f)
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)
