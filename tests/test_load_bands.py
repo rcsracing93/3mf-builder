@@ -93,6 +93,24 @@ check("(e) X1E 0.2, the back-right line's moves changed: no band at all",
       changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X253 E6.4", "\nG0 X253 E6.4\nG1 X200") == [])
 check("(e) A1 0.4, the flow calibration line's start changed: no band",
       changed("Bambu Lab A1 0.4 nozzle", "G1 X108.000 Y1.000 F30000", "G1 X{first_x} Y1.000 F30000") == [])
+# PRE-1.5.2 finding 2: a changed line gives no box, never a box that is too small
+# the leg after "G0 X128 E10" (the block the pattern reads; the earlier "extrude cali test" block starts with E8)
+leg = changed("Bambu Lab A1 0.4 nozzle", "E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G0 X133",
+              "E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G1 X133")
+check("(e) A1 0.4, the second flow calibration leg written as G1: no band (not a line cut short at X 128)", leg == [], leg)
+check("(e) X1 Carbon 0.4, the final purge line goes on after its Y move: no band",
+      changed("Bambu Lab X1 Carbon 0.4 nozzle", "\nG0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}\n",
+              "\nG0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}\nG0 X100 Y30 E5\n") == [])
+check("(e) X1E 0.2, the back-right line goes on after its last move: no band",
+      changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X128 E6.4", "\nG0 X128 E6.4\nG0 Y200 E3") == [])
+check("(e) X1 Carbon 0.4, a relative (G91) X/Y move in the calibration block: no band",
+      changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357",
+              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G91\n    G0 X-5 Y-3 E0.2\n    G90") == [])
+check("(e) X1 Carbon 0.4, an arc (G2) in the calibration block: no band",
+      changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357",
+              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G2 X200 Y30 I5 J5 E1") == [])
+dot = changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X220 Y8    Z0.2", "G0 F1200.0 X220 Y.5    Z0.2")
+check("(e) X1 Carbon 0.4, a calibration move to Y.5 (no leading 0): the front box reaches Y 0.5", dot[:1] == [(18.0, 0.5, 240.0, 12.0)], dot)
 cfg = dict(ps.resolve("machine", "Bambu Lab X1 Carbon 0.4 nozzle")[0])
 cfg["machine_start_gcode"] = "G28\nG1 X18 Y1 Z0.3 F3000\nG1 X200 E20\n"
 check("(e) a start G-code with no anchor (a plain line): no band", bands(cfg) == [] and purgeline.band(cfg) is None)
@@ -215,6 +233,20 @@ with open(BIG, "w") as fh:                                     # a 100 x 200 mm 
 e, s, _o = run("Bambu Lab X1E 0.2 nozzle", '[[object]]\nname = "Big"\nposition = [200.0, 154.0]\n[[object.part]]\nmesh = "%s"\n' % BIG)
 check("(i) X1E 0.2: a 100 x 200 mm part at x 150..250, y 54..254 (on the bed, over the back-right line): R41, not moved",
       "R41" in e and "back-right" in e and "does not fit" not in e, e)
+# PRE-1.5.2 finding 3: an automatic part 241 mm deep starts centred in the front band (y 7.5); the move behind Y 12 would put
+# its back edge at y 253, on the back-right line. The move is not made: R41 names the front line, not a line the user never touched.
+DEEP = os.path.join(tmp, "deep.stl")
+with open(DEEP, "w") as fh:                                    # a 100 x 241 mm box, 2 mm high
+    w, d, h = 100.0, 241.0, 2.0
+    v = [(x, y, z) for z in (0.0, h) for y in (-d / 2, d / 2) for x in (-w / 2, w / 2)]
+    fh.write("solid d\n")
+    for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
+        for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+            fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[k] for k in t) + "  endloop\n endfacet\n")
+    fh.write("endsolid d\n")
+e, s, _o = run("Bambu Lab X1E 0.2 nozzle", '[[object]]\nname = "Deep"\n[[object.part]]\nmesh = "%s"\n' % DEEP)
+check("(i) X1E 0.2: an automatic part 241 mm deep is not moved onto the back-right line: R41 names the front line (y 12)",
+      "R41" in e and "nozzle load line" in e and "y 12 or more" in e and "back-right" not in e, e)
 AUTO4 = '[[object]]\nname = "Auto"\ncopies = 4\n[[object.part]]\nmesh = "%s"\n' % CUBE
 e, s, _o = run("Bambu Lab X1E 0.2 nozzle", AUTO4)
 e4, s4, _o = run("Bambu Lab X1E 0.4 nozzle", AUTO4)

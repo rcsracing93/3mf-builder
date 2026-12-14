@@ -94,16 +94,26 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         A one-element list for a single-value option is its one value: some printer presets write a single value that way
         (enable_long_retraction_when_cut = ["2"] on the Bambu Lab X1, 2.8.2 to 2.9.2), and Studio's JSON loader joins a list
         into one text before it reads the value (1.5.2 P1c). A value that cannot be read is a JobError naming key and preset,
-        never a traceback."""
+        never a traceback: a longer list for a single-value option, a number that cannot be read or is too large, a bool that is
+        not 0, 1, true or false (PRE-1.5.2 finding 1)."""
         o = by[k]
-        if isinstance(v, list) and not o["vector"] and o["type"] not in ("coPoint", "coPoints", "coPointsGroups") and len(v) == 1:
-            v = v[0]
-        try:
-            return normalize(o, v)
-        except (ValueError, TypeError, AttributeError):
-            from .job import JobError                   # here, not at the top: job imports modules that import config
-            where = "the %s preset %s" % src if src else "the option default"
-            raise JobError(["%s: %s = %s cannot be read as %s. Fix or replace the preset." % (where, k, json.dumps(v), o["type"])])
+        t = o["type"]
+        bad = False
+        if isinstance(v, list) and not o["vector"] and t not in ("coPoint", "coPoints", "coPointsGroups"):
+            if len(v) == 1:
+                v = v[0]
+            else:
+                bad = True
+        if not bad and t in ("coBool", "coBools"):
+            bad = any(str(x).strip().lower() not in ("0", "1", "true", "false", "nil") for x in (v if isinstance(v, list) else [v]))
+        if not bad:
+            try:
+                return normalize(o, v)
+            except (ValueError, TypeError, AttributeError, OverflowError):
+                bad = True
+        from .job import JobError                       # here, not at the top: job imports modules that import config
+        where = "the %s preset %s" % src if src else "the option default"
+        raise JobError(["%s: %s = %s cannot be read as %s. Fix or replace the preset." % (where, k, json.dumps(v), t)])
 
     def default(k):
         d = by[k]["default"]

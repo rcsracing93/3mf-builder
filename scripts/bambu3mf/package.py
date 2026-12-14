@@ -152,12 +152,13 @@ def _clash(fixed, boxes):
     return None
 
 
-def layout(objs, bed, errs, keep_out=None, combined=None, notes=None):
+def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None):
     """Assign (plate, x, y) per instance, in the bed coordinates of the printable area (the same on every plate). Returns plates count.
     keep_out: the front load-line box (purgeline.band, bed coordinates; the back-right boxes are checked, never moved from); a centred group whose boxes, grown by their brim or skirt
     margin (ob.grow; combined: {plate: (mm, label)} for a skirt round the plate), reach into it moves back until the front-most
     grown edge is at the band's back edge, when the part boxes still fit on the bed (R41 reports the rest). The move is not made
-    when it would put the group on a positioned part of the plate. notes (a dict with "blocked" and "shifted") records that:
+    when it would put the group on a positioned part of the plate, or (avoid: the other line boxes, the X1E back-right line)
+    into another line. notes (a dict with "blocked" and "shifted") records that:
     blocked[plate] = (text naming the part, ids of the automatic objects); shifted[plate] = [(slot, y after, y before, object)], so that
     build() can undo a move that lands on the prime tower."""
     if notes is None:
@@ -218,7 +219,11 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None):
                     lift = max(lift, sk + m - py)
             if hit:
                 need = keep_out[3] + th / 2.0 + lift        # behind the load line (R41): the front-most grown edge on its back edge
-                if need + th / 2.0 <= bed[3] + 1e-9:
+                # not into another line either (the X1E back-right line, PRE-1.5.2 finding 3): then R41 names the front line
+                lands = any(purgeline.hits(purgeline.grown((cx - tw / 2.0 + px, need - th / 2.0 + py, cx - tw / 2.0 + px + ob.w,
+                                                            need - th / 2.0 + py + ob.d), getattr(ob, "grow", 0.0) + sk), b)
+                            for b in (avoid or []) for _s, px, py, ob in place)
+                if need + th / 2.0 <= bed[3] + 1e-9 and not lands:
                     gy = need
             if gy != cy:
                 # the move must not put the group on a positioned part of this plate (the prime tower is checked in build())
@@ -282,7 +287,7 @@ def set_margins(job, objs, mcfg):
     return combined
 
 
-def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="P1S"):
+def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="printer's"):
     """R41: no part may reach into a line the printer's start G-code draws on the plate (purgeline.lines: [(box, where, what)];
     name: the printer for the messages). A part counts with the brim or skirt it prints (ob.grow). With warns, an auto_brim object
     that Studio's brim might push over a line gets a warning. blocked: {plate: (what, ids)}: layout did not move that plate's
@@ -291,11 +296,12 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
         return
     blocked = blocked or {}
 
-    def why(k, where, ob=None):
+    def why(k, where, ob=None, line="nozzle load line"):
         what, ids = blocked.get(k, (None, ()))
         if where != purgeline.FRONT or what is None or (ob is not None and id(ob) not in ids):
             return ""
-        return "; moving the grid behind the load line would put it on %s" % what
+        short = "load line" if "load line" in line else line.split(" (")[0]   # the A1: "the flow-calibration line"
+        return "; moving the grid behind the %s would put it on %s" % (short, what)
 
     flagged = set()
     for ob in objs:
@@ -309,7 +315,7 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
                                 "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
                                                                         (" instance %d" % n) if len(ob.inst) > 1 else "",
                                                                         purgeline.message(box, b, ob.grow_label, grow, name, where, what),
-                                                                        why(ob.src["plate"], where, ob), purgeline.clear_at(b, where, grow)))
+                                                                        why(ob.src["plate"], where, ob, what), purgeline.clear_at(b, where, grow)))
                     flagged.add(id(ob))
                     done = True
                     break
@@ -334,7 +340,7 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             both = " and ".join(x for x in (ob.grow_label, label) if x)
             errs.append("R41 plate %d: the skirt round all objects on the plate (the %s is [[object]] #%d (%s)) %s%s. Move the %s "
                         "part with position = [x, y] so %s, or put fewer objects on the plate, or set skirt_per_object = 1." % (
-                            k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where), most,
+                            k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where, None, what), most,
                             purgeline.clear_at(b, where, tot)))
             flagged.add(id(ob))
             break
@@ -627,7 +633,7 @@ def build(job, out_path=None):
     if not errs:
         combined = set_margins(job, objs, mcfg) if lines else None
         notes = {"blocked": {}, "shifted": {}}
-        nplates = layout(objs, bed, errs, keep_out, combined, notes)
+        nplates = layout(objs, bed, errs, keep_out, combined, notes, [b for b, w, _t in lines if w != purgeline.FRONT])
         load_line_collisions(objs, lines, errs, warns, combined, notes["blocked"], pname)
     if errs:
         raise JobError(errs)

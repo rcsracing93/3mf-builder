@@ -13,7 +13,8 @@ Rules every type follows (the frame checks them, so a type cannot break them):
     every stroke stays FACE_MARGIN inside the face.
   - Placement (place): every object stays on the bed, outside the printer's bed_exclude_area (from the machine preset; on the P1S
     X 0-18, Y 0-28) and at least FRONT_MARGIN (15 mm) from the front edge, clear of the nozzle load line the start G-code draws
-    there (on the P1S X 18-240, Y 1-11, or Y 1-15 with the 0.6 mm nozzle; X1 series Y 1-12; rule R41, purgeline.py). With a brim or
+    there (the front box of purgeline.band: e.g. the P1S 0.4 X 18-240, Y 1-11; every printer and nozzle in references/rules.md,
+    rule R41). With a brim or
     skirt (the job's brim_type outer_only / outer_and_inner / brim_ears with brim_width and brim_object_gap, skirt_loops; auto_brim
     counts 0) the margin is larger on a printer with a front band: its back edge plus the brim and skirt margin, if that is more than 15 mm (0.6 mm nozzle with a
     5 mm brim and 0.1 mm gap: 20.1; 0.4 mm: 16.1), so no part and no brim lies on the line. Objects are packed in rows from the

@@ -19,8 +19,9 @@ expressions are not evaluated; the numbers come from the moves):
 Front boxes (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
 and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..153 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
 H2D, H2D Pro, H2S, H3C, P2S, P3C, X2D) draw their line off the plate (Y 0 or less) or in a firmware macro (G130): no box.
-A start G-code where an anchor is present but its moves are not as above gives no box at all (never a guess); a start G-code
-without any anchor gives no box and no error.
+A start G-code where an anchor is present but its moves are not as above gives no box at all (never a guess): a line that goes
+on after its last move, a relative (G91) X/Y or an arc (G2, G3) in a calibration block. A start G-code without any anchor gives
+no box and no error. In a calibration block every X and Y of a G0/G1 move counts, travel moves too.
 """
 import re
 
@@ -30,17 +31,19 @@ _LOAD_MOVES = re.compile(r"\nG0 E[\d.]+ F300\n(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 
                          r"G0 X[\d.]+\n(?:G0 E[\d.]+\n)?G0 Y1\.5 E[\d.]+[^\n]*\n"
                          r"(?:(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X18 E[\d.]+|G0 X[\d.]+ E[\d.]+[^\n]*\nM400)")
 _PURGE = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000\.0;Move to start position\n")
-_PURGE_MOVES = re.compile(r"G1 E\{[^}\n]*\} F1800\nM109 S\{[^}\n]*\}\nG1 Z0\.2\nG0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+")
+# _END: the line after the last move of a line is not another X/Y move (a line that goes on gives no box, never a short one)
+_END = r"[^\n]*(?:\n|$)(?![ \t]*G[0-3][ \t][^\n;]*[XY])"
+_PURGE_MOVES = re.compile(r"G1 E\{[^}\n]*\} F1800\nM109 S\{[^}\n]*\}\nG1 Z0\.2\nG0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+" + _END)
 _BACK = re.compile(r"\nG1 X" + N + r" Y" + N + r" Z0\.2 F24000\.0;Move to start position\n")
 _BACK_MOVES = re.compile(r"G1 E\{[^}\n]*\} F1800\nM109 S\{[^}\n]*\}\nG0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+\nG0 X" + N +
-                         r"\nG0 Y" + N + r" E[\d.]+\nG0 X" + N + r" E[\d.]+")
+                         r"\nG0 Y" + N + r" E[\d.]+\nG0 X" + N + r" E[\d.]+" + _END)
 _XCALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*\n\s*M1002 gcode_claim_action : 8\n")
 _XJ0 = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J0\n\s*G0 X" + N + r" Y" + N + r" F30000\n(?:\s*G0 X[\d.]+ E[\d.]+[^\n]*\n)?"
                   r"\s*G0 X" + N + r" E[\d.]+[^\n]*\nM623")
 _HANDEYE = re.compile(r"\n;=========== handeye calibration =+\nM1002 judge_flag extrude_cali_flag\nM622 J1\n")
 _ACALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*G90\n\s*G1 X" + N + r" Y" + N + r" F30000\n\s*G91\n\s*G1 Z-?[\d.]+ F1200\n"
-                    r"\s*G90\n\s*M83\n((?:\s*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)")
-_XY = re.compile(r"\b([XY])(-?\d+(?:\.\d+)?)\b")
+                    r"\s*G90\n\s*M83\n((?:[ \t]*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)[ \t]*G91\n")   # every leg, then the G91 of the wipe
+_XY = re.compile(r"(?<![A-Za-z])([XY])(-?(?:\d+(?:\.\d*)?|\.\d+))")
 
 # The A1 flow-calibration line is one line along X, so it needs a height. Its first leg, G0 X128 E10 from X 108, lays 10 mm of
 # 1.75 mm filament (24.05 mm3) over 20 mm: 1.2 mm2 per mm, 4.0 mm wide at its height of 0.3 mm. Half of that on each side of
@@ -57,8 +60,11 @@ def _one(v):
 
 
 def _block_box(text, at):
-    """Box of every literal X and Y on the G0/G1 lines from `at` to the M623 that closes the first M622 after it, or None."""
+    """Box of every literal X and Y on the G0/G1 lines from `at` to the M623 that closes the first M622 after it, or None.
+    Travel moves count too (the box is never smaller than the lines). None when the block cannot be read this way: an X or Y
+    while G91 (relative) is on, or an arc (G2, G3)."""
     depth = 0
+    rel = False
     xs, ys = [], []
     for line in text[at:].split("\n"):
         s = line.split(";", 1)[0].strip()
@@ -68,8 +74,17 @@ def _block_box(text, at):
             depth -= 1
             if depth <= 0:
                 break
+        elif re.match(r"G91\b", s):
+            rel = True
+        elif re.match(r"G90\b", s):
+            rel = False
+        elif re.match(r"G[23]\b", s):
+            return None
         elif re.match(r"G[01]\b", s):
-            for k, v in _XY.findall(s):
+            xy = _XY.findall(s)
+            if xy and rel:
+                return None
+            for k, v in xy:
                 (xs if k == "X" else ys).append(float(v))
     if not xs or not ys or depth > 0:
         return None
@@ -197,7 +212,7 @@ def nearest(b, where):
     return "front-most", lambda box: -box[1]
 
 
-def message(box, b, label=None, grow=0.0, name="P1S", where=FRONT, what="nozzle load line"):
+def message(box, b, label=None, grow=0.0, name="printer's", where=FRONT, what="nozzle load line"):
     """The text for a part box (x0, y0, x1, y1) that reaches into b. With a brim or skirt (label, grow mm) the printed edge is
     `grow` further out. name: the printer (model()); where and what: from lines()."""
     s = "reaches into the %s that the %s start G-code draws before the first layer (x %g..%g, y %g..%g): " % (
@@ -319,7 +334,7 @@ def grown(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
 
 
-def auto_message(what, box, b, width, hard=0.0, name="P1S", where=FRONT, line="nozzle load line"):
+def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line"):
     edge = ("its back edge is at y %.1f and its right edge at x %.1f" % (box[3], box[2]) if where == BACK_RIGHT
             else "its front edge is at y %.1f" % box[1])
     return ("brim_type is auto_brim, and Studio may add a brim of up to %g mm to %s over the %s that the %s start G-code draws "

@@ -2,14 +2,16 @@
 
 ## 1.5.2 (2026-12-13)
 
-Everything here is validated (built, checked and sliced in a real Bambu Studio), not print-tested.
+Built and checked by the tests; the examples are sliced in a real Bambu Studio by CI. The new printer checks and the X1 fix are
+built and checked, not sliced. Nothing here is print-tested.
 
 ### Nozzle load line (rule R41): every Bambu printer that draws one on the plate
 - R41 now covers the P1P, the X1, X1 Carbon and X1E, the A1, and the P1S with the 0.8 mm nozzle (1.5.1 found no line for
   the P1S 0.8). The lines are read from the vendored start G-code with fixed patterns, one per kind of line; when a pattern's
-  moves are not there, there is no box and no error. The P1S 0.2, 0.4 and 0.6 boxes are as in 1.5.1.
-- X1, X1 Carbon, X1E: X 18 to 240, Y 1 to 12 (the load line plus the final purge line; Y 1 to 15 with the 0.6 mm nozzle,
-  Y 0.5 to 12 with the 0.8). Lines drawn only when a calibration runs count.
+  moves are not as expected, that printer gets no box at all and no error. The P1S 0.2, 0.4 and 0.6 boxes are as in 1.5.1.
+- X1, X1 Carbon, X1E: X 18 to 240, Y 1 to 12 (Y 1 to 15 with the 0.6 mm nozzle, Y 0.5 to 12 with the 0.8). The X1 and X1 Carbon
+  draw a load line and a final purge line there; the X1E 0.4 too; the X1E 0.2 and 0.8 reach Y 12 with the calibration lines.
+  Lines drawn only when a calibration runs count.
 - X1E with the 0.2, 0.6 or 0.8 mm nozzle: also the line along the back and right edges (X 128 to 253 at Y 252.5 to 253, X 252.5
   to 253 at Y 128 to 253). A part there is an error; automatic placement does not move it.
 - A1: the flow-calibration line, X 108 to 153, Y 0 to 3.
@@ -20,7 +22,9 @@ Everything here is validated (built, checked and sliced in a real Bambu Studio),
 
 ### Bug fixes
 - Every job on the plain Bambu Lab X1 (not the X1 Carbon) stopped with a Python error: its preset writes one setting as a list.
-  It builds now. A preset value the builder cannot read is an error that names the setting and the preset.
+  It builds now. A preset number or yes/no value the builder cannot read, or a list where one value belongs, is an error that
+  names the setting and the preset.
+- An automatic group on the X1E is not moved behind the front line when that would put it on the back-right line.
 
 ### Files
 - Every example builds byte-identical to 1.5.1.
