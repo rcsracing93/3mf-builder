@@ -515,7 +515,7 @@ def without(src, member, name):
 MS = "Metadata/model_settings.config"
 rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
 # the same file with the load-line check switched off (the validator reads purgeline.lines from 1.5.2, purgeline.band before)
-_entry, _off = ("lines", lambda mcfg: []) if hasattr(purgeline, "lines") else ("band", lambda mcfg: None)
+_entry, _off = ("lines", lambda mcfg, skipped=None: []) if hasattr(purgeline, "lines") else ("band", lambda mcfg: None)
 _saved = getattr(purgeline, _entry)
 setattr(purgeline, _entry, _off)
 try:

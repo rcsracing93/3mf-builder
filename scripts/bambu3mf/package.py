@@ -627,9 +627,11 @@ def build(job, out_path=None):
     height = float(mcfg.get("printable_height", ["250"])[0] if isinstance(mcfg.get("printable_height"), list) else mcfg.get("printable_height", 250))
     objs, errs, warns = load_geometry(job, bed, height)
     nplates = 0
-    lines = purgeline.lines(mcfg)                           # bed coordinates, like the instance positions
+    unread = []
+    lines = purgeline.lines(mcfg, unread)                   # bed coordinates, like the instance positions
     keep_out = purgeline.band(mcfg)                         # the front box: the automatic move goes behind it
     pname = purgeline.model(mcfg)
+    warns.extend("R41 " + purgeline.unread_message(u, pname) for u in unread)
     if not errs:
         combined = set_margins(job, objs, mcfg) if lines else None
         notes = {"blocked": {}, "shifted": {}}

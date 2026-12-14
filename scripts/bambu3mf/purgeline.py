@@ -20,9 +20,11 @@ expressions are not evaluated; the numbers come from the moves):
 Front boxes (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
 and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..158 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
 H2D, H2D Pro, H2S, H3C, P2S, P3C, X2D) draw their line off the plate (Y 0 or less) or in a firmware macro (G130): no box.
-A start G-code where an anchor is present but its moves are not as above gives no box at all (never a guess): a line that goes
-on after its last move, a relative (G91) X/Y or an arc (G2, G3) in a calibration block. A start G-code without any anchor gives
-no box and no error. In a calibration block every X and Y of a G0/G1 move counts, travel moves too.
+A line whose anchor is present but whose moves are not as above gives no box (never a guess): a line that goes on after its last
+move, a relative (G91) X/Y or an arc (G2, G3) in a calibration block. The other lines keep their boxes, and lines(cfg, skipped)
+names the line that was not read (1.5.3; 1.5.2 dropped every box): the builder and the validator warn with unread_message().
+A start G-code without any anchor gives no box and no error. In a calibration block every X and Y of a G0/G1 move counts, travel
+moves too.
 """
 import re
 
@@ -99,10 +101,11 @@ def _union(a, b):
     return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
 
 
-def lines(cfg):
+def lines(cfg, skipped=None):
     """[(box, where, what)] for this machine config, front box first: box (x0, y0, x1, y1) in bed coordinates, where FRONT or
-    BACK_RIGHT, what the line's name for messages. [] when the start G-code draws no line on the plate, or when a line's moves
-    cannot be read."""
+    BACK_RIGHT, what the line's name for messages. [] when the start G-code draws no line on the plate. A line whose moves cannot
+    be read gives no box; the others keep theirs, and its name is appended to the list `skipped` when one is given."""
+    skipped = [] if skipped is None else skipped
     if not isinstance(cfg, dict):
         return []
     start = _one(cfg.get("machine_start_gcode"))
@@ -110,35 +113,45 @@ def lines(cfg):
         return []
     s = "\n" + start.replace("\r\n", "\n")                  # so an anchor on the first line is found too
     front, what = None, None
+
+    def add(box, name):                                     # one front piece; the first one read names the front box
+        nonlocal front, what
+        front, what = (box, name) if front is None else (_union(front, box), what)
+
     a = _LOAD.search(s)
     if a:
         m = _LOAD_MOVES.search(s, a.end() - 1)
-        if m is None or m.start() - a.end() > 400:           # the moves follow the start move (a heat-up line between)
-            return []
-        y0, x1, y1 = float(a.group(1)), float(m.group(1)), float(m.group(2))
-        if not (18.0 < x1 and y0 < y1):
-            return []
-        front, what = (18.0, y0, x1, y1), "nozzle load line"
+        ok = m is not None and m.start() - a.end() <= 400     # the moves follow the start move (a heat-up line between)
+        if ok:
+            y0, x1, y1 = float(a.group(1)), float(m.group(1)), float(m.group(2))
+            ok = 18.0 < x1 and y0 < y1
+        if ok:
+            add((18.0, y0, x1, y1), "nozzle load line")
+        else:
+            skipped.append("nozzle load line")
     p = _PURGE.search(s)
     if p:
         m = _PURGE_MOVES.match(s, p.end())
-        if m is None or front is None:
-            return []
-        front = _union(front, (18.0, float(p.group(1)), float(m.group(1)), float(m.group(2))))
+        if m is None:
+            skipped.append("final purge line")
+        else:
+            add((18.0, float(p.group(1)), float(m.group(1)), float(m.group(2))), "final purge line")
     c = _XCALI.search(s)
     if c:
         box = _block_box(s, c.start() + 1)
         j = _XJ0.search(s, c.end())
-        if box is None or front is None or j is None:
-            return []
-        xs = (float(j.group(1)), float(j.group(3)))
-        front = _union(front, _union(box, (min(xs), float(j.group(2)), max(xs), float(j.group(2)))))
+        if box is None or j is None:
+            skipped.append("calibration lines")
+        else:
+            xs = (float(j.group(1)), float(j.group(3)))
+            add(_union(box, (min(xs), float(j.group(2)), max(xs), float(j.group(2)))), "calibration lines (drawn when a calibration runs)")
         h = _HANDEYE.search(s)
         if h:
             hb = _block_box(s, h.start() + 1)
             if hb is None:
-                return []
-            front = _union(front, hb)
+                skipped.append("handeye calibration lines")
+            else:
+                add(hb, "handeye calibration lines (drawn when a calibration runs)")
     ac = _ACALI.search(s)
     if ac:
         x0, y = float(ac.group(1)), float(ac.group(2))
@@ -147,26 +160,34 @@ def lines(cfg):
         for line in ac.group(4).split("\n"):
             xy = dict(_XY.findall(line.split(";", 1)[0]))
             if "Y" in xy:                                   # a wipe that leaves the line's Y: not the vendored form, no box
-                return []
+                xs = None
+                break
             if "X" in xy:
                 x += float(xy["X"])
                 xs.append(x)
-        box = (min(xs), max(0.0, y - A1_HALF_WIDTH), max(xs), y + A1_HALF_WIDTH)
-        if front is None:
-            front, what = box, "flow-calibration line (drawn when flow calibration runs)"
+        if xs is None:
+            skipped.append("flow-calibration line")
         else:
-            front = _union(front, box)
+            add((min(xs), max(0.0, y - A1_HALF_WIDTH), max(xs), y + A1_HALF_WIDTH), "flow-calibration line (drawn when flow calibration runs)")
     out = [(front, FRONT, what)] if front else []
     b = _BACK.search(s)
     if b:
         m = _BACK_MOVES.match(s, b.end())
         if m is None:
-            return []
+            skipped.append("back-right line")
+            return out
         xa, ya = float(b.group(1)), float(b.group(2))
         xb, yb, xc, yc, xd = (float(v) for v in m.groups())
         out.append(((min(xa, xd, xb), min(ya, yc), max(xa, xd, xb), max(ya, yc)), BACK_RIGHT, "back-right line"))
         out.append(((min(xb, xc), min(ya, yb), max(xb, xc), max(ya, yb)), BACK_RIGHT, "back-right line"))
     return out
+
+
+def unread_message(line, name):
+    """The R41 warning text (builder: "R41 " + text; validator: rule R41, the same text) for a line of the start G-code whose moves
+    were not read (lines(cfg, skipped))."""
+    return ("not checked for the %s on the %s: its moves in the start G-code are not in a form this tool reads, so no part is "
+            "checked against it. The other lines are checked." % (line, name if name != "printer's" else "printer"))
 
 
 def bands(cfg):

@@ -623,8 +623,11 @@ def check_load_line(pkg, rep, cfg):
     the plate before the first layer (purgeline.lines: the load line at the front, P1S X 18..240 by Y 1..11; the X1 purge and
     calibration lines; the A1 flow-calibration line; the X1E back-right line). The boxes are read from the file's own start G-code."""
     from . import purgeline
-    lines = purgeline.lines(cfg)
+    unread = []
+    lines = purgeline.lines(cfg, unread)
     name = purgeline.model(cfg)
+    for u in unread:
+        rep.warn("R41", "start G-code", purgeline.unread_message(u, name))
     bed = bed_rect(cfg)
     if not lines or bed is None:
         return

@@ -6,7 +6,7 @@ not taken from the module.
 Checked: (coverage) every vendored Bambu machine preset of Studio 2.8.2, 2.9.1 and 2.9.2 has exactly its boxes, or is in the
 no-band table with its reason; a preset in neither fails. (a)-(c), (j) per printer and nozzle: a part in the front band is an
 R41 error naming the printer, a part touching its back edge builds; (d) the printers without a line on the plate: no R41;
-(e) a start G-code whose moves cannot be read gives no band and no error; (f) the conditional lines (X1 calibration, A1 flow
+(e) a line whose moves cannot be read gives no box and no error, the other lines keep theirs (1.5.3); (f) the conditional lines (X1 calibration, A1 flow
 calibration line, Y 0..3); (i) the X1E back-right line: R41, no automatic move; the validator on P1P, X1 Carbon, A1, X1E.
 Run: python3 -I tests/test_load_bands.py"""
 import os, re, sys, tempfile, zipfile
@@ -73,7 +73,7 @@ for ver in VERSIONS:
             check("coverage %s %s: in the band table or the no-band table" % (ver, name), False, got)
 check("coverage: 180 vendored machine presets seen (56 + 60 + 64)", n_seen == 180, n_seen)
 
-# ---- (e) a start G-code whose moves cannot be read: no band, no error --------------------------------------------------
+# ---- (e) a line whose moves cannot be read: no box for it, no error ------------------------------------------------------
 ps = ProfileSet("2.9.2.62", os.path.join(ROOT, "studio"))
 
 
@@ -87,11 +87,12 @@ def changed(printer, old, new):
 
 
 check("(e) P1S 0.4, the load line's turn up to Y 11 removed: no band", changed("Bambu Lab P1S 0.4 nozzle", "\nG0 Y11 E0.700", "\n") == [])
-check("(e) X1 Carbon 0.4, the final purge line's moves changed: no band",
+# 1.5.3 P2 (Fable Low 3): a line that cannot be read gives no box, the lines that are read keep theirs (tests/test_r41_unread.py)
+check("(e) X1 Carbon 0.4, the final purge line's moves changed: the load line and calibration box stay",
       changed("Bambu Lab X1 Carbon 0.4 nozzle", "M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}\nG1 Z0.2\nG0 X239",
-              "M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}\nG1 Z0.3\nG0 X239") == [])
-check("(e) X1E 0.2, the back-right line's moves changed: no band at all",
-      changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X253 E6.4", "\nG0 X253 E6.4\nG1 X200") == [])
+              "M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}\nG1 Z0.3\nG0 X239") == [X1["0.4"]])
+check("(e) X1E 0.2, the back-right line's moves changed: only the front box",
+      changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X253 E6.4", "\nG0 X253 E6.4\nG1 X200") == [X1["0.2"]])
 check("(e) A1 0.4, the flow calibration line's start changed: no band",
       changed("Bambu Lab A1 0.4 nozzle", "G1 X108.000 Y1.000 F30000", "G1 X{first_x} Y1.000 F30000") == [])
 # PRE-1.5.2 finding 2: a changed line gives no box, never a box that is too small
@@ -99,17 +100,17 @@ check("(e) A1 0.4, the flow calibration line's start changed: no band",
 leg = changed("Bambu Lab A1 0.4 nozzle", "E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G0 X133",
               "E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G1 X133")
 check("(e) A1 0.4, the second flow calibration leg written as G1: no band (not a line cut short at X 128)", leg == [], leg)
-check("(e) X1 Carbon 0.4, the final purge line goes on after its Y move: no band",
+check("(e) X1 Carbon 0.4, the final purge line goes on after its Y move: no purge box (the load line and calibration box stay)",
       changed("Bambu Lab X1 Carbon 0.4 nozzle", "\nG0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}\n",
-              "\nG0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}\nG0 X100 Y30 E5\n") == [])
-check("(e) X1E 0.2, the back-right line goes on after its last move: no band",
-      changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X128 E6.4", "\nG0 X128 E6.4\nG0 Y200 E3") == [])
-check("(e) X1 Carbon 0.4, a relative (G91) X/Y move in the calibration block: no band",
+              "\nG0 Y12 E0.7 F{outer_wall_volumetric_speed/(0.3*0.5)/4* 60}\nG0 X100 Y30 E5\n") == [X1["0.4"]])
+check("(e) X1E 0.2, the back-right line goes on after its last move: no back-right box (the front box stays)",
+      changed("Bambu Lab X1E 0.2 nozzle", "\nG0 X128 E6.4", "\nG0 X128 E6.4\nG0 Y200 E3") == [X1["0.2"]])
+check("(e) X1 Carbon 0.4, a relative (G91) X/Y move in the calibration block: no calibration box (load and purge lines stay)",
       changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357",
-              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G91\n    G0 X-5 Y-3 E0.2\n    G90") == [])
-check("(e) X1 Carbon 0.4, an arc (G2) in the calibration block: no band",
+              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G91\n    G0 X-5 Y-3 E0.2\n    G90") == [X1["0.4"]])
+check("(e) X1 Carbon 0.4, an arc (G2) in the calibration block: no calibration box (load and purge lines stay)",
       changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357",
-              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G2 X200 Y30 I5 J5 E1") == [])
+              "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G2 X200 Y30 I5 J5 E1") == [X1["0.4"]])
 dot = changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X220 Y8    Z0.2", "G0 F1200.0 X220 Y.5    Z0.2")
 check("(e) X1 Carbon 0.4, a calibration move to Y.5 (no leading 0): the front box reaches Y 0.5", dot[:1] == [(18.0, 0.5, 240.0, 12.0)], dot)
 # NOTE-P6 item 2: the 1.5.1 forms of the P1S load line still give the band (an edited comment, no "G0 E.. F300" line)
