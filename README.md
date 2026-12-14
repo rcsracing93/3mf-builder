@@ -232,7 +232,7 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 ## Changelog
 
 **1.5.2** (2026-12-13)
-- The nozzle load-line check now covers the P1P, the X1 series and the P1S with the 0.8 mm nozzle.
+- The nozzle load-line check now covers the P1P, the X1 series, the A1 and the P1S with the 0.8 mm nozzle.
 - Bug fixes.
 
 **1.5.1** (2026-12-13)
