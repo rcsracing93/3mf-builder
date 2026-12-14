@@ -6,7 +6,8 @@ brim-only checks below pass on 1.5.2 too and only guard the fix); with a brim an
 Checked: (d) the largest job of every calibration type (flow, pa, mvs, tolerance; FULL) with a 5 mm outer brim on the X1E 0.2, 0.6
 and 0.8 builds, no R41, and every object with its brim is clear of both strips; a tolerance job with a 5 mm brim and a skirt per
 object that 1.5.2 put on the L (SKIRTED, red on 1.5.2) and one with a skirt round the whole plate (PLATE, red on aeb5a84: the
-check is on the box round all objects) now build clear of it; the X1E 0.4 (no L) and the X1 Carbon 0.4 place each job alike.
+check is on the box round all objects) now build clear of it; the margin is kept plus 1 mm, not plus place()'s 5 mm gap (Fable 1.5.3
+item 5, red on 92f6d58); the X1E 0.4 (no L) and the X1 Carbon 0.4 place each job alike.
 Run: python3 -I tests/test_calib_x1e.py"""
 import os, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -84,6 +85,13 @@ for nz in ("0.2", "0.6", "0.8"):
     near = [b for b in boxes for s in L if purgeline.hits(purgeline.grown(b, 12.1), s)]
     check("(d) %s, tolerance 8 x 24 mm: every object with its brim and skirt (12.1 mm) is clear of both strips" % printer,
           boxes and not near, near)
+    # Fable 1.5.3 item 5: place() kept its 5 mm gap on top of the margin; now 1 mm (PLACE_CLEARANCE). Tolerance 7 x 29.5 mm with the
+    # SKIRT settings puts an object 12.1 + 1 to 12.1 + 5 mm from the L (H/p7_scan5.py; 92f6d58 kept 12.1 + 5 mm)
+    e, w, boxes = build(printer, "tolerance", SKIRT, "clearances = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35]\nsize = 29.5\n")
+    near = [b for b in boxes for s in L if purgeline.hits(purgeline.grown(b, 12.1 + 5.0), s)]
+    clear = not [b for b in boxes for s in L if purgeline.hits(purgeline.grown(b, 12.1 + 0.999), s)]
+    check("(d) %s, tolerance 7 x 29.5 mm, brim and skirt per object: builds, every object 12.1 + 1 mm clear of the L, one closer than 12.1 + 5 (no second gap)"
+          % printer, e == "" and clear and near, (e, near))
     # PRE-1.5.3 finding 6: a skirt round the whole plate (1 loop, 2 mm, line 0.5: 2.5 mm outside the 5.1 mm brims)
     e, w, boxes = build(printer, "tolerance", PLATE, PLATED)
     check("(d) %s, tolerance 4 x 28.5 mm, 5 mm brim and a skirt round the plate: builds, no R41" % printer, e == "" and boxes, e)

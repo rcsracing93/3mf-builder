@@ -3,8 +3,9 @@
 line's moves were not in the form purgeline.py reads. Now the lines that are read keep their boxes and are checked, and the
 builder and the validator give the same warning naming the line that was not read and the printer.
 Checked: (c) lines(cfg, skipped) per changed line (X1E 0.2 back-right, X1 Carbon 0.4 calibration block and final purge line,
-X1E 0.2 load line); the builder: a part in the front box is still R41, a part on the unread back-right line builds with the
-warning; the validator on the built file: the same, with the same warning text.
+X1E 0.2 load line); the builder: a part in the front box is still R41 and the stopped job still carries the warning (Fable
+1.5.3 item 6), a part on the unread back-right line builds with the warning; the validator on the built file: the same, with the
+same warning text.
 Run: python3 -I tests/test_r41_unread.py"""
 import json, os, re, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -127,6 +128,8 @@ def run(printer, cx, cy, swap):
 e, w, _o = run("Bambu Lab X1E 0.2 nozzle", 128.0, 15.0, BACK_GOES_ON)
 check("(c) builder X1E 0.2, back-right line unread: a part with its front edge at y 5 is still R41 (the load line, y 12)",
       "R41" in e and "nozzle load line" in e and "y 12 or more" in e, e)
+check("(c) builder X1E 0.2, the job stops: its error still carries the warning that the back-right line was not read (Fable 1.5.3 item 6)",
+      ("warning: R41 " + WARN) in e, e)
 e, w, good = run("Bambu Lab X1E 0.2 nozzle", 200.0, 245.0, BACK_GOES_ON)
 check("(c) builder X1E 0.2, back-right line unread: a part on it (x 190..210, y 235..255) builds", e == "" and good, e)
 check("(c) builder X1E 0.2: the warning names the back-right line and the X1E: %r" % ("R41 " + WARN),

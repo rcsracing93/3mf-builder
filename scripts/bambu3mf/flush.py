@@ -229,6 +229,14 @@ def min_flush_volumes(cfg, nozzle_id=0):
             return [default] * n
         if len(vals) == n:
             return list(vals)
+        si = cfg.get("filament_self_index") or []
+        if len(si) == len(fev) == len(vals):                # each filament's own block, by filament_self_index (Fable 1.5.3 item 7)
+            out = []
+            for i in range(n):
+                idx = [j for j, s in enumerate(si) if str(s) == str(i + 1)] or [0]
+                blk = [fev[j] for j in idx]
+                out.append(vals[idx[blk.index(active)] if active in blk else idx[0]])
+            return out
         if n and len(vals) % n == 0 and len(fev) == len(vals):
             w = len(vals) // n
             out = []

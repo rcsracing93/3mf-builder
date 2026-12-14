@@ -12,16 +12,26 @@ jobs are built and checked by the validator, not sliced here. Nothing here is pr
   printer does not have is an error that names it and the filament.
 - So the Bambu TPU 85A, Bambu TPU 95A and Generic TPU presets for the H2D now stop at build time on the H2D 0.8 (they list the
   TPU High Flow and E3D High Flow variants). 1.5.2 built that file and its own validator rejected it.
+- A filament must also have the variant the printer prints with (`extruder_type` and `nozzle_volume_type`, "Direct Drive
+  Standard" in every vendored printer), and when it lists as many variants as the printer, in the printer's order; the
+  builder and the validator (R7) check the same. So the TPU 2.85 mm presets for the H3C and P3C (only "Direct Drive TPU285")
+  and Bambu TPU 85A for the H2D 0.4 and H2D Pro 0.4 (only "Direct Drive TPU High Flow") stop at build time: this tool writes
+  the printer's Standard nozzle.
+- The Generic presets with one variant (Generic PLA, PETG, ABS and others) now build on the P1S, X1 Carbon and X1E; 1.5.2
+  refused them for the variant count.
 - Two-nozzle printers (H2C, H2D, H2D Pro): `extruder_nozzle_stats` has one entry per nozzle, from the printer preset's
-  `default_nozzle_volume_type`.
-- The validator reads the same layout (R6, R7) and the load simulation (S1) reads each filament's own block.
+  `default_nozzle_volume_type` ("Standard" when the preset has none).
+- The validator reads the same layout (R3, R6, R7), the load simulation (S1) and the flush volumes read each filament's own
+  block.
 - Patch mode (`patch_slots`, a printer change) still refuses a preset with another variant count.
 
 ### Bug fixes
 - R41: a start G-code line whose moves cannot be read no longer drops every box of that printer. The other lines are still
-  checked, and the builder and the validator warn "R41 not checked for the <line> on the <printer>".
+  checked, and the builder and the validator warn "R41 not checked for the <line> on the <printer>"; when the job stops for
+  another error, the stop message carries that warning too.
 - Calibration plates on the X1E 0.2, 0.6 and 0.8 keep the back-right line, plus the brim and skirt, out of their rows (with a
-  skirt round the whole plate, the whole plate stays inside the line's inner corner).
+  skirt round the whole plate, the whole plate stays inside the line's inner corner). They keep 1 mm beyond the brim and skirt,
+  not 5.
 - A part over both strips of the X1E back-right line gets one R41 message (or one auto_brim warning) with both conditions
   (back edge and right edge).
 - The R6 message names each filament's own variant count.

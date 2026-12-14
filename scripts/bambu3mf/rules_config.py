@@ -251,10 +251,15 @@ def check(cfg, rep, ps, nplates):
         rep.err("R7", where, "filament_self_index must hold, in order, one block per filament (1..%d) as long as its filament_extruder_variant entries (self index %s, %d variants)" % (
             n, si, len(fev)))
     else:
+        act = cfgmod.active_variants(cfg) if "extruder_type" in cfg else None   # a file without it: not checked
         for i in range(n):
             blk = fev[sum(counts[:i]):sum(counts[:i + 1])]
             if any(v not in pv for v in blk) or (len(blk) == vp and blk != pv):
                 rep.err("R7", where, "filament %d: its variants %s are not the printer's %s (in the printer's order when as many)" % (i + 1, blk, pv))
+                break
+            if act and not set(blk) & set(act):                    # as the builder (Fable 1.5.3 item 2)
+                rep.err("R7", where, "filament %d: its variants %s do not include the one the printer prints with (%s: extruder_type and nozzle_volume_type)" % (
+                    i + 1, blk, " or ".join(sorted(set(act)))))
                 break
     # ---- R16 / R5 / R6 / R8 / R35 per key
     bad_report = 0
@@ -455,7 +460,11 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
         # filament key: each slot that differs must be listed in that slot's own entry (spec R3; Studio restores per slot)
         a, b = _lst(v), _lst(sysc[k])
         per = max(len(a) // n, 1) if len(a) % max(n, 1) == 0 else 1
-        slots = sorted({i // per for i in range(max(len(a), len(b))) if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None)})
+        # a variant list: entry i belongs to filament filament_self_index[i] (each filament its own count, as simulate.py; Fable 1.5.3 item 1)
+        si = _lst(cfg.get("filament_self_index", []))
+        own = [int(x) - 1 for x in si] if o.get("variant") == "filament" and len(si) == len(a) and all(str(x).isdigit() for x in si) else None
+        slots = sorted({(own[i] if own and i < len(own) else i // per) for i in range(max(len(a), len(b)))
+                        if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None)})
         for s in slots:
             if s < n and 1 + s not in skipped and k not in listed[1 + s]:
                 unlisted.append("%s (filament %d)" % (k, s + 1))

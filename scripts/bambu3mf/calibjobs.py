@@ -370,15 +370,18 @@ def run(raw, job, ps, by, chk, ver, settings_table, nfil):
         front = front_margin(ctx, bed)
         # the X1E back-right L (R41, never moved from): an exclude area grown by the brim and skirt; place() adds its gap (1.5.3 P3)
         back = [b for b, where, _t in purgeline.lines(ctx.mcfg) if where == purgeline.BACK_RIGHT]
-        area = bed
+        area, place_ex = bed, ex
         if back:
             hard, plate = job_margin(ctx)
-            ex = ex + [purgeline.grown(b, hard + plate) for b in back]
+            m = hard + plate
+            # place() keeps GAP from an exclude area: the L grown by m - GAP + PLACE_CLEARANCE keeps m + PLACE_CLEARANCE (Fable 1.5.3 item 5)
+            place_ex = ex + [purgeline.grown(b, m - GAP + PLACE_CLEARANCE) for b in back]
+            ex = ex + [purgeline.grown(b, m) for b in back]
             if plate > 0:                                   # R41 checks a skirt round the plate on the box round all objects
-                m = hard + plate                            # (PRE-1.5.3 finding 6): keep the whole plate inside the L's inner corner
+                # (PRE-1.5.3 finding 6): keep the whole plate inside the L's inner corner
                 # the L's inner edges: x 252.5 (the strip along Y starts there) and y 252.5 (the strip along X)
                 area = (bed[0], bed[1], min(bed[2], max(b[0] for b in back) - m), min(bed[3], max(b[1] for b in back) - m))
-        centers = place(sizes, area, ex, front)
+        centers = place(sizes, area, place_ex, front)
         probs = check_placement(centers, sizes, area, ex, front)
         if probs:
             raise CalibrationError("internal: placement: " + "; ".join(probs))

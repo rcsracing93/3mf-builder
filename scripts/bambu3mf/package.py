@@ -627,14 +627,15 @@ def build(job, out_path=None):
     lines = purgeline.lines(mcfg, unread)                   # bed coordinates, like the instance positions
     keep_out = purgeline.band(mcfg)                         # the front box: the automatic move goes behind it
     pname = purgeline.model(mcfg)
-    warns.extend("R41 " + purgeline.unread_message(u, pname) for u in unread)
+    unread = ["R41 " + purgeline.unread_message(u, pname) for u in unread]
+    warns.extend(unread)
     if not errs:
         combined = set_margins(job, objs, mcfg) if lines else None
         notes = {"blocked": {}, "shifted": {}}
         nplates = layout(objs, bed, errs, keep_out, combined, notes, [b for b, w, _t in lines if w != purgeline.FRONT])
         load_line_collisions(objs, lines, errs, warns, combined, notes["blocked"], pname)
     if errs:
-        raise JobError(errs)
+        raise JobError(errs + ["warning: " + u for u in unread])   # a line not read stays visible when the job stops (Fable 1.5.3 item 6)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}
     max_h = max(plate_heights.values())
     job.warnings = warns
@@ -654,7 +655,7 @@ def build(job, out_path=None):
     except JobError as e:
         errs.extend(e.problems)
     if errs:
-        raise JobError(errs)
+        raise JobError(errs + ["warning: " + u for u in unread])
 
     # ids (spec 3.3): one counter for parts and wrappers
     counter = 1

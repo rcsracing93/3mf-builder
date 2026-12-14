@@ -62,6 +62,24 @@ def _listify(v):
     return list(v) if isinstance(v, list) else [v]
 
 
+def nozzle_types(cfg):
+    """nozzle_volume_type, one per nozzle: when the list is shorter than the nozzles (a two-nozzle printer), the printer's
+    default_nozzle_volume_type, else the first entry (Fable 1.5.3 item 4: a missing default gave "None#1")."""
+    nz = len(_listify(cfg.get("nozzle_diameter") or [])) or 1
+    nvt = _listify(cfg.get("nozzle_volume_type") or ["Standard"])
+    if len(nvt) < nz:
+        d = [t for t in _listify(cfg.get("default_nozzle_volume_type") or []) if t]
+        nvt = [d[e] if e < len(d) else nvt[0] for e in range(nz)]
+    return nvt
+
+
+def active_variants(cfg):
+    """The extruder variant each nozzle prints with: extruder_type + nozzle_volume_type, e.g. "Direct Drive Standard"
+    (PresetBundle update_values_to_printer_extruders, as flush.py). A filament must have one of them (Fable 1.5.3 item 2)."""
+    et = _listify(cfg.get("extruder_type") or ["Direct Drive"])
+    return ["%s %s" % (et[e] if e < len(et) else et[0], t) for e, t in enumerate(nozzle_types(cfg))]
+
+
 def _fit(vals, n):
     """Pad (repeat the first value) or cut to n."""
     vals = list(vals)
@@ -122,14 +140,18 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
 
     vp = len(mcfg.get("printer_extruder_variant", [])) or 1       # printer variants (P1S: 2)
     # A filament keeps its own variants, each one the printer has (H2D 0.4: 3 of the printer's 7; 1.5.3 P1, REVIEW-P0 option b)
+    pv = _listify(mcfg.get("printer_extruder_variant") or ["Direct Drive Standard"])   # the validator's default (R7)
     vf = []
     for i, (fc, _m) in enumerate(fres):
         vf.append(len(fc.get("filament_extruder_variant", [])) or vp)
-        stray = [v for v in _listify(fc.get("filament_extruder_variant") or [])
-                 if v not in _listify(mcfg.get("printer_extruder_variant") or ["Direct Drive Standard"])]   # the validator's default (R7)
+        fv = _listify(fc.get("filament_extruder_variant") or [])
+        stray = [v for v in fv if v not in pv]
         if stray:
             raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. Pick a filament made for this printer." % (
                 i + 1, job.filaments[i]["preset"], ", ".join(stray)))
+        if len(fv) == len(pv) and fv != pv:                      # as many as the printer: in its order (R7, Fable 1.5.3 item 3)
+            raise ConfigError("filament %d (%s) lists the extruder variants %s; the printer lists them as %s. Pick a filament made for this printer." % (
+                i + 1, job.filaments[i]["preset"], ", ".join(fv), ", ".join(pv)))
 
     cfg = {}
     system = {}          # key -> system (preset) value, same shape as cfg[key]
@@ -205,10 +227,14 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     cfg["print_compatible_printers"] = norm("print_compatible_printers", pcfg.get("compatible_printers", [])) \
         if "print_compatible_printers" in by else pcfg.get("compatible_printers", [])
     cfg["extruder_ams_count"] = [AMS_NONE] * 2
-    nvt = _listify(cfg.get("nozzle_volume_type") or ["Standard"])
-    if len(nvt) < len(_listify(cfg.get("nozzle_diameter") or [])):  # a two-nozzle printer: one entry per nozzle, the printer's own values
-        nvt = _listify(cfg.get("default_nozzle_volume_type"))
-    stats = ["%s#1" % t for t in nvt]
+    act = active_variants(cfg)
+    for i, (fc, _m) in enumerate(fres):
+        fv = _listify(fc.get("filament_extruder_variant") or [])
+        if fv and not set(fv) & set(act):                      # the one guard left once the counts may differ (Fable 1.5.3 item 2)
+            raise ConfigError("filament %d (%s) has the extruder variant %s, not the one the printer prints with (%s: extruder_type and "
+                              "nozzle_volume_type). Pick a filament made for this printer and nozzle." % (
+                                  i + 1, job.filaments[i]["preset"], ", ".join(fv), " or ".join(sorted(set(act)))))
+    stats = ["%s#1" % t for t in nozzle_types(cfg)]          # one entry per nozzle
     cfg["extruder_nozzle_stats"] = stats
     cfg["extruder_nozzle_stats_new"] = list(stats)
     # 2.9.1 only (real 2.9.1.70 save, 4-color fixture): nozzle diameter per filament and physical slot per extruder
