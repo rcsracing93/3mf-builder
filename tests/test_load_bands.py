@@ -155,11 +155,6 @@ def cube(cx, front, name="Cube"):
     return '[[object]]\nname = "%s"\nposition = [%r, %r]\n[[object.part]]\nmesh = "%s"\n' % (name, cx, front + 10.0, CUBE)
 
 
-# A job on the Bambu Lab X1 (not the X1 Carbon) fails in config.build_config on 2a8cecf8 too (enable_long_retraction_when_cut
-# is a list in that machine preset): outside 1.5.2 P1, reported to the head in BF/eng/out/P1-BLOCKED.md.
-BUILD_FAILS = {"Bambu Lab X1": "the X1 build fails before 1.5.2, P1-BLOCKED"}
-
-
 def short(printer):
     return printer[len("Bambu Lab "):]
 
@@ -173,10 +168,6 @@ for model, by in sorted(TABLE.items()):
         check("(a-c,j) %s: a part with its front edge at y %g (in the band): R41 naming the %s start G-code and y %g"
               % (printer, (b[1] + b[3]) / 2.0, short(model), b[3]),
               "R41" in e and ("the %s start G-code" % short(model)) in e and ("y %g or more" % b[3]) in e, e)
-        if model in BUILD_FAILS:                                # the R41 error comes before the failing config step; touching: the box test
-            check("(a-c,j) %s: front edge at y %g (touching the band): clear of every box (%s)" % (printer, b[3], BUILD_FAILS[model]),
-                  not any(purgeline.hits((cx - 10.0, b[3], cx + 10.0, b[3] + 20.0), x) for x in by[nz]))
-            continue
         e, s, _o = run(printer, cube(cx, b[3]))
         check("(a-c,j) %s: front edge at y %g (touching the band): builds" % (printer, b[3]), e == "", e)
 

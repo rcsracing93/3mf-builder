@@ -89,8 +89,21 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     pbase = ps.resolve("process", pmeta["parent"])[0] if pmeta.get("parent") else pcfg
     fbase = [ps.resolve("filament", m["parent"])[0] if m.get("parent") else c for c, m in fres]
 
-    def norm(k, v):
-        return normalize(by[k], v)
+    def norm(k, v, src=None):
+        """The saved form of the value v of key k. src: (kind, preset name) when v comes from a preset, for the error text.
+        A one-element list for a single-value option is its one value: some printer presets write a single value that way
+        (enable_long_retraction_when_cut = ["2"] on the Bambu Lab X1, 2.8.2 to 2.9.2), and Studio's JSON loader joins a list
+        into one text before it reads the value (1.5.2 P1c). A value that cannot be read is a JobError naming key and preset,
+        never a traceback."""
+        o = by[k]
+        if isinstance(v, list) and not o["vector"] and o["type"] not in ("coPoint", "coPoints", "coPointsGroups") and len(v) == 1:
+            v = v[0]
+        try:
+            return normalize(o, v)
+        except (ValueError, TypeError, AttributeError):
+            from .job import JobError                   # here, not at the top: job imports modules that import config
+            where = "the %s preset %s" % src if src else "the option default"
+            raise JobError(["%s: %s = %s cannot be read as %s. Fix or replace the preset." % (where, k, json.dumps(v), o["type"])])
 
     def default(k):
         d = by[k]["default"]
@@ -113,14 +126,14 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         owner = o["preset"]
         if owner == "print":
             raw = pcfg.get(k)
-            v = norm(k, raw) if raw is not None else default(k)
+            v = norm(k, raw, ("process", job.process)) if raw is not None else default(k)
             if v is not None and o["vector"] and o["variant"] == "print":
                 v = _fit(v, vp)
             if pbase is pcfg:
                 sv = v
             else:
                 sraw = pbase.get(k)
-                sv = norm(k, sraw) if sraw is not None else default(k)
+                sv = norm(k, sraw, ("process", pmeta["parent"])) if sraw is not None else default(k)
                 if sv is not None and o["vector"] and o["variant"] == "print":
                     sv = _fit(sv, vp)
             system[k] = sv
@@ -133,16 +146,16 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
             cfg[k] = v
         elif owner == "printer":
             raw = mcfg.get(k)
-            v = norm(k, raw) if raw is not None else default(k)
+            v = norm(k, raw, ("printer", job.printer)) if raw is not None else default(k)
             system[k] = v
             cfg[k] = v
         elif owner == "filament":
             parts = []
             for i, (fc, _m) in enumerate(fres):
                 raw = fc.get(k)
-                fv = norm(k, raw) if raw is not None else default(k)
+                fv = norm(k, raw, ("filament", job.filaments[i]["preset"])) if raw is not None else default(k)
                 braw = fbase[i].get(k)
-                bv = norm(k, braw) if braw is not None else default(k)
+                bv = norm(k, braw, ("filament", _m.get("parent") or job.filaments[i]["preset"])) if braw is not None else default(k)
                 if o["vector"]:
                     if o["variant"] == "filament":
                         slot, bslot = _fit(fv, vf[i]), _fit(bv, vf[i])
