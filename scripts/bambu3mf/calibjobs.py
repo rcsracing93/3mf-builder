@@ -305,6 +305,11 @@ def front_margin(ctx, bed):
     b = purgeline.band(ctx.mcfg)
     if b is None:
         return FRONT_MARGIN
+    return max(FRONT_MARGIN, b[3] - bed[1] + job_margin(ctx))
+
+
+def job_margin(ctx):
+    """How far the job's brim and skirt reach beyond an object: the largest object margin plus a skirt round the plate."""
     defaults = getattr(ctx.ps, "defaults", {}) or {}
 
     def process_get(key):
@@ -324,7 +329,7 @@ def front_margin(ctx, bed):
 
         hard = max(hard, purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get), process_get=process_get)[0])
     plate = purgeline.skirt_margin(process_get)[0] if not purgeline.per_object_skirt(process_get) else 0.0
-    return max(FRONT_MARGIN, b[3] - bed[1] + hard + plate)
+    return hard + plate
 
 
 # ---- the job ------------------------------------------------------------------------------------
@@ -362,6 +367,10 @@ def run(raw, job, ps, by, chk, ver, settings_table, nfil):
         bed, ex = free_area(ctx.mcfg)
         sizes = [s for _e, s in ctx.objects]
         front = front_margin(ctx, bed)
+        # the X1E back-right L (R41, never moved from): an exclude area grown by the brim and skirt; place() adds its gap (1.5.3 P3)
+        back = [b for b, where, _t in purgeline.lines(ctx.mcfg) if where == purgeline.BACK_RIGHT]
+        if back:
+            ex = ex + [purgeline.grown(b, job_margin(ctx)) for b in back]
         centers = place(sizes, bed, ex, front)
         probs = check_placement(centers, sizes, bed, ex, front)
         if probs:
