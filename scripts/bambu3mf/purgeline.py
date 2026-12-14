@@ -230,6 +230,19 @@ def clear_at(b, where, m=0.0):
     return "its front edge is at y %g or more" % (b[3] + m)
 
 
+def reached(box, lines, m=0.0):
+    """(band, where, what, advice) for a part box grown by m that reaches lines [(band, where, what)], or None. A part that reaches
+    both strips of the X1E back-right L gets one band round both and both conditions in one advice (1.5.3, PRE-1.5.2 finding 4)."""
+    hit = [(b, w, t) for b, w, t in lines if hits(grown(box, m), b)]
+    if not hit:
+        return None
+    b, where, what = hit[0]
+    same = [h[0] for h in hit if h[1] == where]
+    if len(same) > 1:
+        b = (min(s[0] for s in same), min(s[1] for s in same), max(s[2] for s in same), max(s[3] for s in same))
+    return b, where, what, " and ".join(clear_at(s, where, m) for s in same)
+
+
 def _along_x(b):
     return b[2] - b[0] >= b[3] - b[1]
 

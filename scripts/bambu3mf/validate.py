@@ -660,14 +660,12 @@ def check_load_line(pkg, rep, cfg):
         get = getter(it["wid"])
         grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
         per_plate.setdefault(k, []).append((box, grow, label))
-        for band, where, what in lines:
-            if purgeline.hits(purgeline.grown(box, grow), band):
-                if (k, it["wid"]) not in done:
-                    done.add((k, it["wid"]))
-                    rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
-                            "Move it so %s" % (box[0], box[2], box[1], box[3], purgeline.message(box, band, label, grow, name, where, what),
-                                               purgeline.clear_at(band, where, grow)))
-                break
+        r = purgeline.reached(box, lines, grow)
+        if r and (k, it["wid"]) not in done:
+            band, where, what, advice = r
+            done.add((k, it["wid"]))
+            rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
+                    "Move it so %s" % (box[0], box[2], box[1], box[3], purgeline.message(box, band, label, grow, name, where, what), advice))
     # auto_brim: no finding here. Every Studio-saved Bambu file carries auto_brim, and the file does not show the width Studio will
     # choose; the builder warns instead (package.load_line_collisions).
     if plate_skirt[0] > 0:
@@ -676,6 +674,7 @@ def check_load_line(pkg, rep, cfg):
             # the union box is a safe-side stand-in for Studio's convex hull round all objects
             grownb = [(purgeline.grown(b, g), b, g, lab) for b, g, lab in parts]
             union = (min(t[0][0] for t in grownb), min(t[0][1] for t in grownb), max(t[0][2] for t in grownb), max(t[0][3] for t in grownb))
+            # shortcut: a plate skirt over both X1E back-right strips names the first strip only (as the builder), upgrade when a user meets it
             for band, where, what in lines:
                 if not purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
                     continue

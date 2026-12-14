@@ -306,20 +306,17 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
     flagged = set()
     for ob in objs:
         grow = getattr(ob, "grow", 0.0)
-        done = False
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
-            for b, where, what in lines:
-                if purgeline.hits(purgeline.grown(box, grow), b):
-                    errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. Move it with position = [x, y] so %s, "
-                                "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
-                                                                        (" instance %d" % n) if len(ob.inst) > 1 else "",
-                                                                        purgeline.message(box, b, ob.grow_label, grow, name, where, what),
-                                                                        why(ob.src["plate"], where, ob, what), purgeline.clear_at(b, where, grow)))
-                    flagged.add(id(ob))
-                    done = True
-                    break
-            if done:
+            r = purgeline.reached(box, lines, grow)
+            if r:
+                b, where, what, advice = r
+                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. Move it with position = [x, y] so %s, "
+                            "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
+                                                                    (" instance %d" % n) if len(ob.inst) > 1 else "",
+                                                                    purgeline.message(box, b, ob.grow_label, grow, name, where, what),
+                                                                    why(ob.src["plate"], where, ob, what), advice))
+                flagged.add(id(ob))
                 break
     for k, (sk, label) in sorted((combined or {}).items()):
         # each part box grown by its own brim first, then the union grown by the skirt (the skirt lies outside the brim)
@@ -329,6 +326,8 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             continue
         # the union box is a safe-side stand-in for Studio's convex hull round all objects
         union = (min(b[1][0] for b in boxes), min(b[1][1] for b in boxes), max(b[1][2] for b in boxes), max(b[1][3] for b in boxes))
+        # shortcut: a plate skirt over both X1E back-right strips names the first strip only (each strip has its own nearest part),
+        # upgrade when a user meets it
         for b, where, what in lines:
             if not purgeline.hits(purgeline.grown(union, sk), b):
                 continue
