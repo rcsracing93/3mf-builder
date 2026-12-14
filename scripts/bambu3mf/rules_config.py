@@ -243,23 +243,18 @@ def check(cfg, rep, ps, nplates):
             rep.err("R4", where, "filament_colour entry %r is not #RRGGBB" % c)
     pv = _lst(cfg.get("printer_extruder_variant", ["Direct Drive Standard"]))
     vp = len(pv) or 1
-    fev = cfg.get("filament_extruder_variant", [])
-    vf = len(fev) // n if n and len(fev) % n == 0 and fev else None
-    if vf is None:
-        rep.err("R7", where, "filament_extruder_variant has %d entries; it must have n x V (n=%d)" % (len(fev), n))
-        vf = vp
-    elif vf != vp:
-        rep.err("R7", where, "filaments carry %d extruder variants, the printer has %d" % (vf, vp))
-    # R7 agreement
-    si = cfg.get("filament_self_index", [])
-    if len(si) != n * vf:
-        rep.err("R7", where, "filament_self_index has %d entries; it must have n x V = %d" % (len(si), n * vf))
+    fev = _lst(cfg.get("filament_extruder_variant", []))
+    # R7: each filament has one block, in order, of its own variants, each one the printer has (fewer than the printer's: 1.5.3 P1)
+    si = _lst(cfg.get("filament_self_index", []))
+    counts = [si.count(str(i + 1)) for i in range(n)]
+    if len(si) != len(fev) or 0 in counts or si != [str(i + 1) for i in range(n) for _ in range(counts[i])]:
+        rep.err("R7", where, "filament_self_index must hold, in order, one block per filament (1..%d) as long as its filament_extruder_variant entries (self index %s, %d variants)" % (
+            n, si, len(fev)))
     else:
         for i in range(n):
-            blk_i = si[i * vf:(i + 1) * vf]
-            blk_v = fev[i * vf:(i + 1) * vf]
-            if any(x != str(i + 1) for x in blk_i) or (blk_v != pv and vf == vp):
-                rep.err("R7", where, "filament %d: filament_self_index / filament_extruder_variant do not agree (self index %s, variants %s)" % (i + 1, blk_i, blk_v))
+            blk = fev[sum(counts[:i]):sum(counts[:i + 1])]
+            if any(v not in pv for v in blk) or (len(blk) == vp and blk != pv):
+                rep.err("R7", where, "filament %d: its variants %s are not the printer's %s (in the printer's order when as many)" % (i + 1, blk, pv))
                 break
     # ---- R16 / R5 / R6 / R8 / R35 per key
     bad_report = 0
@@ -310,7 +305,7 @@ def check(cfg, rep, ps, nplates):
             continue
         want, rule = None, None
         if o["preset"] == "filament" and o.get("variant") == "filament":
-            want, rule = n * vp, "R6"
+            want, rule = len(fev) or n * vp, "R6"                    # each filament's own variants (R7)
         elif o["preset"] == "filament" and k not in cfgmod.FILAMENT_DEV_OPTIONS and o.get("variant") is None:
             want, rule = n, "R5"
         elif o["preset"] in ("print", "printer") and o.get("variant") in ("print", "printer"):

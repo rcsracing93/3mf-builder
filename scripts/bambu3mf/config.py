@@ -121,12 +121,14 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         return norm(k, d) if d is not None else None
 
     vp = len(mcfg.get("printer_extruder_variant", [])) or 1       # printer variants (P1S: 2)
+    # A filament keeps its own variants, each one the printer has (H2D 0.4: 3 of the printer's 7; 1.5.3 P1, REVIEW-P0 option b)
     vf = []
     for i, (fc, _m) in enumerate(fres):
         vf.append(len(fc.get("filament_extruder_variant", [])) or vp)
-        if vf[-1] != vp:
-            raise ConfigError("filament %d (%s) has %d extruder variants, the printer has %d. Pick a filament made for this printer." % (
-                i + 1, job.filaments[i]["preset"], vf[-1], vp))
+        stray = [v for v in _listify(fc.get("filament_extruder_variant") or []) if v not in _listify(mcfg.get("printer_extruder_variant") or [])]
+        if stray:
+            raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. Pick a filament made for this printer." % (
+                i + 1, job.filaments[i]["preset"], ", ".join(stray)))
 
     cfg = {}
     system = {}          # key -> system (preset) value, same shape as cfg[key]
@@ -203,6 +205,8 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         if "print_compatible_printers" in by else pcfg.get("compatible_printers", [])
     cfg["extruder_ams_count"] = [AMS_NONE] * 2
     nvt = _listify(cfg.get("nozzle_volume_type") or ["Standard"])
+    if len(nvt) < len(_listify(cfg.get("nozzle_diameter") or [])):  # a two-nozzle printer: one entry per nozzle, the printer's own values
+        nvt = _listify(cfg.get("default_nozzle_volume_type"))
     stats = ["%s#1" % t for t in nvt]
     cfg["extruder_nozzle_stats"] = stats
     cfg["extruder_nozzle_stats_new"] = list(stats)

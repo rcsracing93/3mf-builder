@@ -65,10 +65,11 @@ def simulate(cfg, application, ps, nplates=1):
             if not isinstance(v, list) or not isinstance(sv, list) or k in cfgmod.FILAMENT_DEV_OPTIONS:
                 eff[k] = v if any(k in listed[i] for i in range(1, n + 1)) or any(1 <= i <= n for i in skipped) else sv
             else:
-                width = vp if o.get("variant") == "filament" else 1
+                si = cfg.get("filament_self_index") or []
+                width = [(si.count(str(j + 1)) or vp) if o.get("variant") == "filament" else 1 for j in range(n)]   # each filament's own variants
                 out = []
                 for i in range(n):
-                    a, b = i * width, (i + 1) * width
+                    a, b = sum(width[:i]), sum(width[:i + 1])
                     out.extend(v[a:b] if (k in listed[i + 1] or 1 + i in skipped) else sv[a:b])
                 eff[k] = out
         if eff[k] != v:
