@@ -231,6 +231,10 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 
 ## Changelog
 
+**1.5.3** (2026-12-14)
+- Plain PLA jobs build on the H2C, H2D, H2D Pro, H3C and P3C.
+- Bug fixes.
+
 **1.5.2** (2026-12-13)
 - The nozzle load-line check now covers the P1P, the X1 series, the A1 and the P1S with the 0.8 mm nozzle.
 - Bug fixes.
