@@ -28,7 +28,8 @@ NOZZLES = ("0.2", "0.4", "0.6", "0.8")
 P1 = {"0.2": (18.0, 1.0, 240.0, 11.0), "0.4": (18.0, 1.0, 240.0, 11.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 15.0)}
 X1 = {"0.2": (18.0, 1.0, 240.0, 12.0), "0.4": (18.0, 1.0, 240.0, 12.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 12.0)}
 L = [(128.0, 252.5, 253.0, 253.0), (252.5, 128.0, 253.0, 253.0)]        # X1E 0.2, 0.6, 0.8: the back-right L
-A1 = (108.0, 0.0, 153.0, 3.0)                                            # centre Y 1, 4 mm wide (REVIEW-P0 D1), cut at y 0
+A1 = (108.0, 0.0, 158.0, 3.0)                                            # centre Y 1, 4 mm wide (REVIEW-P0 D1), cut at y 0;
+                                                                         # to X 158 with the wipe after the last leg (NOTE-P6 item 1)
 TABLE = {
     "Bambu Lab P1S": {n: [P1[n]] for n in NOZZLES},
     "Bambu Lab P1P": {n: [P1[n]] for n in NOZZLES},
@@ -111,6 +112,20 @@ check("(e) X1 Carbon 0.4, an arc (G2) in the calibration block: no band",
               "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G2 X200 Y30 I5 J5 E1") == [])
 dot = changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X220 Y8    Z0.2", "G0 F1200.0 X220 Y.5    Z0.2")
 check("(e) X1 Carbon 0.4, a calibration move to Y.5 (no leading 0): the front box reaches Y 0.5", dot[:1] == [(18.0, 0.5, 240.0, 12.0)], dot)
+# NOTE-P6 item 2: the 1.5.1 forms of the P1S load line still give the band (an edited comment, no "G0 E.. F300" line)
+check("(e) P1S 0.4, the start move's comment edited: the band as before",
+      changed("Bambu Lab P1S 0.4 nozzle", "F18000;Move to start position\n", "F18000 ; start of the load line\n") == [P1["0.4"]])
+check("(e) P1S 0.4, the start move without a comment: the band as before",
+      changed("Bambu Lab P1S 0.4 nozzle", "F18000;Move to start position\n", "F18000\n") == [P1["0.4"]])
+cfg = dict(ps.resolve("machine", "Bambu Lab P1S 0.4 nozzle")[0])
+s = cfg["machine_start_gcode"]
+s = s[0] if isinstance(s, list) else s
+s2 = re.sub(r"(F18000;Move to start position\n(?:[^\n]*\n){0,4}?)G0 E[\d.]+ F300\n", r"\1", s, count=1)   # M109, G1 Z0.2 between
+check("(e) P1S 0.4: the start G-code holds a G0 E.. F300 line after the start move", s2 != s)
+cfg["machine_start_gcode"] = s2
+check("(e) P1S 0.4, the G0 E.. F300 line removed: the band as before", bands(cfg) == [P1["0.4"]], bands(cfg))
+check("(e) X1 Carbon 0.4, the start move's comment edited: the box as before",
+      changed("Bambu Lab X1 Carbon 0.4 nozzle", "Y1.0 Z0.8 F18000;Move to start position\n", "Y1.0 Z0.8 F18000 ; edited\n")[:1] == [X1["0.4"]])
 cfg = dict(ps.resolve("machine", "Bambu Lab X1 Carbon 0.4 nozzle")[0])
 cfg["machine_start_gcode"] = "G28\nG1 X18 Y1 Z0.3 F3000\nG1 X200 E20\n"
 check("(e) a start G-code with no anchor (a plain line): no band", bands(cfg) == [] and purgeline.band(cfg) is None)
@@ -199,6 +214,12 @@ e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(128.0, 2.0))
 check("(f) A1 0.4: front edge at y 2 over the flow calibration line: R41 naming it", "R41" in e and "flow-calibration line" in e and "A1" in e, e)
 e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(170.0, 0.0))
 check("(f) A1 0.4: a part right of the line (x 160..180, front edge y 0): builds", e == "", e)
+# NOTE-P6 item 1: the wipe after the last leg (G91, G1 X1, G1 X4) ends at X 158
+e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(164.0, 0.0))
+check("(f) A1 0.4: a part at x 154..174, front edge y 0 (over the wipe, X 153..158): R41 naming the flow-calibration line",
+      "R41" in e and "flow-calibration line" in e and "A1" in e, e)
+e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(168.0, 0.0))
+check("(f) A1 0.4: a part at x 158..178, front edge y 0 (touching the wipe end): builds", e == "", e)
 
 # (d) no line on the plate: no R41 for a part with its front edge at y 1
 for model in sorted(NO_BAND):
@@ -318,6 +339,13 @@ for printer, bad, okp, word in (("Bambu Lab P1P 0.4 nozzle", (128.0, 15.0), (128
     check("validator %s: a part at %r: R41 naming %s" % (printer, bad, word), len(f) == 1 and word in f[0], f)
     f = r41(moved(good, okp[0], okp[1], "vo%d.3mf" % _n[0]))
     check("validator %s: a part at %r (touching): no R41" % (printer, okp), not f, f)
+# NOTE-P6 item 1: builder and validator agree on the A1 wipe (X 153..158)
+e, s, good = run("Bambu Lab A1 0.4 nozzle", cube(128.0, 118.0))
+if good:
+    f = r41(moved(good, 164.0, 10.0, "va1w.3mf"))
+    check("validator A1 0.4: a part at x 154..174, y 0..20 (over the wipe): R41 naming the A1", len(f) == 1 and "A1" in f[0], f)
+    f = r41(moved(good, 168.0, 10.0, "va1t.3mf"))
+    check("validator A1 0.4: a part at x 158..178, y 0..20 (touching the wipe end): no R41", not f, f)
 for model in ("Bambu Lab A1 mini", "Bambu Lab P2S"):
     e, s, good = run("%s 0.4 nozzle" % model, cube(90.0, 60.0))
     if good:

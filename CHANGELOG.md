@@ -14,7 +14,7 @@ built and checked, not sliced. Nothing here is print-tested.
   Lines drawn only when a calibration runs count.
 - X1E with the 0.2, 0.6 or 0.8 mm nozzle: also the line along the back and right edges (X 128 to 253 at Y 252.5 to 253, X 252.5
   to 253 at Y 128 to 253). A part there is an error; automatic placement does not move it.
-- A1: the flow-calibration line, X 108 to 153, Y 0 to 3.
+- A1: the flow-calibration line with its wipe, X 108 to 158, Y 0 to 3.
 - Not checked: the A1 mini, A2L, H2C, H2D, H2D Pro, H2S, H3C, P2S, P3C and X2D draw their line off the plate or in a firmware
   macro; the A1's in-place purge at the back is not a line.
 - Messages name the printer.

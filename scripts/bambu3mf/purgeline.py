@@ -7,17 +7,18 @@ start G-code moves with five fixed patterns, each anchored to its own start move
 expressions are not evaluated; the numbers come from the moves):
 
   LOAD   P1S, P1P, X1, X1 Carbon, X1E: the nozzle load line along the front.
-             G1 X18.0 Y1.0 Z0.8 F18000;Move to start position
-             G0 E.. F300 / G0 X240 E15 / G0 Y11 E0.700 / G0 X239.5 / G0 Y1.5 E0.700 / G0 X18 E15 (P1; the X1 returns with
+             G1 X18.0 Y1.0 Z0.8 F18000;Move to start position    (any comment, or none)
+             [G0 E.. F300] / G0 X240 E15 / G0 Y11 E0.700 / G0 X239.5 / G0 Y1.5 E0.700 / G0 X18 E15 (P1; the X1 returns with
              G0 X231 E.. / M400). 0.6 mm nozzle: up to Y 15. 0.8 mm nozzle: from Y 0.5, with a turn at X 129 each way.
   PURGE  X1, X1 Carbon, X1E 0.4: the final purge line, X 18..239, Y 2.5..12 ("G1 X18.0 Y2.5 Z0.8 F18000.0;Move to start position").
   XCALI  X1 family, drawn only when a calibration runs (counted: BUILD question 1): the extrinsic and extruder calibration lines and
          the handeye test lines, X 18..231, Y 1.5..12, between "M1002 judge_flag extrude_cali_flag / M622 J1" and its M623.
   BACK   X1E 0.2, 0.6, 0.8: an L at the back right, X 128..253 at Y 252.5..253 and X 252.5..253 at Y 128..253 (two boxes).
-  ACALI  A1, drawn only when flow calibration runs: a line along Y 1 from X 108 to X 153 at Z 0.3 (box height: A1_HALF_WIDTH).
+  ACALI  A1, drawn only when flow calibration runs: a line along Y 1 from X 108 to X 153 at Z 0.3, then a wipe on the plate to
+         X 158 (G91, G1 X1 Z-0.300, G1 X4, G1 Z1, G90); box height: A1_HALF_WIDTH.
 
 Front boxes (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
-and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..153 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
+and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..158 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
 H2D, H2D Pro, H2S, H3C, P2S, P3C, X2D) draw their line off the plate (Y 0 or less) or in a firmware macro (G130): no box.
 A start G-code where an anchor is present but its moves are not as above gives no box at all (never a guess): a line that goes
 on after its last move, a relative (G91) X/Y or an arc (G2, G3) in a calibration block. A start G-code without any anchor gives
@@ -26,8 +27,10 @@ no box and no error. In a calibration block every X and Y of a G0/G1 move counts
 import re
 
 N = r"(\d+(?:\.\d+)?)"
-_LOAD = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000;Move to start position\n")
-_LOAD_MOVES = re.compile(r"\nG0 E[\d.]+ F300\n(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+[^\n]*\n"
+# the comment after F18000 may be edited or missing, and the "G0 E.. F300" line may be missing (the 1.5.1 forms, NOTE-P6 item 2);
+# (?!\.) keeps the final purge line's "F18000.0" out
+_LOAD = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000(?!\.)[^\n]*\n")
+_LOAD_MOVES = re.compile(r"\n(?:G0 E[\d.]+ F300\n)?(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X" + N + r" E[\d.]+[^\n]*\nG0 Y" + N + r" E[\d.]+[^\n]*\n"
                          r"G0 X[\d.]+\n(?:G0 E[\d.]+\n)?G0 Y1\.5 E[\d.]+[^\n]*\n"
                          r"(?:(?:G0 X[\d.]+ E[\d.]+[^\n]*\n)?G0 X18 E[\d.]+|G0 X[\d.]+ E[\d.]+[^\n]*\nM400)")
 _PURGE = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000\.0;Move to start position\n")
@@ -42,7 +45,8 @@ _XJ0 = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J0\n\s*G0 X" + N 
                   r"\s*G0 X" + N + r" E[\d.]+[^\n]*\nM623")
 _HANDEYE = re.compile(r"\n;=========== handeye calibration =+\nM1002 judge_flag extrude_cali_flag\nM622 J1\n")
 _ACALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*G90\n\s*G1 X" + N + r" Y" + N + r" F30000\n\s*G91\n\s*G1 Z-?[\d.]+ F1200\n"
-                    r"\s*G90\n\s*M83\n((?:[ \t]*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)[ \t]*G91\n")   # every leg, then the G91 of the wipe
+                    r"\s*G90\n\s*M83\n((?:[ \t]*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)"         # every leg
+                    r"[ \t]*G91\n((?:[ \t]*G1 [^\n]*\n)+)[ \t]*G90\n")                  # the wipe: relative G1 moves, then G90
 _XY = re.compile(r"(?<![A-Za-z])([XY])(-?(?:\d+(?:\.\d*)?|\.\d+))")
 
 # The A1 flow-calibration line is one line along X, so it needs a height. Its first leg, G0 X128 E10 from X 108, lays 10 mm of
@@ -139,6 +143,14 @@ def lines(cfg):
     if ac:
         x0, y = float(ac.group(1)), float(ac.group(2))
         xs = [x0] + [float(v) for v in re.findall(r"G0 X(\d+(?:\.\d+)?) E", ac.group(3))]
+        x = xs[-1]                                          # the wipe goes on from the last leg (NOTE-P6 item 1: X 153 + 1 + 4)
+        for line in ac.group(4).split("\n"):
+            xy = dict(_XY.findall(line.split(";", 1)[0]))
+            if "Y" in xy:                                   # a wipe that leaves the line's Y: not the vendored form, no box
+                return []
+            if "X" in xy:
+                x += float(xy["X"])
+                xs.append(x)
         box = (min(xs), max(0.0, y - A1_HALF_WIDTH), max(xs), y + A1_HALF_WIDTH)
         if front is None:
             front, what = box, "flow-calibration line (drawn when flow calibration runs)"

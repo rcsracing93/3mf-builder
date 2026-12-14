@@ -95,7 +95,7 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         (enable_long_retraction_when_cut = ["2"] on the Bambu Lab X1, 2.8.2 to 2.9.2), and Studio's JSON loader joins a list
         into one text before it reads the value (1.5.2 P1c). A value that cannot be read is a JobError naming key and preset,
         never a traceback: a longer list for a single-value option, a number that cannot be read or is too large, a bool that is
-        not 0, 1, true or false (PRE-1.5.2 finding 1)."""
+        not 0, 1, true or false (PRE-1.5.2 finding 1; "nil" only for a nullable option, NOTE-P6)."""
         o = by[k]
         t = o["type"]
         bad = False
@@ -105,11 +105,12 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
             else:
                 bad = True
         if not bad and t in ("coBool", "coBools"):
-            bad = any(str(x).strip().lower() not in ("0", "1", "true", "false", "nil") for x in (v if isinstance(v, list) else [v]))
+            ok = ("0", "1", "true", "false", "nil") if o.get("nullable") else ("0", "1", "true", "false")   # NOTE-P6 item 6
+            bad = any(str(x).strip().lower() not in ok for x in (v if isinstance(v, list) else [v]))
         if not bad:
             try:
                 return normalize(o, v)
-            except (ValueError, TypeError, AttributeError, OverflowError):
+            except (ValueError, TypeError, AttributeError, OverflowError, KeyError, IndexError):   # NOTE-P6 item 5
                 bad = True
         from .job import JobError                       # here, not at the top: job imports modules that import config
         where = "the %s preset %s" % src if src else "the option default"

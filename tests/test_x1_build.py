@@ -85,7 +85,8 @@ for studio in ("2.8.2", "2.9.1", "2.9.2"):
 # (c) a value that cannot be read: a JobError naming the key and the preset
 # PRE-1.5.2 finding 1: also a number too large (OverflowError), a list of two for a text or bool, a word for a bool
 for key, bad in ((KEY, ["2", "3"]), (KEY, "two"), (KEY, "1e999"), (KEY, "inf"),
-                 ("printer_notes", ["a", "b"]), ("scan_first_layer", ["1", "1"]), ("scan_first_layer", "yes")):
+                 ("printer_notes", ["a", "b"]), ("scan_first_layer", ["1", "1"]), ("scan_first_layer", "yes"),
+                 ("scan_first_layer", "nil")):                  # NOTE-P6 item 6: nil only for a nullable option
     job = load_job(job_file("2.9.2", "Bambu Lab X1 Carbon", "0.4"))
     real = job.profiles.resolve
 
@@ -102,7 +103,8 @@ for key, bad in ((KEY, ["2", "3"]), (KEY, "two"), (KEY, "1e999"), (KEY, "inf"),
           e.startswith("JobError: ") and key in e and "Bambu Lab X1 Carbon 0.4 nozzle" in e, e)
 
 # a one-element list for a text or bool option is its one value (as for the X1's number)
-for key, val, want in (("printer_notes", ["note"], "note"), ("scan_first_layer", ["1"], "1")):
+for key, val, want in (("printer_notes", ["note"], "note"), ("scan_first_layer", ["1"], "1"),
+                       ("wipe", ["nil"], ["nil"])):             # wipe: a nullable yes/no option (NOTE-P6 item 6)
     job = load_job(job_file("2.9.2", "Bambu Lab X1 Carbon", "0.4"))
     real = job.profiles.resolve
 
@@ -117,6 +119,26 @@ for key, val, want in (("printer_notes", ["note"], "note"), ("scan_first_layer",
     e, cfg = build(job)
     check("(c) the printer preset with %s = %s: builds, saved as %s" % (key, json.dumps(val), json.dumps(want)),
           e == "" and cfg is not None and cfg.get(key) == want, e or (cfg or {}).get(key))
+
+# NOTE-P6 item 5: a KeyError or IndexError while a value is read is a JobError too. No vendored or hand-written value is known
+# to raise either in serialize.normalize, so the reader is replaced for one run (the nearest real case).
+from bambu3mf import config as _config
+for exc in (KeyError, IndexError):
+    job = load_job(job_file("2.9.2", "Bambu Lab X1 Carbon", "0.4"))
+    real_norm = _config.normalize
+
+    def boom(o, v, real_norm=real_norm, exc=exc):
+        if o.get("key") == "scan_first_layer":
+            raise exc("raised by the test")
+        return real_norm(o, v)
+
+    _config.normalize = boom
+    try:
+        e, cfg = build(job)
+    finally:
+        _config.normalize = real_norm
+    check("(c) normalize raises %s for scan_first_layer: a JobError naming the key and the preset, no traceback" % exc.__name__,
+          e.startswith("JobError: ") and "scan_first_layer" in e and "Bambu Lab X1 Carbon 0.4 nozzle" in e, e)
 
 shutil.rmtree(tmp, ignore_errors=True)
 for f in fails:                                                 # again at the end, so a long run shows them last

@@ -69,7 +69,7 @@ for version in ("2.8.2", "2.9.1", "2.9.2"):
               all(p >= 0 for p in pos) and pos == sorted(pos), pos)
         check("%s P1S %s: band x 18..240, y 1..%g" % (version, nozzle, want[3]), purgeline.band(mcfg) == want, purgeline.band(mcfg))
     for other, want in (("Bambu Lab X1 Carbon 0.4 nozzle", (18.0, 1.0, 240.0, 12.0)), ("Bambu Lab P1P 0.4 nozzle", BAND),
-                        ("Bambu Lab A1 0.4 nozzle", (108.0, 0.0, 153.0, 3.0))):
+                        ("Bambu Lab A1 0.4 nozzle", (108.0, 0.0, 158.0, 3.0))):     # with the wipe to X 158 (NOTE-P6 item 1)
         mcfg = j.profiles.resolve("machine", other)[0]
         check("%s %s: band %r (1.5.2; 1.5.1 had none)" % (version, other, want), purgeline.band(mcfg) == want, purgeline.band(mcfg))
     mcfg = dict(j.profiles.resolve("machine", "Bambu Lab P1S 0.4 nozzle")[0])
