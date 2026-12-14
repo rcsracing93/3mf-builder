@@ -305,11 +305,12 @@ def front_margin(ctx, bed):
     b = purgeline.band(ctx.mcfg)
     if b is None:
         return FRONT_MARGIN
-    return max(FRONT_MARGIN, b[3] - bed[1] + job_margin(ctx))
+    return max(FRONT_MARGIN, b[3] - bed[1] + sum(job_margin(ctx)))
 
 
 def job_margin(ctx):
-    """How far the job's brim and skirt reach beyond an object: the largest object margin plus a skirt round the plate."""
+    """(object, plate): how far the job's brim and skirt reach beyond an object (the largest object margin), and the skirt round the
+    whole plate (0 when each object has its own)."""
     defaults = getattr(ctx.ps, "defaults", {}) or {}
 
     def process_get(key):
@@ -329,7 +330,7 @@ def job_margin(ctx):
 
         hard = max(hard, purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get), process_get=process_get)[0])
     plate = purgeline.skirt_margin(process_get)[0] if not purgeline.per_object_skirt(process_get) else 0.0
-    return hard + plate
+    return hard, plate
 
 
 # ---- the job ------------------------------------------------------------------------------------
@@ -369,10 +370,16 @@ def run(raw, job, ps, by, chk, ver, settings_table, nfil):
         front = front_margin(ctx, bed)
         # the X1E back-right L (R41, never moved from): an exclude area grown by the brim and skirt; place() adds its gap (1.5.3 P3)
         back = [b for b, where, _t in purgeline.lines(ctx.mcfg) if where == purgeline.BACK_RIGHT]
+        area = bed
         if back:
-            ex = ex + [purgeline.grown(b, job_margin(ctx)) for b in back]
-        centers = place(sizes, bed, ex, front)
-        probs = check_placement(centers, sizes, bed, ex, front)
+            hard, plate = job_margin(ctx)
+            ex = ex + [purgeline.grown(b, hard + plate) for b in back]
+            if plate > 0:                                   # R41 checks a skirt round the plate on the box round all objects
+                m = hard + plate                            # (PRE-1.5.3 finding 6): keep the whole plate inside the L's inner corner
+                # the L's inner edges: x 252.5 (the strip along Y starts there) and y 252.5 (the strip along X)
+                area = (bed[0], bed[1], min(bed[2], max(b[0] for b in back) - m), min(bed[3], max(b[1] for b in back) - m))
+        centers = place(sizes, area, ex, front)
+        probs = check_placement(centers, sizes, area, ex, front)
         if probs:
             raise CalibrationError("internal: placement: " + "; ".join(probs))
     except CalibrationError as e:

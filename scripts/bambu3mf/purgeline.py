@@ -49,6 +49,7 @@ _HANDEYE = re.compile(r"\n;=========== handeye calibration =+\nM1002 judge_flag 
 _ACALI = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*G90\n\s*G1 X" + N + r" Y" + N + r" F30000\n\s*G91\n\s*G1 Z-?[\d.]+ F1200\n"
                     r"\s*G90\n\s*M83\n((?:[ \t]*G0 X[\d.]+ E[\d.]+[^\n]*\n)+)"         # every leg
                     r"[ \t]*G91\n((?:[ \t]*G1 [^\n]*\n)+)[ \t]*G90\n")                  # the wipe: relative G1 moves, then G90
+_ACALI_AT = re.compile(r"\nM1002 judge_flag extrude_cali_flag\nM622 J1\n\s*G90\n\s*G1 X" + N + r" Y" + N + r" F30000\n")   # its anchor alone
 _XY = re.compile(r"(?<![A-Za-z])([XY])(-?(?:\d+(?:\.\d*)?|\.\d+))")
 
 # The A1 flow-calibration line is one line along X, so it needs a height. Its first leg, G0 X128 E10 from X 108, lays 10 mm of
@@ -153,6 +154,8 @@ def lines(cfg, skipped=None):
             else:
                 add(hb, "handeye calibration lines (drawn when a calibration runs)")
     ac = _ACALI.search(s)
+    if ac is None and _ACALI_AT.search(s):                   # the anchor is there, its legs or wipe are not as read (PRE-1.5.3 finding 1)
+        skipped.append("flow-calibration line")
     if ac:
         x0, y = float(ac.group(1)), float(ac.group(2))
         xs = [x0] + [float(v) for v in re.findall(r"G0 X(\d+(?:\.\d+)?) E", ac.group(3))]
@@ -232,15 +235,19 @@ def clear_at(b, where, m=0.0):
 
 def reached(box, lines, m=0.0):
     """(band, where, what, advice) for a part box grown by m that reaches lines [(band, where, what)], or None. A part that reaches
-    both strips of the X1E back-right L gets one band round both and both conditions in one advice (1.5.3, PRE-1.5.2 finding 4)."""
+    both strips of the X1E back-right L gets band = [both strips] (message() names each) and both conditions in one advice
+    (1.5.3, PRE-1.5.2 finding 4)."""
     hit = [(b, w, t) for b, w, t in lines if hits(grown(box, m), b)]
     if not hit:
         return None
     b, where, what = hit[0]
     same = [h[0] for h in hit if h[1] == where]
-    if len(same) > 1:
-        b = (min(s[0] for s in same), min(s[1] for s in same), max(s[2] for s in same), max(s[3] for s in same))
-    return b, where, what, " and ".join(clear_at(s, where, m) for s in same)
+    return (same if len(same) > 1 else b), where, what, " and ".join(clear_at(s, where, m) for s in same)
+
+
+def _at(b):
+    """The text for a band, or for a list of bands (the two X1E back-right strips)."""
+    return " and ".join("x %g..%g, y %g..%g" % (s[0], s[2], s[1], s[3]) for s in (b if isinstance(b, list) else [b]))
 
 
 def _along_x(b):
@@ -261,8 +268,7 @@ def nearest(b, where):
 def message(box, b, label=None, grow=0.0, name="printer's", where=FRONT, what="nozzle load line"):
     """The text for a part box (x0, y0, x1, y1) that reaches into b. With a brim or skirt (label, grow mm) the printed edge is
     `grow` further out. name: the printer (model()); where and what: from lines()."""
-    s = "reaches into the %s that the %s start G-code draws before the first layer (x %g..%g, y %g..%g): " % (
-        what, name, b[0], b[2], b[1], b[3])
+    s = "reaches into the %s that the %s start G-code draws before the first layer (%s): " % (what, name, _at(b))
     if where == BACK_RIGHT:
         s += "its back edge is at y %.1f and its right edge at x %.1f" % (box[3], box[2])
         if label and grow > 0:
@@ -380,9 +386,10 @@ def grown(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
 
 
-def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line"):
+def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line", advice=None):
+    """advice: the "move it so" text from reached() (both strips in the X1E corner); else clear_at() of b."""
     edge = ("its back edge is at y %.1f and its right edge at x %.1f" % (box[3], box[2]) if where == BACK_RIGHT
             else "its front edge is at y %.1f" % box[1])
     return ("brim_type is auto_brim, and Studio may add a brim of up to %g mm to %s over the %s that the %s start G-code draws "
-            "(x %g..%g, y %g..%g; %s). The job does not show what Studio will choose. Set brim_type = \"no_brim\", or move it so %s" % (
-                width, what, line, name, b[0], b[2], b[1], b[3], edge, clear_at(b, where, hard + width)))
+            "(%s; %s). The job does not show what Studio will choose. Set brim_type = \"no_brim\", or move it so %s" % (
+                width, what, line, name, _at(b), edge, advice or clear_at(b, where, hard + width)))

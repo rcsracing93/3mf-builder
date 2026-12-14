@@ -32,8 +32,8 @@ The Level column below is the strict level.
 | R3 | Every setting that differs from the system preset is listed in different_settings_to_system. A slot with a user preset is compared with the parent that `inherits_group` names for it; a slot with no parent is skipped (R10 note), never the whole file. A key is reported once (S1 does not repeat it) | error (warning in default mode, class CHANGE: the Studio app resets it) |
 | R4 | filament_colour is a list of #RRGGBB, at least one | error |
 | R5 | Per-filament lists have exactly n entries (the mixed-color lazy lists `filament_mixed_*` may have 1..n; real Studio saves write them that way). A short list gives the missing filaments filament 1's value | error |
-| R6 | Per-filament, per-extruder lists have n x variants entries | error |
-| R7 | `filament_extruder_variant` has n x V entries; `filament_self_index` matches | error |
+| R6 | Per-filament, per-extruder lists have one entry for each filament's own variants: as many entries as `filament_extruder_variant` (n x the printer's variants up to 1.5.2; from 1.5.3 a filament may have fewer, H2D 0.4 PLA: 3 of 7) | error |
+| R7 | `filament_self_index` holds, in order, one block per filament as long as its own variants in `filament_extruder_variant`; each variant is one the printer has (`printer_extruder_variant`), in the printer's order when there are as many (1.5.3) | error |
 | R8 | Variant-stride lists have the right length | error |
 | R9 | printer_model is a Bambu printer | error |
 | R10 | Preset names exist, are not base templates, and are made for the printer | error / warning |

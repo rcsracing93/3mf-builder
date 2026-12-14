@@ -69,6 +69,21 @@ check("(c) X1E 0.2, the load line's turn removed: the calibration lines and the 
 cfg = dict(ps.resolve("machine", "Bambu Lab X1E 0.2 nozzle")[0])
 sk = []
 check("(c) X1E 0.2 as vendored: every line read, none named", [b for b, _w, _t in lines(cfg, sk)] == [X1E_02] + L and sk == [], sk)
+# PRE-1.5.3 finding 1: the A1 line's anchor is there, a leg is not as read (G1, not G0): no box, and the line is named
+A1_LEG = ("E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G0 X133", "E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G1 X133")
+got, sk = changed("Bambu Lab A1 0.4 nozzle", *A1_LEG)
+check("(c) A1 0.4, the second flow-calibration leg written as G1: no box, the flow-calibration line is named",
+      got == [] and sk == ["flow-calibration line"], (got, sk))
+# no vendored machine preset (180, three Studio versions) has a line that is not read
+named = []
+for ver in ("2.8.2.61", "2.9.1.70", "2.9.2.62"):
+    pv = ProfileSet(ver, os.path.join(ROOT, "studio"))
+    for nm in pv.names("machine"):
+        sk = []
+        lines(pv.resolve("machine", nm)[0], sk)
+        if sk:
+            named.append((ver, nm, sk))
+check("(c) every vendored machine preset: no line named as not read", not named, named[:4])
 
 # ---- the builder and the validator --------------------------------------------------------------------------------------
 CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
@@ -122,6 +137,9 @@ check("(c) builder X1 Carbon 0.4, calibration block unread: a part with its fron
 e, w, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", 128.0, 60.0, CALI_G91)
 check("(c) builder X1 Carbon 0.4, calibration block unread: a clear part builds with the warning naming the calibration lines",
       e == "" and any(x.startswith("R41 not checked for the calibration lines on the X1 Carbon") for x in w), (e, w))
+e, w, _o = run("Bambu Lab A1 0.4 nozzle", 128.0, 11.0, A1_LEG)
+check("(c) builder A1 0.4, a flow-calibration leg unread: a part over the line builds with the warning naming it",
+      e == "" and any(x.startswith("R41 not checked for the flow-calibration line on the A1") for x in w), (e, w))
 
 
 def moved(src, x, y):

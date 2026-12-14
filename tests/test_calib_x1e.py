@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Calibration plates on the X1E 0.2, 0.6 and 0.8 keep clear of the back-right line (1.5.3 P3, Fable Low 4). These start G-codes
 draw an L at the back right (X 128..253 at Y 252.5..253, X 252.5..253 at Y 128..253, purgeline.py). 1.5.2 placed the calibration
-objects in rows from the front-left without knowing the L, so a full plate with a brim reached it and R41 refused the job.
+objects in rows from the front-left without knowing the L. With a 5 mm brim alone no plate of the four types reached it (the
+brim-only checks below pass on 1.5.2 too and only guard the fix); with a brim and a skirt it did, and R41 refused the job.
 Checked: (d) the largest job of every calibration type (flow, pa, mvs, tolerance; FULL) with a 5 mm outer brim on the X1E 0.2, 0.6
 and 0.8 builds, no R41, and every object with its brim is clear of both strips; a tolerance job with a 5 mm brim and a skirt per
-object that 1.5.2 put on the L (SKIRTED) now builds clear of it; the X1E 0.4 (no L) and the X1 Carbon 0.4 place each job alike.
+object that 1.5.2 put on the L (SKIRTED, red on 1.5.2) and one with a skirt round the whole plate (PLATE, red on aeb5a84: the
+check is on the box round all objects) now build clear of it; the X1E 0.4 (no L) and the X1 Carbon 0.4 place each job alike.
 Run: python3 -I tests/test_calib_x1e.py"""
 import os, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -65,6 +67,9 @@ TYPES = ("flow", "pa", "mvs", "tolerance")
 # the strip along Y in 1.5.2 (R41, the job stopped). SKIRTED: that job; grown by 5.1 + 6 + 2 x 0.5 = 12.1 mm.
 SKIRT = dict(OUTER, skirt_loops="2", skirt_distance="6", skirt_per_object="1", initial_layer_line_width="0.5")
 SKIRTED = "clearances = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]\nsize = 24\n"
+# H/p6_scan_plateskirt.txt: with a skirt round the plate, 28 of 424 tolerance jobs on the X1E 0.6 stopped with R41 on aeb5a84
+PLATE = dict(OUTER, skirt_loops="1", skirt_distance="2", skirt_per_object="0", initial_layer_line_width="0.5")
+PLATED = "clearances = [0.05, 0.1, 0.15, 0.2]\nsize = 28.5\n"
 for nz in ("0.2", "0.6", "0.8"):
     printer = "Bambu Lab X1E %s nozzle" % nz
     lines = [b for b, w, _t in purgeline.lines(ps.resolve("machine", printer)[0]) if w == purgeline.BACK_RIGHT]
@@ -79,6 +84,13 @@ for nz in ("0.2", "0.6", "0.8"):
     near = [b for b in boxes for s in L if purgeline.hits(purgeline.grown(b, 12.1), s)]
     check("(d) %s, tolerance 8 x 24 mm: every object with its brim and skirt (12.1 mm) is clear of both strips" % printer,
           boxes and not near, near)
+    # PRE-1.5.3 finding 6: a skirt round the whole plate (1 loop, 2 mm, line 0.5: 2.5 mm outside the 5.1 mm brims)
+    e, w, boxes = build(printer, "tolerance", PLATE, PLATED)
+    check("(d) %s, tolerance 4 x 28.5 mm, 5 mm brim and a skirt round the plate: builds, no R41" % printer, e == "" and boxes, e)
+    if boxes:
+        u = purgeline.grown((min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)), 7.6)
+        check("(d) %s, tolerance 4 x 28.5 mm: the box round all objects with brim and skirt (7.6 mm) is clear of both strips" % printer,
+              not [s for s in L if purgeline.hits(u, s)], u)
 
 # the printers without the L: the X1E 0.4 and the X1 Carbon 0.4 (same bed, same front box) place each job alike; the L is the only
 # new input of place(), and the 54 examples stay byte-identical (compare_release)

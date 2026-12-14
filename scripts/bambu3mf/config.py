@@ -125,7 +125,8 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     vf = []
     for i, (fc, _m) in enumerate(fres):
         vf.append(len(fc.get("filament_extruder_variant", [])) or vp)
-        stray = [v for v in _listify(fc.get("filament_extruder_variant") or []) if v not in _listify(mcfg.get("printer_extruder_variant") or [])]
+        stray = [v for v in _listify(fc.get("filament_extruder_variant") or [])
+                 if v not in _listify(mcfg.get("printer_extruder_variant") or ["Direct Drive Standard"])]   # the validator's default (R7)
         if stray:
             raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. Pick a filament made for this printer." % (
                 i + 1, job.filaments[i]["preset"], ", ".join(stray)))

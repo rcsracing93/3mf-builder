@@ -47,6 +47,24 @@ def run(printer, cx, cy, settings):
         return " | ".join(e.problems), None
 
 
+def warned(printer, cx, cy):
+    """The builder's R41 warnings for one cube with brim_type auto_brim, brim_width 5, brim_object_gap 0.1 (builds; R41 only warns)."""
+    _n[0] += 1
+    procs = ps.compatible("process", printer)
+    proc = ([p for p in procs if "Standard" in p] or procs)[0]
+    fil = [f for f in ps.compatible("filament", printer) if f.startswith("Bambu PLA Basic")][0]
+    p = os.path.join(tmp, "w%d.toml" % _n[0])
+    with open(p, "w") as fh:
+        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\n[settings]\nbrim_type = "auto_brim"\nbrim_width = 5\nbrim_object_gap = 0.1\n'
+                 'skirt_loops = 0\n[[filament]]\npreset = "%s"\ncolor = "#808080"\n[[object]]\nname = "Cube"\nposition = [%r, %r]\n'
+                 '[[object.part]]\nmesh = "%s"\n' % (printer, proc, fil, cx, cy, CUBE))
+    try:
+        s = package.build(load_job(p), os.path.join(tmp, "w%d.3mf" % _n[0]))
+    except JobError as e:
+        return ["JobError: " + " | ".join(e.problems)]
+    return [x for x in (s.warnings or []) if x.startswith("R41")]
+
+
 def r41s(e):
     return [x for x in e.split(" | ") if x.startswith("R41")]
 
@@ -62,6 +80,11 @@ for nz in ("0.2", "0.6", "0.8"):
     m = r41s(e)
     check("(e) builder %s, a part at x 230..250, y 230..250 with a 5 mm brim (over both strips): one R41, y 247.4 and x 247.4" % printer,
           len(m) == 1 and (BOTH % ("247.4", "247.4")) in m[0], m)
+    check("(e) builder %s, the corner message names both strips, not the square round them (PRE-1.5.3 finding 7)" % printer,
+          len(m) == 1 and "(x 128..253, y 252.5..253 and x 252.5..253, y 128..253)" in m[0], m)
+    w = warned(printer, 240.0, 240.0)
+    check("(e) builder %s, auto_brim 5 mm, a part at x 230..250, y 230..250: one R41 warning giving both conditions (PRE-1.5.3 finding 8)" % printer,
+          len(w) == 1 and (BOTH % ("247.4", "247.4")) in w[0], w)
     e, _o = run(printer, 200.0, 245.0, NOB)
     m = r41s(e)
     check("(e) builder %s, a part at x 190..210, y 235..255 (strip along X only): the back edge condition only" % printer,

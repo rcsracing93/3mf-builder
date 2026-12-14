@@ -318,7 +318,8 @@ def check(cfg, rep, ps, nplates):
             if rule == "R6" and len(v) == 1 and n * vp > 1:
                 report("R35", "%s is a variant list written short (1 entry, needs %d); Studio %s misreads it" % (k, want, version_key(ps.tag_version)), key=k, val=v, opt=o)
             else:
-                report(rule, "%s has %d entries, needs %d (n=%d, extruder variants=%d)" % (k, len(v), want, n, vp), key=k, val=v, opt=o)
+                per = ("variants per filament=%s" % ",".join(str(c) for c in counts)) if rule == "R6" and len(fev) else ("extruder variants=%d" % vp)
+                report(rule, "%s has %d entries, needs %d (n=%d, %s)" % (k, len(v), want, n, per), key=k, val=v, opt=o)
         for s in v[:2000]:
             why = check_value(o, s)
             if why and not _range_ok(ps, k, s, why):

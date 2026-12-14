@@ -9,7 +9,9 @@ jobs are built and checked by the validator, not sliced here. Nothing here is pr
 - A one-filament job with the printer's own "Bambu PLA Basic" preset stopped with "has 3 extruder variants, the printer has 7"
   (45 of the 48 printer, nozzle and Studio version pairs). Bambu's filament presets for these printers list fewer extruder
   variants than the printer. A filament now keeps its own variants when each one is a variant the printer has; a variant the
-  printer does not have is still an error that names it and the filament.
+  printer does not have is an error that names it and the filament.
+- So the Bambu TPU 85A, Bambu TPU 95A and Generic TPU presets for the H2D now stop at build time on the H2D 0.8 (they list the
+  TPU High Flow and E3D High Flow variants). 1.5.2 built that file and its own validator rejected it.
 - Two-nozzle printers (H2C, H2D, H2D Pro): `extruder_nozzle_stats` has one entry per nozzle, from the printer preset's
   `default_nozzle_volume_type`.
 - The validator reads the same layout (R6, R7) and the load simulation (S1) reads each filament's own block.
@@ -18,8 +20,11 @@ jobs are built and checked by the validator, not sliced here. Nothing here is pr
 ### Bug fixes
 - R41: a start G-code line whose moves cannot be read no longer drops every box of that printer. The other lines are still
   checked, and the builder and the validator warn "R41 not checked for the <line> on the <printer>".
-- Calibration plates on the X1E 0.2, 0.6 and 0.8 keep the back-right line, plus the brim and skirt, out of their rows.
-- A part over both strips of the X1E back-right line gets one R41 message with both conditions (back edge and right edge).
+- Calibration plates on the X1E 0.2, 0.6 and 0.8 keep the back-right line, plus the brim and skirt, out of their rows (with a
+  skirt round the whole plate, the whole plate stays inside the line's inner corner).
+- A part over both strips of the X1E back-right line gets one R41 message (or one auto_brim warning) with both conditions
+  (back edge and right edge).
+- The R6 message names each filament's own variant count.
 
 ### Files
 - Every example builds byte-identical to 1.5.2.

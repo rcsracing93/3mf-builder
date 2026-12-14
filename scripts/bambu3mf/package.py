@@ -350,18 +350,15 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
         if wide <= 0 or id(ob) in flagged:
             continue
         grow = getattr(ob, "grow", 0.0)
-        done = False
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
             skp = (combined or {}).get(ob.src["plate"], (0.0, None))[0]
-            for b, where, what in lines:
-                if purgeline.hits(purgeline.grown(box, grow + wide + skp), b):
-                    warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
-                        ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
-                        purgeline.auto_message("the part", box, b, wide, grow + skp, name, where, what)))
-                    done = True
-                    break
-            if done:
+            r = purgeline.reached(box, lines, grow + wide + skp)
+            if r:
+                b, where, what, advice = r
+                warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
+                    ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
+                    purgeline.auto_message("the part", box, b, wide, grow + skp, name, where, what, advice)))
                 break
 
 
