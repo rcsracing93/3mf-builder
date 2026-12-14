@@ -229,6 +229,46 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - bambu-cli (tobiasbischoff) - agent skill for managing Bambu Lab printers. Ours does not talk to printers.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
+## Changelog
+
+**1.5.2** (2026-12-13)
+- The nozzle load-line check now covers the P1P, the X1 series and the P1S with the 0.8 mm nozzle.
+- Bug fixes.
+
+**1.5.1** (2026-12-13)
+- The P1S load-line check now counts your brim and skirt.
+- Bug fixes.
+
+**1.5.0** (2026-12-12)
+- New calibration temperature tower, shaped like Bambu Studio's own.
+- `rotate` turns the tower so its numbers face the printer camera - watch it and stop early if a band looks bad.
+- Parts that reach the P1S nozzle load line are caught, and crowded plates move behind it.
+
+**1.4.0** (2026-11-29)
+- Temperature tower: longer bridge, a third overhang step and a thin fin.
+- Automatic brim on the tower for warping filaments (ABS, ASA, PC, nylon, CF and GF types).
+
+**1.3.0** (2026-11-27)
+- Bambu Studio 2.9.2 support.
+- A newer Studio no longer stops a build; you get a warning instead.
+- Calibration prints: flow, pressure advance, max volumetric speed and tolerance.
+- Calibration ledger: save your measured values per spool and reuse them.
+- Setting recipes: visible-face, strong and fast-draft.
+- Manual purge volumes, the 3D Effect Plate, and print time and filament use per plate.
+- OrcaSlicer check: lists the settings Orca would drop.
+
+**1.2.0** (2026-11-21)
+- Height ranges: a different layer height, settings or color for part of an object.
+
+**1.1.1** (2026-11-17)
+- Stronger calibration tower.
+- Bug fixes.
+
+**1.1.0** (2026-11-16)
+- First public release: build Bambu Studio 3MF projects from a simple job file, check any 3MF, and patch an existing project.
+
+Full details: [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 AGPL-3.0, see [LICENSE](LICENSE). The vendored Bambu profiles in `studio/` are AGPL-3.0 from Bambu Studio. Third-party notices

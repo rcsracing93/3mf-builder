@@ -110,7 +110,7 @@ purge = { "1>2" = 450, "2>1" = 300 }
 |---|---|
 | `name` | Object name. Must not contain `< > : / \ ? * "` or a pipe character; the builder refuses it (R31). |
 | `plate` | Plate number, from 1. Default 1. |
-| `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. On the P1S no part may reach into the nozzle load line at the front of the bed (X 18 to 240, Y 1 to 11; Y 1 to 15 with the 0.6 mm nozzle; R41): a `position` there is an error. When the automatic grid reaches into the line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. From 1.5.1 R41 counts the brim and skirt: the front edge of the part must be at y 11 (15 with the 0.6 mm nozzle) plus the brim/skirt margin, for example y 16.1 with a 5 mm brim and the 0.1 mm gap. With `auto_brim` the builder gives a warning only. |
+| `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. No part may reach into a line the printer's start G-code draws on the plate (R41; the boxes per printer and nozzle are in [rules.md](rules.md)): on the P1S and P1P the nozzle load line at the front of the bed, X 18 to 240, Y 1 to 11 (Y 1 to 15 with the 0.6 mm nozzle, Y 0.5 to 15 with the 0.8); on the X1, X1 Carbon and X1E Y 1 to 12 (Y 1 to 15 with the 0.6, Y 0.5 to 12 with the 0.8), and on the X1E 0.2, 0.6 and 0.8 also the back-right line (X 128 to 253 at Y 252.5 to 253, and X 252.5 to 253 at Y 128 to 253); on the A1 X 108 to 153, Y 0 to 3. A `position` there is an error. When the automatic grid reaches into the front line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. A part on the X1E back-right line is never moved: R41 says how far to move it. From 1.5.1 R41 counts the brim and skirt: the front edge of the part must be at the back edge of the front line (y 11 on the P1S 0.4) plus the brim/skirt margin, for example y 16.1 on the P1S 0.4 with a 5 mm brim and the 0.1 mm gap. With `auto_brim` the builder gives a warning only. |
 | `copies` | Number of identical instances. Default 1. |
 | `settings` | Per-object process settings (same names and checks as top-level `settings`). |
 | `height_range` | Height ranges, see `[[object.height_range]]` below. |
@@ -264,9 +264,9 @@ Rules for every type:
   leaves a small void, so the face is a 1.5 mm solid plate (shells only); with sparse infill under the thin bands around the marks,
   Studio's floating-concentric fill there can lose pieces on the Linux build of Studio 2.9.2.
 - Placement: every object stays outside the printer's `bed_exclude_area` (on the P1S X 0-18, Y 0-28) and at least 15 mm from the
-  front edge, clear of the nozzle load line the start G-code draws there. On the P1S a brim or skirt set in the job moves the first
-  row further back: the band plus the brim and skirt margin, when that is more than 15 mm (20.1 mm with the 0.6 mm nozzle and a
-  5 mm brim).
+  front edge, clear of the line the start G-code draws there. On a printer with a front line (R41: P1S, P1P, the X1 series, A1) a
+  brim or skirt set in the job moves the first row further back: the band plus the brim and skirt margin, when that is more than
+  15 mm (20.1 mm on the P1S with the 0.6 mm nozzle and a 5 mm brim).
 - Settings the type writes are checked like the settings you write (names, types, ranges).
 - `[settings]` and `[[filament]]` settings still apply; a key the type sets wins over the same key in `[settings]`.
 
