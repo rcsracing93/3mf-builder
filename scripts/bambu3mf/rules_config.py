@@ -257,10 +257,14 @@ def check(cfg, rep, ps, nplates):
             if any(v not in pv for v in blk) or (len(blk) == vp and blk != pv):
                 rep.err("R7", where, "filament %d: its variants %s are not the printer's %s (in the printer's order when as many)" % (i + 1, blk, pv))
                 break
-            if act and not set(blk) & set(act):                    # as the builder (Fable 1.5.3 item 2)
-                rep.err("R7", where, "filament %d: its variants %s do not include the one the printer prints with (%s: extruder_type and nozzle_volume_type)" % (
-                    i + 1, blk, " or ".join(sorted(set(act)))))
-                break
+            fm = _lst(cfg.get("filament_map", []))
+            z = int(fm[i]) if i < len(fm) and _digits(fm[i]) and 1 <= int(fm[i]) <= len(act or []) else 1   # a bad entry: R36
+            if act and act[z - 1] not in blk:                      # the nozzle filament_map names (Fable 1.5.3-p7 a)
+                # nozzle 2 or later: a warning, no real Studio file with a filament there is checked yet (REVIEW-P0 Q2)
+                (rep.err if z == 1 else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
+                    i + 1, z, blk, act[z - 1], "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
+                if z == 1:
+                    break
     # ---- R16 / R5 / R6 / R8 / R35 per key
     bad_report = 0
     other = getattr(ps, "build_other", None)

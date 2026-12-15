@@ -230,10 +230,10 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     act = active_variants(cfg)
     for i, (fc, _m) in enumerate(fres):
         fv = _listify(fc.get("filament_extruder_variant") or [])
-        if fv and not set(fv) & set(act):                      # the one guard left once the counts may differ (Fable 1.5.3 item 2)
-            raise ConfigError("filament %d (%s) has the extruder variant %s, not the one the printer prints with (%s: extruder_type and "
-                              "nozzle_volume_type). Pick a filament made for this printer and nozzle." % (
-                                  i + 1, job.filaments[i]["preset"], ", ".join(fv), " or ".join(sorted(set(act)))))
+        if fv and act[0] not in fv:                            # every filament goes on nozzle 1 (filament_map 1, below; Fable 1.5.3-p7 a)
+            raise ConfigError("filament %d (%s) has the extruder variant %s, not the one the printer prints with on nozzle 1 (%s: extruder_type "
+                              "and nozzle_volume_type). Pick a filament made for this printer and nozzle." % (
+                                  i + 1, job.filaments[i]["preset"], ", ".join(fv), act[0]))
     stats = ["%s#1" % t for t in nozzle_types(cfg)]          # one entry per nozzle
     cfg["extruder_nozzle_stats"] = stats
     cfg["extruder_nozzle_stats_new"] = list(stats)
