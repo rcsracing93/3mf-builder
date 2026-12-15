@@ -464,11 +464,13 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
         # filament key: each slot that differs must be listed in that slot's own entry (spec R3; Studio restores per slot)
         a, b = _lst(v), _lst(sysc[k])
         per = max(len(a) // n, 1) if len(a) % max(n, 1) == 0 else 1
-        # a variant list: entry i belongs to filament filament_self_index[i] (each filament its own count, as simulate.py; Fable 1.5.3 item 1)
-        si = _lst(cfg.get("filament_self_index", []))
-        own = [int(x) - 1 for x in si] if o.get("variant") == "filament" and len(si) == len(a) and all(str(x).isdigit() for x in si) else None
-        slots = sorted({(own[i] if own and i < len(own) else i // per) for i in range(max(len(a), len(b)))
-                        if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None)})
+        # a variant list: filament s's block in the file against filament s's block in the system values, each by its own
+        # filament_self_index (each filament its own count, as simulate.py; a skipped slot's stand-in may have another: Fable 1.5.3-p7 b)
+        si, sj = _lst(cfg.get("filament_self_index", [])), _lst(sysc.get("filament_self_index", []))
+        if o.get("variant") == "filament" and len(si) == len(a) and len(sj) == len(b) and all(str(x).isdigit() for x in si + sj):
+            slots = [s for s in range(n) if [x for x, j in zip(a, si) if int(j) == s + 1] != [x for x, j in zip(b, sj) if int(j) == s + 1]]
+        else:
+            slots = sorted({i // per for i in range(max(len(a), len(b))) if (a[i] if i < len(a) else None) != (b[i] if i < len(b) else None)})
         for s in slots:
             if s < n and 1 + s not in skipped and k not in listed[1 + s]:
                 unlisted.append("%s (filament %d)" % (k, s + 1))
