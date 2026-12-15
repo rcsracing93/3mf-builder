@@ -1,0 +1,33 @@
+# support_t2 (graded): 2 filaments (prime tower on), same-material support, top gap 0.24 at 0.20 layers. G2 top = 0.20 (whole layers with the tower on); R43 expected.
+# Head file (3mf-builder 2.0.0-alpha.2 head commit 0, design note 5.3). The lead does not change it.
+output  = "support_t2.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[settings]
+enable_support = true
+support_type = "normal(auto)"
+support_top_z_distance = 0.24
+enable_prime_tower = true
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/shelf.stl"
+filament = 1
+
+[[object]]
+name = "Second color"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/cube20.stl"
+filament = 2

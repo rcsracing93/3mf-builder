@@ -1,0 +1,28 @@
+# support_t5 (probe, docs only): tree(auto), style default, top gap 0, foreign interface (PETG in slot 2). Does Studio print a hybrid base under the flat area?
+# Head file (3mf-builder 2.0.0-alpha.2 head commit 0, design note 5.3). The lead does not change it.
+output  = "support_t5.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+plate_type = "Textured PEI Plate"   # PETG in slot 2: Studio refuses PETG on the default Cool Plate (exit 195; DECISIONS 137)
+
+[settings]
+enable_support = true
+support_type = "tree(auto)"
+support_style = "default"
+support_top_z_distance = 0
+support_interface_filament = 2
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[filament]]
+preset = "Bambu PETG HF @BBL P1S 0.4 nozzle"
+color = "#F0F0F0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/shelf.stl"
+filament = 1

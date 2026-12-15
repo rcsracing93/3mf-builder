@@ -1,0 +1,35 @@
+# support_t7_normal (probe; normal variant of support_t7): the support-interface keys with normal(auto) support.
+# Head file (3mf-builder 2.0.0-alpha.2 head commit 0, design note 5.3). The lead does not change it.
+output  = "support_t7_normal.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+plate_type = "Textured PEI Plate"   # PETG in slot 2: Studio refuses PETG on the default Cool Plate (exit 195; DECISIONS 137)
+
+[settings]
+enable_support = true
+support_type = "normal(auto)"
+support_style = "default"
+support_filament = 0
+support_interface_filament = 2
+support_interface_not_for_body = true
+support_top_z_distance = 0
+support_interface_spacing = 0
+support_interface_pattern = "rectilinear_interlaced"
+thick_bridges = false
+independent_support_layer_height = false
+max_bridge_length = 0
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[filament]]
+preset = "Bambu PETG HF @BBL P1S 0.4 nozzle"
+color = "#F0F0F0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/shelf.stl"
+filament = 1

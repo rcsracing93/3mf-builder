@@ -1,0 +1,21 @@
+# support_t1 (probe, docs only): c_bracket, tree(auto), 1 filament, 2 bottom interface layers. Does the support get interface lines on the lower slab?
+# Head file (3mf-builder 2.0.0-alpha.2 head commit 0, design note 5.3). The lead does not change it.
+output  = "support_t1.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[settings]
+enable_support = true
+support_type = "tree(auto)"
+support_interface_bottom_layers = 2
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[object]]
+name = "C bracket"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/c_bracket.stl"
+filament = 1

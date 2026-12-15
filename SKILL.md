@@ -35,6 +35,7 @@ Do not use it to slice, to make G-code, to change a mesh inside an existing proj
 4. Build: `python3 scripts/build_bambu_3mf.py job.toml --out project.3mf`. The builder checks the whole job first and prints every
    problem with the key and a fix. Nothing is written until the job is clean.
 5. Read the printed summary to the user: plates, objects, filament slots, estimated prime tower, warnings.
+   If the build prints a `hint:` line, read it to the user. Add the recipe only when the user says yes. Read any recipe note (for example the TPU welds note) to the user. A support recipe is not print-tested: offer one small test print. Never require it.
 6. Validate when the file was not made by this builder: `python3 scripts/validate_bambu_3mf.py file.3mf`. Exit 0 means no errors. `--strict` makes every class an error except PRIVACY (stays a warning), SKIPPED (stays a warning) and TOOL (stays a note); `--privacy` adds the personal-data scan.
    Each finding names its rule (references/rules.md).
 7. Tell the user to open it in Studio and slice there. Do not claim it was printed.

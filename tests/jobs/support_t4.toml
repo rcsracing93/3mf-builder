@@ -1,0 +1,22 @@
+# support_t4 (graded): c_bracket, 1 filament, top gap 0.20, bottom gap 0. G2 bottom = 0.20 on Studio 2.9.2.62 and older, 0 on 2.9.2.65 and newer; R43 expected.
+# Head file (3mf-builder 2.0.0-alpha.2 head commit 0, design note 5.3). The lead does not change it.
+output  = "support_t4.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[settings]
+enable_support = true
+support_type = "normal(auto)"
+support_top_z_distance = 0.20
+support_bottom_z_distance = 0
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[object]]
+name = "C bracket"
+[[object.part]]
+name = "Body"
+mesh = "../../examples/data/c_bracket.stl"
+filament = 1
