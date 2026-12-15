@@ -1,0 +1,14 @@
+output  = "p1s_generic_pla.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[[filament]]
+preset = "Generic PLA"
+color = "#808080"
+
+[[object]]
+name = "Slab"
+[[object.part]]
+name = "Part 1"
+mesh = "data/slab1.stl"
+filament = 1

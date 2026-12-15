@@ -26,6 +26,7 @@ An alpha: a rename and bug fixes. Built and checked by the tests; nothing here i
 
 ### Files
 - Every 1.5.3 example builds byte-identical to 1.5.3.
+- New example `examples/p1s_generic_pla.toml`: one Generic PLA on the P1S, opened and sliced in real Bambu Studio 2.9.2.
 
 ## 1.5.3 (2026-12-14)
 

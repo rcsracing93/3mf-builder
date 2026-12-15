@@ -168,6 +168,43 @@ Plates
   plate 1: Cube x1, 20 x 20 x 20 mm; Part 1 (filament 1)
 ```
 
+## p1s_generic_pla
+
+One Generic PLA (a generic preset with one extruder variant) on a P1S. Opened and sliced in real Bambu Studio 2.9.2.
+
+Job (`examples/p1s_generic_pla.toml`):
+
+```toml
+output  = "p1s_generic_pla.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[[filament]]
+preset = "Generic PLA"
+color = "#808080"
+
+[[object]]
+name = "Slab"
+[[object.part]]
+name = "Part 1"
+mesh = "data/slab1.stl"
+filament = 1
+```
+
+Builder summary:
+
+```
+  Bambu Studio 2.9.2.62 | Bambu Lab P1S 0.4 nozzle | 0.20mm Standard @BBL X1C
+  Plate type: Cool Plate
+  Walls 2, infill 15% rectilinear, layer 0.2 mm
+
+Filaments
+  1  #808080  Generic PLA  nozzle 220 C  flow 0.98
+
+Plates
+  plate 1: Slab x1, 20 x 20 x 2.4 mm; Part 1 (filament 1)
+```
+
 ## colors_2
 
 Two colors from two parts. Prime tower and purge volumes are added.

@@ -13,6 +13,7 @@ ABOUT = {
     "single_p1p": "Same on a P1P.",
     "single_a1": "Same on an A1.",
     "single_x1c": "Same on an X1 Carbon.",
+    "p1s_generic_pla": "One Generic PLA (a generic preset with one extruder variant) on a P1S. Opened and sliced in real Bambu Studio 2.9.2.",
     "colors_2": "Two colors from two parts. Prime tower and purge volumes are added.",
     "colors_4": "Four colors, one part per color.",
     "colors_8": "Eight colors: eight parts, eight filament slots.",
@@ -42,7 +43,7 @@ ABOUT = {
     "clips_two_colors": "Six small parts on one plate (Studio 2.9.2): three in black PETG, three in white PETG, 4 walls and gyroid 20% for all, written as changed settings so Studio keeps them.",
     "petg_brim_lint": "PETG HF with an outer brim and a 0.1 mm brim gap. The builder prints a lint warning on purpose: PETG fuses to a tight brim, set `brim_object_gap = 0.25`. The warning never blocks the build.",
 }
-ORDER = ["single_p1s", "single_p1p", "single_a1", "single_x1c", "colors_2", "colors_4", "colors_8", "modifier_negative",
+ORDER = ["single_p1s", "single_p1p", "single_a1", "single_x1c", "p1s_generic_pla", "colors_2", "colors_4", "colors_8", "modifier_negative",
          "inlay_no_penetration", "seam_headroom", "multi_plate", "pause", "per_object_settings", "height_ranges", "purge_matrix",
          "effect_plate", "ledger_spool", "temperature_tower", "calibration_tower", "calib_flow", "calib_pa", "calib_mvs", "calib_tolerance",
          "recipe_visible_face", "petg_brim_lint", "clips_two_colors"]
