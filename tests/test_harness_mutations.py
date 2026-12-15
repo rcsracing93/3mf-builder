@@ -31,6 +31,12 @@ differ, missing = H.compare_config({"filament_density": ["1.26", "1.32", "1.26",
 check("compare_config reports the short list as differing", len(differ) == 1 and not missing)
 differ, missing = H.compare_config({"filament_density": ["1.26", "1.32"]}, {}, {}, 2)
 check("compare_config reports a key absent from the G-code as missing", not differ and missing == ["filament_density"])
+# NOTE-P8: an all-"nil" when_cut key is not printed (P1S + Generic PLA, Studio 2.9.2); a set one must still be printed
+nilcut = {"filament_long_retractions_when_cut": ["nil"], "filament_retraction_distances_when_cut": ["nil"]}
+differ, missing = H.compare_config(nilcut, {}, {}, 1, "2.9.2")
+check("compare_config: all-nil when_cut keys absent from the G-code are not missing", not differ and not missing, missing)
+differ, missing = H.compare_config({"filament_long_retractions_when_cut": ["1"], "filament_retraction_distances_when_cut": ["nil"]}, {}, {}, 1, "2.9.2")
+check("compare_config: a set when_cut key absent from the G-code is missing", missing == ["filament_long_retractions_when_cut"], missing)
 
 # 1b. only the ACTIVE variant may match (P1S prints the Direct Drive Standard entries, not High Flow)
 cfg2 = {"extruder_type": ["Direct Drive"], "nozzle_volume_type": ["Standard"],

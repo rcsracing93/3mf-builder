@@ -134,6 +134,11 @@ MISSING_OK_291 = {"filament_retract_length_toolchange", "filament_retract_restar
 # 2.9.1 prints filament_diameter_map empty (";;;") although the file holds one diameter per slot: same in a real 2.9.1 save
 # (tests/data/four-color-autocalc-291.3mf holds 0.4 x4, its G-code prints ";;;"; PresetBundle.cpp leaves a single-diameter map empty)
 EMPTY_IN_GCODE_291 = {"filament_diameter_map"}
+# Nullable filament keys the config block leaves out when every written value is "nil" (a filament preset that does not set
+# them: Generic PLA inherits ["nil"] from fdm_filament_common; Studio 2.9.2 slicing P1S + Generic PLA prints neither, NOTE-P8).
+# A real Studio save writes them as "nil" too (tests/data/two-color-project-settings-282.json, slot 1). With a value set
+# (Bambu PLA Basic @BBL P1S 0.4 nozzle: 1 and 18) they are printed and still compared.
+NIL_NOT_PRINTED = {"filament_long_retractions_when_cut", "filament_retraction_distances_when_cut"}
 # Keys whose G-code value differs from the file for a known reason. Every other written key must reach the G-code unchanged.
 SKIP_KEYS = {"different_settings_to_system", "inherits_group",   # preset bookkeeping, not printed
              "filament_prime_volume",       # the CLI prints Studio's 45 for a file holding 30 (sliced: T13/R37 reserve 45)
@@ -157,6 +162,8 @@ def compare_config(written, blk, options, n, version=None):
         if k in SKIP_KEYS or k in MISSING_OK or (v291 and k in MISSING_OK_291):
             continue
         if k not in blk:
+            if k in NIL_NOT_PRINTED and all(str(x) == "nil" for x in (v if isinstance(v, list) else [v])):
+                continue
             missing.append(k)
             continue
         if v291 and k in EMPTY_IN_GCODE_291 and not blk[k].replace(";", "").replace(",", "").strip('" '):
