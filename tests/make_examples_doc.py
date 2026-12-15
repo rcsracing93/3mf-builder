@@ -7,6 +7,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from bambu3mf.job import load_job            # noqa: E402
 from bambu3mf import package, summary        # noqa: E402
+from bambu3mf import studio_detect           # noqa: E402
+studio_detect.detect = lambda: None          # the doc never takes this computer's Studio version for an unpinned job (NOTE-P7)
 
 ABOUT = {
     "single_p1s": "One part, one filament, P1S. The smallest useful job.",

@@ -175,6 +175,7 @@ One Generic PLA (a generic preset with one extruder variant) on a P1S. Opened an
 Job (`examples/p1s_generic_pla.toml`):
 
 ```toml
+studio  = "2.9.2"
 output  = "p1s_generic_pla.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

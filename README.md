@@ -247,7 +247,7 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 
 ## Changelog
 
-**2.0.0-alpha.1** (2026-12-14)
+**2.0.0-alpha.1** (2026-12-15)
 - Renamed to 3mf-builder (formerly bambu-3mf-builder).
 - Two-nozzle filament checks and bug fixes.
 

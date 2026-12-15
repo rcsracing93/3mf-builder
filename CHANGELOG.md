@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-alpha.1 (2026-12-14)
+## 2.0.0-alpha.1 (2026-12-15)
 
 An alpha: a rename and bug fixes. Built and checked by the tests; nothing here is print-tested.
 
