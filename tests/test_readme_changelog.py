@@ -23,8 +23,8 @@ m = re.search(r"^## Changelog\n(.*?)(?=^## |\Z)", readme, re.S | re.M)
 check("README has a '## Changelog' section", m is not None)
 section = m.group(1) if m else ""
 
-entries = re.findall(r"^\*\*(\d+\.\d+\.\d+)\*\* \((\d{4}-\d{2}-\d{2})\)\n((?:- .*\n)*)", section, re.M)
-logged = re.findall(r"^## (\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)", changelog, re.M)
+entries = re.findall(r"^\*\*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\*\* \((\d{4}-\d{2}-\d{2})\)\n((?:- .*\n)*)", section, re.M)
+logged = re.findall(r"^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?) \((\d{4}-\d{2}-\d{2})\)", changelog, re.M)
 check("README Changelog: the versions and dates of CHANGELOG.md, same order (%d entries)" % len(logged),
       [(v, d) for v, d, _ in entries] == logged and logged, ([(v, d) for v, d, _ in entries], logged))
 check("README Changelog: every entry has at least one line", entries and all(body.strip() for _v, _d, body in entries),

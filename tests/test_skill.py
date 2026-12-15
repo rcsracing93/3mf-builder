@@ -37,7 +37,7 @@ class SkillTests(unittest.TestCase):
     def test_plugin_manifest(self):
         d = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json")))
         self.assertEqual(d["name"], "3mf-builder")
-        self.assertRegex(d["version"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(d["version"], r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$")
 
     def test_marketplace_manifest(self):
         m = json.load(open(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))

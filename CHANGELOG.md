@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.0.0-alpha.1 (2026-12-14)
+
+An alpha: a rename and bug fixes. Built and checked by the tests; nothing here is print-tested.
+
+### Renamed to 3mf-builder
+- The skill, the plugin, the marketplace, the release zips (`3mf-builder-skill.zip`, `3mf-builder-plugin.zip`) and the GitHub
+  repository are now named 3mf-builder (formerly bambu-3mf-builder). The old GitHub address redirects to the new one.
+- `marketplace.json` maps the old plugin name to the new one (`renames`). The skill description ends "Formerly
+  bambu-3mf-builder." for one release, so a request that names the old skill still finds it.
+- 1.x users: see "Upgrade from 1.x" in the README (Claude Code: remove the old marketplace, add the new one, install
+  `3mf-builder@3mf-builder`; Claude app: delete the old skill and upload the new zip). The old slash name stops working.
+- The Python package keeps its name (`bambu3mf`).
+
+### Two-nozzle printers
+- The builder puts every filament on nozzle 1, so a filament must now have nozzle 1's active variant. On the X2D (nozzle 1
+  "Direct Drive Standard", nozzle 2 "Bowden Standard") a filament with only "Bowden Standard" built and now stops at build
+  time. No vendored filament preset that built before is refused.
+- The validator (R7) checks each filament against the active variant of the nozzle its `filament_map` entry names: an error on
+  nozzle 1, a warning on nozzle 2 (no real Studio file with a filament on nozzle 2 is checked yet).
+
+### Bug fixes
+- R3: a filament slot whose preset has no parent (skipped) is rebuilt from another slot's preset, which may have another
+  number of extruder variants. The other filaments then got a false R3; each filament's own block is now compared.
+
+### Files
+- Every 1.5.3 example builds byte-identical to 1.5.3.
+
 ## 1.5.3 (2026-12-14)
 
 Built and checked by the tests; the examples are sliced in a real Bambu Studio by CI. The new H2C, H2D, H2D Pro, H3C and P3C
