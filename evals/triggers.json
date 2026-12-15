@@ -1,5 +1,5 @@
 {
-  "skill": "bambu-3mf-builder",
+  "skill": "3mf-builder",
   "note": "should_trigger: the skill is the right tool. should_not_trigger: another tool or no tool fits better. Checked by tests/test_skill.py for shape; run against a model by hand when the description changes.",
   "should_trigger": [
     "Make me a Bambu Studio project for this STL on my P1S in PETG with 4 walls and 25% gyroid infill.",

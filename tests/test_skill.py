@@ -11,7 +11,7 @@ class SkillTests(unittest.TestCase):
         self.name, self.desc = m.group(1), m.group(2)
 
     def test_front_matter(self):
-        self.assertEqual(self.name, "bambu-3mf-builder")
+        self.assertEqual(self.name, "3mf-builder")
         self.assertLessEqual(len(self.desc), 1024)
         self.assertNotIn("<", self.desc)
         self.assertNotIn(">", self.desc)
@@ -36,7 +36,7 @@ class SkillTests(unittest.TestCase):
 
     def test_plugin_manifest(self):
         d = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json")))
-        self.assertEqual(d["name"], "bambu-3mf-builder")
+        self.assertEqual(d["name"], "3mf-builder")
         self.assertRegex(d["version"], r"^\d+\.\d+\.\d+$")
 
     def test_marketplace_manifest(self):
@@ -53,10 +53,10 @@ class SkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "scripts", "make_release.py"), "--out", d], capture_output=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            a = zipfile.ZipFile(os.path.join(d, "bambu-3mf-builder-skill.zip")).namelist()
-            b = zipfile.ZipFile(os.path.join(d, "bambu-3mf-builder-plugin.zip")).namelist()
-            self.assertIn("bambu-3mf-builder/SKILL.md", a)
-            self.assertIn("skills/bambu-3mf-builder/SKILL.md", b)
+            a = zipfile.ZipFile(os.path.join(d, "3mf-builder-skill.zip")).namelist()
+            b = zipfile.ZipFile(os.path.join(d, "3mf-builder-plugin.zip")).namelist()
+            self.assertIn("3mf-builder/SKILL.md", a)
+            self.assertIn("skills/3mf-builder/SKILL.md", b)
             self.assertIn(".claude-plugin/plugin.json", b)
             self.assertFalse([n for n in a + b if "__pycache__" in n or n.endswith(".pyc")])
 

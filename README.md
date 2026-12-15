@@ -1,4 +1,6 @@
-# bambu-3mf-builder
+# 3mf-builder
+
+Formerly bambu-3mf-builder (renamed in 2.0.0-alpha.1; see "Upgrade from 1.x").
 
 You describe a print in plain words. Claude builds a Bambu Studio project file (.3mf) that is ready to open, with the printer,
 the filaments, the AMS colors and the settings already set. You do not paint the model and you do not click through settings. You open
@@ -107,21 +109,21 @@ Three ways. Pick one.
 
 Inside a Claude Code session:
 
-1. Run `/plugin marketplace add rcsracing93/bambu-3mf-builder`.
-2. Then run `/plugin install bambu-3mf-builder@bambu-3mf-builder`.
+1. Run `/plugin marketplace add rcsracing93/3mf-builder`.
+2. Then run `/plugin install 3mf-builder@3mf-builder`.
 
 Or from a terminal:
 
 ```
-claude plugin marketplace add rcsracing93/bambu-3mf-builder
-claude plugin install bambu-3mf-builder@bambu-3mf-builder
+claude plugin marketplace add rcsracing93/3mf-builder
+claude plugin install 3mf-builder@3mf-builder
 ```
 
-`claude plugin details bambu-3mf-builder` then lists the skill.
+`claude plugin details 3mf-builder` then lists the skill.
 
 **2. Claude app (web, desktop, mobile)**
 
-1. Download `bambu-3mf-builder-skill.zip` from the latest GitHub release of this repository.
+1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.1](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.1).
 2. In Claude, open Customize, then Skills.
 3. Click "+", then "+ Create skill".
 4. Choose "Upload a skill" and pick the zip.
@@ -132,7 +134,21 @@ claude plugin install bambu-3mf-builder@bambu-3mf-builder
 1. Clone the repository.
 2. Run `python3 scripts/build_bambu_3mf.py job.toml` (Python 3.8 or newer; nothing else to install).
 
-The release zips are under 10 MB unpacked (`tests/test_release_size.py` enforces it). `bambu-3mf-builder-plugin.zip` is the same content packed as a plugin.
+The release zips are under 10 MB unpacked (`tests/test_release_size.py` enforces it). `3mf-builder-plugin.zip` is the same content packed as a plugin.
+
+## Upgrade from 1.x
+
+The skill, the plugin, the marketplace and the repository are renamed from bambu-3mf-builder to 3mf-builder. The old GitHub address
+redirects to the new one.
+
+- Claude Code: remove the old marketplace and add the new one, then install:
+  ```
+  /plugin marketplace remove bambu-3mf-builder
+  /plugin marketplace add rcsracing93/3mf-builder
+  /plugin install 3mf-builder@3mf-builder
+  ```
+- Claude app: delete the skill bambu-3mf-builder (Customize, Skills), then upload `3mf-builder-skill.zip` (way 2 above).
+- The old slash name `/bambu-3mf-builder:bambu-3mf-builder` stops working. Use `/3mf-builder:3mf-builder`.
 
 ## Use
 

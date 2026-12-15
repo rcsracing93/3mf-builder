@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as out:
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "scripts", "make_release.py"), "--out", out], capture_output=True, text=True)
     if r.returncode:
         print(r.stdout, r.stderr); sys.exit(1)
-    for n in ("bambu-3mf-builder-skill.zip", "bambu-3mf-builder-plugin.zip"):
+    for n in ("3mf-builder-skill.zip", "3mf-builder-plugin.zip"):
         z = zipfile.ZipFile(os.path.join(out, n))
         size = sum(i.file_size for i in z.infolist())
         ok = size <= LIMIT

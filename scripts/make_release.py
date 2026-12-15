@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the release zips.  Usage: python3 scripts/make_release.py [--out DIR]
-  bambu-3mf-builder-skill.zip   folder bambu-3mf-builder/ with SKILL.md at its top
-  bambu-3mf-builder-plugin.zip  .claude-plugin/plugin.json and skills/bambu-3mf-builder/ (same content)
+  3mf-builder-skill.zip   folder 3mf-builder/ with SKILL.md at its top
+  3mf-builder-plugin.zip  .claude-plugin/plugin.json and skills/3mf-builder/ (same content)
 Fixed timestamps and sorted entries, so the same source gives the same zip."""
 import json, os, sys, zipfile
 
@@ -127,10 +127,10 @@ def main(argv):
         return 2
     out = argv[argv.index("--out") + 1] if "--out" in argv else os.path.join(ROOT, "dist")
     os.makedirs(out, exist_ok=True)
-    write(os.path.join(out, "bambu-3mf-builder-skill.zip"), "bambu-3mf-builder/")
-    write(os.path.join(out, "bambu-3mf-builder-plugin.zip"), "skills/bambu-3mf-builder/",
+    write(os.path.join(out, "3mf-builder-skill.zip"), "3mf-builder/")
+    write(os.path.join(out, "3mf-builder-plugin.zip"), "skills/3mf-builder/",
           [(".claude-plugin/plugin.json", os.path.join(ROOT, ".claude-plugin", "plugin.json"))])
-    for n in ("bambu-3mf-builder-skill.zip", "bambu-3mf-builder-plugin.zip"):
+    for n in ("3mf-builder-skill.zip", "3mf-builder-plugin.zip"):
         print("%s  %.1f MB" % (os.path.join(out, n), os.path.getsize(os.path.join(out, n)) / 1e6))
     return 0
 
