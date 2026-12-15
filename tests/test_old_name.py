@@ -15,18 +15,21 @@ def check(name, cond, extra=""):
 
 def readme_allowed(lines):
     """Line numbers (0-based) of README.md where the old name may stand."""
-    ok, block = set(), False
+    ok, block, fence = set(), False, False
     for i, l in enumerate(lines):
-        if l.startswith("#"):
+        if l.lstrip().startswith("```"):
+            fence = not fence
+        elif l.startswith("#") and not fence:
             block = l.strip() == "## Upgrade from 1.x"
-        if block or l.startswith("Formerly " + OLD) or l.startswith("- Renamed to %s (formerly %s)" % (NEW, OLD)):
+        if block or l == 'Formerly %s (renamed in 2.0.0-alpha.1; see "Upgrade from 1.x").' % OLD \
+                or (l == "- Renamed to %s (formerly %s)." % (NEW, OLD) and i and lines[i - 1].startswith("**2.0.0-alpha.1** (")):
             ok.add(i)
     return ok
 
 
 hits = []
 for d, dirs, names in os.walk(ROOT):
-    dirs[:] = [x for x in dirs if x not in (".git", "__pycache__", "dist")]   # dist: ignored build output
+    dirs[:] = [x for x in dirs if x not in (".git", "__pycache__", "dist", ".claude")]   # dist: ignored build output; .claude: local
     for n in names:
         p = os.path.join(d, n)
         rel = os.path.relpath(p, ROOT).replace(os.sep, "/")

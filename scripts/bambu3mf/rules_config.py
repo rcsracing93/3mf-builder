@@ -260,7 +260,7 @@ def check(cfg, rep, ps, nplates):
             fm = _lst(cfg.get("filament_map", []))
             z = int(fm[i]) if i < len(fm) and _digits(fm[i]) and 1 <= int(fm[i]) <= len(act or []) else 1   # a bad entry: R36
             if act and act[z - 1] not in blk:                      # the nozzle filament_map names (Fable 1.5.3-p7 a)
-                # nozzle 2 or later: a warning, no real Studio file with a filament there is checked yet (REVIEW-P0 Q2)
+                # shortcut: a filament on nozzle 2 or later is only a warning (no real Studio file with one there is checked), make it an error once such a save is in tests/ (REVIEW-P0 Q2)
                 (rep.err if z == 1 else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
                     i + 1, z, blk, act[z - 1], "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
                 if z == 1:

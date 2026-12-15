@@ -57,7 +57,8 @@ def build_user(variant):
 
 # ---- builder --------------------------------------------------------------------------------------------------------------
 e = build_user(BW)
-check("builder X2D 0.4, user filament with only %r: refused, naming nozzle 1's %r" % (BW, DD), e and BW in e and DD in e, e or "built")
+check("builder X2D 0.4, user filament with only %r: refused by the variant guard, naming nozzle 1's %r" % (BW, DD),
+      e.startswith("ConfigError") and "on nozzle 1" in e and BW in e and DD in e, e or "built")
 e = build_user(DD)
 check("builder X2D 0.4, user filament with only %r: builds" % DD, e == "", e)
 
@@ -96,6 +97,25 @@ check("validator X2D 0.4, filament 1 only %r on nozzle 2: R7 warning (not an err
       len(got) == 1 and got[0][0] == "warning" and BW in got[0][1] and "nozzle 2" in got[0][1], got)
 got = r7(BW, "2")
 check("validator X2D 0.4, filament 1 only %r on nozzle 2: no R7" % BW, not got, got)
+
+# ---- no vendored filament that built before is refused now (CHANGELOG 2.0.0-alpha.1; PRE-2.0a1 finding 8) -------------------
+from bambu3mf import config as cfgmod
+lst = lambda v: v if isinstance(v, list) else ([] if v in (None, "") else [v])
+newly = []
+for tag in ("2.8.2.61", "2.9.1.70", "2.9.2.62"):
+    pv = ProfileSet(tag, os.path.join(ROOT, "studio"))
+    fil = {f: c for f, (c, m) in ((f, pv.resolve("filament", f)) for f in pv.names("filament")) if m.get("instantiation") == "true"}
+    for mn in pv.names("machine"):
+        mc, mm = pv.resolve("machine", mn)
+        if mm.get("instantiation") != "true" or len(lst(mc.get("nozzle_diameter"))) < 2:
+            continue
+        act = cfgmod.active_variants(mc)
+        for f, c in fil.items():
+            fv = lst(c.get("filament_extruder_variant"))
+            if mn in lst(c.get("compatible_printers")) and fv and set(fv) & set(act) and act[0] not in fv:
+                newly.append((tag, mn, f))
+check("every vendored two-nozzle printer x filament made for it (3 Studio versions): none passed the 1.5.3 guard and fails nozzle 1's",
+      not newly, newly[:5])
 
 shutil.rmtree(tmp, ignore_errors=True)
 for f in fails:

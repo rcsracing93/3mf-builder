@@ -75,7 +75,8 @@ def nozzle_types(cfg):
 
 def active_variants(cfg):
     """The extruder variant each nozzle prints with: extruder_type + nozzle_volume_type, e.g. "Direct Drive Standard"
-    (PresetBundle update_values_to_printer_extruders, as flush.py). A filament must have one of them (Fable 1.5.3 item 2)."""
+    (PresetBundle update_values_to_printer_extruders, as flush.py). The builder needs nozzle 1's (every filament goes on nozzle 1);
+    R7 checks the nozzle filament_map names (Fable 1.5.3-p7 a)."""
     et = _listify(cfg.get("extruder_type") or ["Direct Drive"])
     return ["%s %s" % (et[e] if e < len(et) else et[0], t) for e, t in enumerate(nozzle_types(cfg))]
 
