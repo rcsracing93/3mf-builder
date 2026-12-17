@@ -123,7 +123,7 @@ claude plugin install 3mf-builder@3mf-builder
 
 **2. Claude app (web, desktop, mobile)**
 
-1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.1](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.1).
+1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.2](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.2).
 2. In Claude, open Customize, then Skills.
 3. Click "+", then "+ Create skill".
 4. Choose "Upload a skill" and pick the zip.
@@ -246,6 +246,10 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
 ## Changelog
+
+**2.0.0-alpha.2** (2026-12-17)
+- Support recipes: support-tree, support-critical, support-interface, support-tpu.
+- Support gap checks (R42, R43) and the bottom gap 0 rule.
 
 **2.0.0-alpha.1** (2026-12-15)
 - Renamed to 3mf-builder (formerly bambu-3mf-builder).

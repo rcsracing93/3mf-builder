@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.0-alpha.2 (2026-12-17)
+
+An alpha: support recipes and support checks. Built and checked by the tests and by real Bambu Studio slices in CI; no support recipe
+is print-tested. A small test print is offered, never required.
+
+### Support recipes
+- Four recipes turn support on with values from Bambu's presets and Studio's own support table: `support-tree`, `support-critical`,
+  `support-interface` (a second filament prints only the interface layers, zero top gap) and `support-tpu` (soft TPU alone, with the
+  note that TPU on TPU welds). One support recipe per job; it goes with a setting recipe such as `visible-face`. See
+  references/job-format.md, "Support recipes".
+- The interface pair must be on the builder's P1S list (PLA with Support for PLA, Support for PLA/PETG or PETG; PETG with Support for
+  PLA/PETG or PLA). A refused pair names its reason. Without a recipe, an unlisted pair is a warning and the file is kept.
+- A `hint:` line names `support-interface` when a job with support on already has a fitting pair. It changes nothing.
+
+### New checks
+- Soft TPU (`filament_type` TPU) with a second used filament on a one-nozzle printer stops the build in every job: the AMS cannot
+  feed it.
+- An abrasive filament (CF, GF, or a hardened-nozzle filament) gives a lint warning unless the job says
+  `nozzle_material = "hardened_steel"`. It never stops a build.
+- Validator R42 (support materials) and R43 (support gaps: a gap Studio rounds to whole layers, a top gap 0 that fuses, a bottom gap 0
+  that older Studio reads as the top gap). Both are warnings (class KEEP); `--strict` makes them errors.
+- Lint rule 7: `support_bottom_z_distance = 0` means "no gap" only in Studio 2.9.2 build 65 or newer; the text names the Studio found
+  on this computer. A top gap 0 with tree support notes that Studio prints tree hybrid.
+
+### Tests and CI
+- A support G-code grader (`tests/support_check.py`, G1-G6) runs in the real-slicer tests, in `forward_check.py` (new `--jobs` for job
+  files outside examples/) and in CI for four probe jobs; CI slices on Linux Bambu Studio 2.9.2.65 too (slice only).
+
+### Files
+- Every 2.0.0-alpha.1 example builds byte-identical to 2.0.0-alpha.1.
+- New examples `examples/support_tree.toml` and `examples/support_interface.toml`, with the mesh `examples/data/shelf.stl`.
+
 ## 2.0.0-alpha.1 (2026-12-15)
 
 An alpha: a rename and bug fixes. Built and checked by the tests; nothing here is print-tested.

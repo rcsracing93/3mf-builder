@@ -18,6 +18,7 @@ problem with its key name, and builds nothing until the file is clean.
 | `purge` | no | `"auto"` (default: Studio's color-based purge volumes) or `"default"` (140 + 140 mm3 for every pair), or a table of hand-set volumes, e.g. `{ "1>2" = 450, "2>1" = 300 }` (see "Manual purge matrix" below). |
 | `settings` | no | Table of Studio process settings, applied to the whole project. |
 | `recipe` | no | A recipe name (or a list of names) that sets a group of process settings. Keys in `[settings]` win. See "Recipes" below. |
+| `nozzle_material` | no | `"hardened_steel"` or `"stainless_steel"` (Studio's names): the nozzle on your printer. No Studio preset holds it, so the job states it. Only lint rule 8 reads it (an abrasive filament without `"hardened_steel"` gets a warning, see "Lint"). It is not written to the 3MF; the summary file shows it. Another value is refused (E11). |
 | `ledger` | no | Path of a calibration ledger, used by `[[filament]]` tables that have `spool` (see "Calibration ledger"). |
 
 List real preset names with `python3 scripts/build_bambu_3mf.py --list printer|process|filament [--printer NAME] [--studio V] [--match text]`.
@@ -468,7 +469,65 @@ The example `examples/recipe_visible_face.toml` uses `visible-face` and changes 
 ### Support recipes
 
 Four recipes turn support on. Their data is in `scripts/bambu3mf/data/support_recipes.json`, with the sources of each value. One support
-recipe per job; a support recipe and a setting recipe go together. No support recipe is print-tested.
+recipe per job; a support recipe and a setting recipe go together, for example `recipe = ["support-interface", "visible-face"]`.
+
+- No support recipe is print-tested. The summary says so ("not print-tested. A small test print is offered, never required."); a test
+  print is offered, never required.
+- A support recipe applies to the whole job. Objects that need other support settings get them by hand in `[object.settings]`.
+- A key in `[settings]` wins over the recipe, as for every recipe. The validator rules R42 and R43 read the final values in the built file
+  and report what an override does (a gap that rounds, a top gap 0 that fuses).
+- Sunlu TPU 95A: use the `Generic TPU` preset (Sunlu has no Studio preset).
+- Hint: with support on and no support recipe, when the interface slot (or a slot no part uses) and a part filament are a pair on the
+  list below, the summary prints one line and changes nothing, for example:
+  `hint: recipe "support-interface" fits PLA (slot 1) with PETG (slot 2): Bambu's zero-gap interface. To use it, add recipe = "support-interface".`
+
+Support pairs (body, support filament) on the builder's P1S list. A pair with no recipe is allowed by hand (`[settings]`), with no finding.
+The same material as body and support is always allowed. Material names: the Bambu support filaments by `filament_id`
+(Support for PLA, Support for PLA/PETG, Support for ABS, Support for PA/PET), then PVA, then any other support filament ("other support
+filament", for example Generic HIPS), then the `filament_type`.
+
+| Body | Support filament | As | Recipe |
+|---|---|---|---|
+| PLA, PLA-CF | Support for PLA | interface | `support-interface` |
+| PLA, PLA-CF | Support for PLA/PETG | interface | `support-interface` |
+| PLA | PETG | interface | `support-interface` (note: "Open the door [W6].") |
+| PETG, PETG-CF | Support for PLA/PETG | interface | `support-interface` |
+| PETG | PLA | interface | `support-interface` (note: "Open the door [W6]. Large flat interface areas can stick less [W6].") |
+| PLA, PLA-CF | PVA | interface and base | by hand |
+| ABS | Support for ABS | interface | by hand |
+| PA-CF, PA-GF, PA6-CF | Support for PA/PET | interface | by hand |
+| TPU-AMS | PLA | interface and base | by hand |
+
+Refused pairs, with the reason the message gives:
+
+| Body | Support filament | Why |
+|---|---|---|
+| ABS, ASA, PC, PA-CF | Support for PLA | A PLA-based support filament under this body can clog the extruder or nozzle. |
+| ABS, ASA, PC, PA-CF | Support for PLA/PETG | A PLA-based support filament under this body can clog the extruder or nozzle. |
+| PLA, PETG | Support for PA/PET | Support for PA/PET under PLA or PETG can clog the extruder or nozzle. |
+| PETG, PETG-CF | Support for PLA | Support for PLA is for PLA only. |
+| PETG | PVA | Sources disagree on PVA under PETG. |
+
+"As interface" means the pair may print only the interface layers. With `support_interface_not_for_body = false` the interface filament
+also prints the support body, so the pair must be allowed as the base too (PETG as the base under PLA is refused).
+
+Refused jobs. "Build" means: R42 on the built file; the file is removed. E4, E5 and E10 stop only a job with a support recipe; without one
+they are warnings in the summary and the file is kept. E6 stops every job.
+
+| # | Case | When | Message text |
+|---|---|---|---|
+| E1 | An unknown recipe name (the list shows the support recipes too) | load | `unknown recipe 'name'. Recipes: ...` |
+| E2 | Two support recipes in one job | load | `one support recipe per job; this job names support-tree and support-interface. Keep one.` |
+| E3 | `support-interface` without `support_interface_filament`, or with 0 | load | `recipe support-interface needs the interface slot. Set support_interface_filament = <slot> in [settings]` |
+| E4 | The interface slot also prints a part | build | `Obj1: the support interface filament 2 (PETG) also prints the part. Choose a support_interface_filament the part does not use.` |
+| E5 | A (body, interface) or (body, base) pair that is not on the list above; the reason when the pair is refused | build | `Shelf: Support for PLA (filament 2) as the support interface under PETG (filament 1) is not on the builder's P1S list. Support for PLA is for PLA only.` |
+| E6 | Every job: 2 or more used filaments on a plate of a one-nozzle printer, and one is soft TPU (`filament_type` TPU: 95A, 90A, 85A, Generic TPU; TPU for AMS is `TPU-AMS`) | build | `filament 1 is soft TPU (filament_type TPU) and the plate prints with 2 filaments (1, 2): the AMS cannot feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool.` |
+| E9 | A recipe key the job's Studio does not have or accept | load | `recipe NAME sets KEY, which Studio 2.8.2 does not have. It needs Studio 2.9.1 or newer.` |
+| E10 | An other support filament (a support filament that is not a Bambu one, for example Generic HIPS) in a pair: not on the list (through E5) | build | `Obj1: other support filament (filament 2) as the support interface under PLA (filament 1) is not on the builder's P1S list.` |
+| E11 | `nozzle_material` is not `"hardened_steel"` or `"stainless_steel"` | load | `'brass' is not a nozzle material. Use "hardened_steel" or "stainless_steel".` |
+| E13 | `support-tpu` with a used filament that is not soft TPU | load | `support-tpu is for soft TPU (filament_type TPU) only, and slot 2 is PLA. Use support-tree for other materials.` |
+
+Every one-nozzle Bambu printer counts as an AMS printer for E6: a one-nozzle job that you print by swapping spools by hand is refused too.
 
 #### `support-tree`
 
@@ -497,7 +556,8 @@ Tree support only under critical overhangs, one material. Studio allows this for
 #### `support-interface`
 
 Bambu's zero-gap interface: a second filament prints only the interface layers. Set the interface slot in `[settings]`:
-`support_interface_filament = 2`.
+`support_interface_filament = 2`. The pair must be on the list above. Notes the summary prints: PLA body with PETG interface: "Open the
+door [W6]."; PETG body with PLA interface: "Open the door [W6]. Large flat interface areas can stick less [W6]."
 
 | Key | Value | Why |
 |---|---|---|
@@ -516,7 +576,9 @@ Bambu's zero-gap interface: a second filament prints only the interface layers. 
 #### `support-tpu`
 
 Soft TPU (95A and softer) as the one filament, on the external spool. The keys and values are those of `support-tree`: no source gives
-other support values for TPU. TPU on TPU welds: the support is hard to remove.
+other support values for TPU. The summary reads: "TPU on TPU welds: the support is hard to remove [research 8.1]." Sunlu TPU 95A: use the
+`Generic TPU` preset. A second used filament with soft TPU is refused in every job (E6), and `support-tpu` with a filament that is not
+soft TPU is refused when the job loads (E13).
 
 | Key | Value | Why |
 |---|---|---|
@@ -581,6 +643,9 @@ After the config is built, the builder checks the settings against fields of the
 | Chamber temperature of 40 C or more on a printer that cannot control the chamber | filament `chamber_temperatures` (40 C is Studio's "high temperature" limit, `SelectMachine.cpp`), printer `support_chamber_temp_control = 0` |
 | Inlay thinner than one layer: a normal part of another filament than the tallest normal part of its object, lower than `layer_height` (object or part override, else the process value) | geometry and `layer_height` |
 | PETG fuses to a tight brim: a PETG or PETG-CF filament on the first layer of an object, a brim, and `brim_object_gap` below 0.2 mm. The warning says to set `brim_object_gap = 0.25`. | `filament_type` (PETG, PETG-CF), `brim_type`, `brim_width`, `brim_object_gap` (an object setting overrides the process value) |
+| Rule 7, bottom support gap 0: `support_bottom_z_distance = 0` with a top gap above 0. Before Studio 2.9.2 build 65, Studio used the top gap there. The text: `lint: support_bottom_z_distance = 0 means "no gap" only in Studio 2.9.2 build 65 or newer.`, then `Your Studio (2.9.2 build 62) uses the top gap (0.20 mm).` (an older Studio installed), or `Studio was not found; Studio older than 2.9.2 build 65 uses the top gap (0.20 mm).` A newer Studio gives no warning. | `support_bottom_z_distance`, `support_top_z_distance`, the installed Studio version (SupportParameters.hpp) |
+| Rule 7, hybrid note: top gap 0 with a tree support type, `support_style` default and no support recipe: `lint: top support gap 0 with tree support: Studio prints tree hybrid, not organic.` | `support_top_z_distance`, `support_type`, `support_style` (SupportParameters.hpp) |
+| Rule 8, abrasive filament: a filament slot (used or not) with `required_nozzle_HRC` 40 or more, or a type ending `-CF` or `-GF`, and no `nozzle_material = "hardened_steel"`. Without the key: `lint: filament 2 (PLA-CF) needs a hardened nozzle. Set nozzle_material = "hardened_steel" if your nozzle is hardened.`; with `"stainless_steel"`: `lint: filament 2 (PLA-CF) needs a hardened nozzle; the job says stainless_steel. The nozzle will wear.` Every job, a warning only. | filament `required_nozzle_HRC`, `filament_type`; the job key `nozzle_material` (no preset holds the nozzle) |
 
 The brim rule counts a brim when `brim_type` is `outer_only`, `inner_only` or `outer_and_inner` and `brim_width` is above 0. `no_brim` and `brim_ears` give no warning. With `auto_brim` (the Studio default) Studio computes a brim width per object from its height, area and adhesion, and makes no brim when that width is under 5 mm (Brim.cpp), so many objects get none. The rule warns only when your job sets `brim_object_gap` itself, and the text says "if Studio adds a brim". The default preset gap of 0.1 mm gives no warning alone. The filament is the one of each normal part that touches the bottom of the object.
 
@@ -588,7 +653,6 @@ Not lint rules:
 
 - **Bed temperature 0 on the selected plate** is an error. Studio refuses to slice it (`Print::validate`: "Plate %d: %s does not support filament %s"). The builder stops with a message, and the validator reports rule R39.
 - **Bed temperature outside a range:** no filament preset has a bed range, so there is no rule.
-- **Abrasive filament on a soft nozzle:** the filament has `required_nozzle_HRC`, but no printer preset has a nozzle type. Studio reads the nozzle from the connected printer, so there is nothing to compare.
 - **Enclosure needed on an open printer:** Studio's own warning reads the connected printer's chamber and door. The preset-side check is the chamber temperature rule above.
 
 ## Orca lint (`--orca-lint`)

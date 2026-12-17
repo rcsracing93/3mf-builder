@@ -749,8 +749,8 @@ def check_support(pkg, rep, cfg):
         used = wipetower.plate_filaments(cfg, obs, changes.get(k, ())) | range_fil.get(k, set())
         tpu = sorted(s for s in used if ftype.get(s) == "TPU")
         if one_nozzle and len(used) > 1 and tpu:
-            rep.err("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): the AMS cannot "
-                    "feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool." % (
+            rep.err("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): "
+                    "the AMS cannot feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool." % (
                         tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), cls=modes.KEEP, keys=["soft_tpu"])
         seen = set()
         for ob in obs:

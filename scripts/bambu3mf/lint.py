@@ -5,11 +5,11 @@ field and where Studio uses it. No field, no rule. Rules that were considered an
   - bed temperature outside a range: no filament preset field gives a bed range (only the per-plate temperatures themselves). A bed
     temperature of 0 on the selected plate is not a lint: Studio refuses to slice ("Plate %d: %s does not support filament %s",
     Print.cpp Print::validate). The builder stops on it (job.py) and the validator reports it as an error (R39).
-  - abrasive filament on a soft nozzle: the filament side exists (required_nozzle_HRC, PrintConfig.cpp), but the nozzle is not in any
-    printer preset. Studio takes it from the connected printer (SelectMachine.cpp is_nozzle_hrc_matched, Print::get_hrc_by_nozzle_type with
-    resources/info/nozzle_info.json); "nozzle_type" and "nozzle_hrc" are in the ignore list of PrintConfig.cpp. Nothing to compare against.
   - enclosure needed on an open printer: Studio's own warning (SelectMachine.cpp, "high temperature slicing") reads the connected printer's
     chamber and door, not a preset. The preset-side form is rule 4 below.
+Abrasive filament (rule 8, 2.0.0-alpha.2): no printer preset holds the nozzle (Studio takes it from the connected printer,
+SelectMachine.cpp is_nozzle_hrc_matched; "nozzle_type" and "nozzle_hrc" are in the ignore list of PrintConfig.cpp), so the job states it
+with the key nozzle_material, and the rule compares required_nozzle_HRC against that (DECISIONS 121).
 """
 
 

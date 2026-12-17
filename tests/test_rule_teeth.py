@@ -300,6 +300,10 @@ c_("R40 layer height above the nozzle limit", "R40", GOOD, extra=[(_RG, _rg('  <
 c_("R40 overlapping ranges", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="3">\n   <option opt_key="layer_height">0.12</option>\n  </range>\n'
                                                        '  <range min_z="2" max_z="4">\n   <option opt_key="layer_height">0.16</option>\n  </range>\n'))])
 c_("R40 object id past the model", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="2">\n   <option opt_key="layer_height">0.12</option>\n  </range>\n').replace(b'id="1"', b'id="9"'))])
+# R42 soft TPU with other used filaments on a one-nozzle printer; R43 a top gap that rounds on a plate with a prime tower (2.0.0-alpha.2)
+c_("R42 soft TPU with support in slot 2 (2 used filaments)", "R42", GOOD,
+   {PS: cfg(lambda c: c.update(filament_type=["TPU"] * 4, enable_support="1", support_filament="2"))})
+c_("R43 top support gap 0.24 with the prime tower on", "R43", GOODT, {PS: cfg(lambda c: c.update(enable_support="1", support_top_z_distance="0.24"))})
 
 
 for label, rule, level, build in CASES:
