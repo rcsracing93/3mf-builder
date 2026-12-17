@@ -1,0 +1,209 @@
+"""R42 (support materials) and R43 (support gaps) in the validator, and the post-build check (package._check_support_output).
+Paths (e4), (f4), (e5), (e6), (k4), (p), (q), (q2), (r), (s), (t), (u), (v), (w), (x), (y). Run: python3 -I tests/test_support_rules.py"""
+import glob, json, os, shutil, sys, tempfile, zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, HERE)
+os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
+from bambu3mf import studio_detect             # noqa: E402
+studio_detect.detect = lambda: None             # replaced per case; no test reads the real Studio
+from bambu3mf import package, summary           # noqa: E402
+from bambu3mf.job import load_job, JobError     # noqa: E402
+from bambu3mf.validate import validate          # noqa: E402
+import harness                                  # noqa: E402
+
+fails = []
+
+
+def check(name, cond, extra=""):
+    print(("ok   " if cond else "FAIL ") + name + ((" - " + str(extra)) if (extra and not cond) else ""))
+    if not cond:
+        fails.append(name)
+
+
+PLA = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+PETG = "Bambu PETG HF @BBL P1S 0.4 nozzle"
+SUP_PLA = "Bambu Support For PLA @BBL X1C"
+PVA = "Bambu PVA @BBL X1C"
+HIPS = "Generic HIPS @BBL X1C"
+TPU95 = "Bambu TPU 95A HF @BBL P1S"
+SHELF = os.path.join(ROOT, "examples", "data", "shelf.stl")
+CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
+tmp = tempfile.mkdtemp()
+n = [0]
+
+
+def job(fils, settings="", top="", objects=None, extra=""):
+    """TOML text: top-level lines, [settings], filaments, objects (default: the shelf on slot 1 only; TWO = a cube on slot 2 too)."""
+    t = 'printer = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\nplate_type = "Textured PEI Plate"\n%s\n[settings]\n%s\n' % (top, settings)
+    for f in fils:
+        t += '[[filament]]\npreset = "%s"\ncolor = "#808080"\n' % f
+    if objects is None:
+        objects = [(SHELF, 1)]
+    for i, (mesh, slot) in enumerate(objects, 1):
+        t += '[[object]]\nname = "Obj%d"\n%s[[object.part]]\nmesh = "%s"\nfilament = %d\n' % (i, extra, mesh, slot)   # extra: on every object
+    return t
+
+
+def run(text, detected=None):
+    """Load and build. Returns dict: ok, problems, warnings (build warnings plus the summary text), path, exists."""
+    n[0] += 1
+    p = os.path.join(tmp, "j%d.toml" % n[0])
+    out = os.path.join(tmp, "j%d.3mf" % n[0])
+    with open(p, "w") as fh:
+        fh.write(text)
+    studio_detect.detect = lambda: detected
+    r = {"ok": False, "problems": [], "warnings": [], "path": out, "exists": False}
+    try:
+        j = load_job(p)
+        s = package.build(j, out)
+        r["ok"] = True
+        r["warnings"] = list(s.warnings) + summary.format_summary(j, s).splitlines()
+    except JobError as e:
+        r["problems"] = list(e.problems)
+    r["exists"] = os.path.exists(out)
+    return r
+
+
+def text(r):
+    return " | ".join(r["problems"] + r["warnings"])
+
+
+def refused_no_file(r, want=""):
+    return (not r["ok"]) and not r["exists"] and want in text(r) and not any("unknown recipe" in p for p in r["problems"])
+
+
+def vfind(path, rule, mode="strict"):
+    if not os.path.exists(path):
+        return ["(no file)"]
+    return ["%s %s" % (f.level, f.msg) for f in validate(path, mode).findings if f.rule == rule]
+
+
+def mutate(src, dst, fn):
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            d = zi.read(i.filename)
+            if i.filename == "Metadata/project_settings.config":
+                c = json.loads(d.decode())
+                fn(c)
+                d = json.dumps(c, indent=4).encode()
+            zo.writestr(i, d)
+    return dst
+
+
+TWO = [(SHELF, 1), (CUBE, 2)]                   # two used filaments: the prime tower is on
+SUP_ON = "enable_support = true\n"
+SI = "support_interface_filament = 2\n"
+NOT_P1S = "is not on the builder's P1S list"
+try:
+    # (e4) PETG body + Support for PLA, support-interface: E5 with the refuse reason, no file
+    r = run(job([PETG, SUP_PLA], SI, 'recipe = "support-interface"'))
+    check("(e4) PETG + Support for PLA, support-interface: E5, no file", refused_no_file(r, NOT_P1S), text(r))
+    check("(e4) the refuse reason is in the error", "Support for PLA is for PLA only." in text(r), text(r))
+    # (f4) support-tpu with two TPU 95A filaments, both used: E6, no file
+    r = run(job([TPU95, TPU95], "", 'recipe = "support-tpu"', TWO))
+    check("(f4) support-tpu, two TPU 95A used: E6, no file", refused_no_file(r, "the AMS cannot feed it"), text(r))
+    # (e5) the interface slot prints a part: E4 in a recipe job; a warning without a recipe
+    r = run(job([PLA, PETG], SI, 'recipe = "support-interface"', TWO))
+    check("(e5) object on the interface slot, support-interface: E4, no file", refused_no_file(r, "also prints the part"), text(r))
+    r = run(job([PLA, PETG], SUP_ON + SI, "", TWO))
+    check("(e5) same without a recipe: a warning, file kept", r["ok"] and r["exists"] and "also prints the part" in text(r), text(r))
+    # (e6) an other support filament (Generic HIPS, id not in `ids`) as the interface: E10 (through E5), no file
+    r = run(job([PLA, HIPS], SI, 'recipe = "support-interface"'))
+    check("(e6) Generic HIPS as the interface, support-interface: E10, no file", refused_no_file(r, "other support filament"), text(r))
+    # (k4) support_interface_not_for_body = false: PETG also prints the base under PLA: E5
+    r = run(job([PLA, PETG], SI + "support_interface_not_for_body = false\n", 'recipe = "support-interface"'))
+    check("(k4) support_interface_not_for_body false, PLA body, PETG: E5, no file", refused_no_file(r, NOT_P1S) and "base" in text(r), text(r))
+    r = run(job([PLA, PETG], SI, 'recipe = "support-interface"'))
+    check("(k4) the same pair as interface only builds", r["ok"], text(r))
+    # (p) a built PLA + PETG file mutated to PETG + Support for PLA: R42, error in strict, warning in default
+    r = run(job([PLA, PETG], SUP_ON + SI))
+    def to_petg_suppla(c):
+        c["filament_type"] = ["PETG", "PLA"]
+        c["filament_ids"] = ["GFG02", "GFS02"]
+        c["filament_is_support"] = ["0", "1"]
+    m = mutate(r["path"], os.path.join(tmp, "p.3mf"), to_petg_suppla) if r["exists"] else r["path"]
+    f = vfind(m, "R42")
+    check("(p) mutated PETG + Support for PLA: R42 error in strict", any(x.startswith("error") and NOT_P1S in x for x in f), f)
+    f = vfind(m, "R42", "default")
+    check("(p) the same in default mode: a warning", f and all(x.startswith("warning") for x in f), f)
+    # (q) TPU 95A + PLA bodies, no recipe: E6, no file; the validator warns on the file built without the check
+    r = run(job([TPU95, PLA], "", "", TWO))
+    check("(q) TPU 95A + PLA bodies, no recipe: E6, no file", refused_no_file(r, "the AMS cannot feed it"), text(r))
+    r = run(job([PLA, PLA], "", "", TWO))
+    m = mutate(r["path"], os.path.join(tmp, "q.3mf"), lambda c: c.__setitem__("filament_type", ["TPU", "PLA"])) if r["exists"] else r["path"]
+    f = vfind(m, "R42", "default")
+    check("(q) the validator on a TPU + PLA file (default mode): R42 warning", any(x.startswith("warning") and "soft TPU" in x for x in f), f)
+    # (q2), (r): no finding (green by design)
+    r = run(job([PLA, PVA], SUP_ON + SI + "support_filament = 2\n"))
+    check("(q2) PLA + Bambu PVA set by hand: builds, no R42", r["ok"] and not vfind(r["path"], "R42"), text(r) or vfind(r["path"], "R42"))
+    r = run(job([PLA, PLA], SUP_ON + "support_filament = 2\n"))
+    check("(r) PLA body + PLA support slot: builds, no R42", r["ok"] and not vfind(r["path"], "R42"), text(r) or vfind(r["path"], "R42"))
+    # (s) 2 filaments (tower on), top 0.24 at 0.20 layers: R43 rounding, also a build warning; 1 filament: none
+    r = run(job([PLA, PLA], SUP_ON + "support_top_z_distance = 0.24\n", "", TWO))
+    f = vfind(r["path"], "R43")
+    want = "top support gap 0.24 mm prints as 0.20 mm (Studio rounds support gaps to whole layers when the prime tower is on)."
+    check("(s) 2 filaments, top 0.24: R43 'prints as 0.20 mm'", any(want in x for x in f), f)
+    check("(s) the same line is a build warning", r["ok"] and any(want in w for w in r["warnings"]), text(r))
+    r = run(job([PLA], SUP_ON + "support_top_z_distance = 0.24\n"))
+    check("(s) 1 filament, top 0.24: no R43", r["ok"] and not vfind(r["path"], "R43"), vfind(r["path"], "R43"))
+    # (t) top 0.08 with 2 filaments: rounds to one layer, no "fuses"; support-tree with a top 0 override: "fuses"
+    r = run(job([PLA, PLA], SUP_ON + "support_top_z_distance = 0.08\n", "", TWO))
+    f = vfind(r["path"], "R43")
+    check("(t) 2 filaments, top 0.08: R43 prints as 0.20 mm, no 'fuses'", any("0.08 mm prints as 0.20 mm" in x for x in f) and not any("fuses" in x for x in f), f)
+    r = run(job([PLA], "support_top_z_distance = 0\n", 'recipe = "support-tree"'))
+    f = vfind(r["path"], "R43")
+    check("(t) support-tree with a top 0 override: R43 'fuses'", any("top support gap 0 with the part's own filament: the support fuses to the part." in x for x in f), f)
+    check("(t) the fuses line is a build warning", any("fuses" in w for w in r["warnings"]), text(r))
+    # (u) by-object plate, 2 objects (no tower), support-interface (independent off), top 0.24: R43 rounding
+    r = run(job([PLA, PETG], SI + "support_top_z_distance = 0.24\nprint_sequence = \"by object\"\n", 'recipe = "support-interface"', [(SHELF, 1), (CUBE, 1)]))
+    f = vfind(r["path"], "R43")
+    check("(u) by object, support-interface, top 0.24: R43 rounding (independent off)",
+          any("0.24 mm prints as 0.20 mm" in x and "independent_support_layer_height is off" in x for x in f), text(r) if not r["ok"] else f)
+    # (v) tower on, top 0.12, a 0.28 height range on every object (R40: one layer series per tower plate): the range line, 0.28
+    rng = "[[object.height_range]]\nmin_z = 2\nmax_z = 6\nlayer_height = 0.28\n"
+    r = run(job([PLA, PLA], SUP_ON + "support_top_z_distance = 0.12\n", "", TWO, rng))
+    f = vfind(r["path"], "R43")
+    check("(v) tower on, 0.12 gap, 0.28 range: R43 line for the range (0.28)",
+          any("(height range 2-6 mm): top support gap 0.12 mm prints as 0.28 mm" in x for x in f), text(r) if not r["ok"] else f)
+    # (w) bottom 0, top 0.20: R43 in the validator, never in the build (any installed version); top 0 and bottom 0: none
+    B0 = SUP_ON + "support_top_z_distance = 0.20\nsupport_bottom_z_distance = 0\n"
+    for det in ("2.9.2.62", "2.9.2.65", None):
+        r = run(job([PLA], B0), det)
+        f = vfind(r["path"], "R43")
+        check("(w) bottom 0, top 0.20 (installed %s): R43 in the validator" % det, any("no gap only when sliced in Studio 2.9.2 build 65" in x for x in f), f)
+        check("(w) installed %s: never in the build" % det, r["ok"] and "no gap only when sliced" not in text(r), text(r))
+    r = run(job([PLA], SUP_ON + "support_top_z_distance = 0\nsupport_bottom_z_distance = 0\nsupport_interface_filament = 0\n"))
+    check("(w) top 0 and bottom 0: no bottom-gap R43", r["ok"] and not any("no gap only" in x for x in vfind(r["path"], "R43")), vfind(r["path"], "R43"))
+    # (x) a recipe job with an R42 pair finding: JobError and no file; without a recipe: warning and the file stays
+    r = run(job([PETG, SUP_PLA], SI, 'recipe = "support-interface"'))
+    check("(x) recipe job with a pair finding: JobError, no file", refused_no_file(r, NOT_P1S), text(r))
+    r = run(job([PETG, SUP_PLA], SUP_ON + SI))
+    check("(x) no recipe: warning, file kept", r["ok"] and r["exists"] and NOT_P1S in text(r), text(r))
+    # (y) every built example and every tests/data 3MF: no R42 or R43 (green by design)
+    hits, count = [], 0
+    for ex in harness.list_examples(ROOT, paths=True):
+        studio_detect.detect = lambda: None
+        out = os.path.join(tmp, "ex_%s.3mf" % os.path.basename(ex)[:-5])
+        try:
+            package.build(load_job(ex), out)
+        except JobError as e:
+            hits.append("%s: not built (%s)" % (os.path.basename(ex), " | ".join(e.problems)[:120]))
+            continue
+        count += 1
+        hits += ["%s: %s" % (os.path.basename(ex), x) for rule in ("R42", "R43") for x in vfind(out, rule)]
+    for fx in sorted(glob.glob(os.path.join(HERE, "data", "*.3mf"))):
+        count += 1
+        hits += ["%s: %s" % (os.path.basename(fx), x) for rule in ("R42", "R43") for x in vfind(fx, rule)]
+    check("(y) every built example and tests/data 3MF: no R42 or R43 (%d files)" % count, not hits and count > 20, hits)
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    import traceback
+    traceback.print_exc()
+    check("test ran to the end", False, "%s: %s" % (type(e).__name__, e))
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print("\n%d failure(s)" % len(fails))
+sys.exit(1 if fails else 0)

@@ -132,6 +132,8 @@ check("json of a clean file: empty findings list", j["findings"] == [] and j["ta
 from bambu3mf import rules_package  # noqa: E402
 TL = os.path.join(tmp, "tl.3mf")
 package.build(load_job(os.path.join(H, "jobs", "four_color_tower_282.toml")), TL)
+TWO = os.path.join(tmp, "two.3mf")
+package.build(load_job(os.path.join(H, "jobs", "p1s_two_color.toml")), TWO)
 OBJ1 = "3D/Objects/object_1.model"
 MSC = "Metadata/model_settings.config"
 
@@ -173,6 +175,10 @@ FX = {   # (rule, pattern) -> (file or None, expected class). None: no file reac
     ("S1", r"project options missing from the file"): (make(LISTS, {PS: drop_key("curr_bed_type")}, "s_s1.3mf"), "CHANGE"),
     ("R37", r"\(saved position\).*sticks out of the printable area"): (make(TL, {PS: cfgedit(lambda c: c.__setitem__("wipe_tower_x", ["250"]))}, "s_r37.3mf"), "CHANGE"),
     ("R33", r"Thumbnail\w* points to"): (make(GOOD, {M3: lambda b: b.replace(b" <resources>", b' <metadata name="Thumbnail_Middle">/Metadata/nothere.png</metadata>\n <resources>', 1)}, "s_thumb.3mf"), "FORM"),
+    # R42, R43 (2.0.0-alpha.2): the two-slot file with soft TPU in both slots and support in slot 2 (2 used filaments); the tower file with
+    # support on and a top gap that rounds
+    ("R42", r""): (make(TWO, {PS: cfgedit(lambda c: c.update(filament_type=["TPU", "TPU"], enable_support="1", support_filament="2"))}, "s_r42.3mf"), "KEEP"),
+    ("R43", r""): (make(TL, {PS: cfgedit(lambda c: c.update(enable_support="1", support_top_z_distance="0.24"))}, "s_r43.3mf"), "KEEP"),
 }
 # the findings no file reaches: the text is what the call site writes (simulate.py, validate.py S1, rules_config.py R3)
 DIRECT = {

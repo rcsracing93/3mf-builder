@@ -525,16 +525,37 @@ def height_ranges_xml(objs, by):
     return rangesmod.to_xml(by_obj)
 
 
-def _check_ranges_output(path):
+def _check_ranges_output(path, rep=None):
     """Runs the validator's height range rule (R40) on the finished file: it needs the object heights, the plates and the prime tower.
     A file that breaks it is removed and the build fails."""
     from . import validate as vmod
-    rep = vmod.validate(path, mode="strict")
+    rep = rep or vmod.validate(path, mode="strict")
     bad = [f for f in rep.findings if f.rule == "R40" and f.level == "error"]
     if bad:
         os.remove(path)
         raise JobError(["height range: %s" % f.msg for f in bad])
     return ["height range: %s" % f.msg for f in rep.findings if f.rule == "R40" and f.level == "warning"]
+
+
+def _check_support_output(path, job, rep=None):
+    """R42 and R43 on the finished file (design 2.0a2 3.1). By the finding's part (keys), never its text: soft_tpu (E6) stops every job;
+    pair and slot (E4, E5, E10) stop a support recipe job and are warnings in other jobs; R43 lines are warnings, except the bottom-gap
+    line (lint rule 7 gives the version text). A stopped build removes the file."""
+    from . import validate as vmod
+    from .recipes import SUPPORT
+    rep = rep or vmod.validate(path, mode="strict")
+    recipe_job = any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))
+    errs, warns = [], []
+    for f in rep.findings:
+        keys = f.keys or frozenset()
+        if f.rule == "R42":
+            (errs if "soft_tpu" in keys or recipe_job else warns).append("support: %s" % f.msg)
+        elif f.rule == "R43" and "bottom_gap" not in keys:
+            warns.append("support: %s" % f.msg)
+    if errs:
+        os.remove(path)
+        raise JobError(errs)
+    return warns
 
 
 def _value(by, key, v):
@@ -714,8 +735,15 @@ def build(job, out_path=None):
     finally:
         w.close()
     os.replace(tmp, path)
-    if xml_ranges:
-        warns.extend(_check_ranges_output(path))
+    support = n >= 2 or any(str((o.get("settings") or {}).get("enable_support", cfg.get("enable_support"))).lower() in ("1", "true")
+                            for o in [{"settings": {}}] + list(job.objects))
+    if xml_ranges or support:
+        from . import validate as vmod
+        rep = vmod.validate(path, mode="strict")             # one validator run for both checks
+        if xml_ranges:
+            warns.extend(_check_ranges_output(path, rep))
+        if support:
+            warns.extend(_check_support_output(path, job, rep))
 
     class Summary:
         pass

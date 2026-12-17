@@ -1,6 +1,6 @@
 """Static validator for Bambu Studio project 3MF files. Works on any 3MF, ours or Studio's.
 
-Every finding carries a rule id from references/rules.md (R1-R40) or a guard id (G1-G6, untrusted-input limits).
+Every finding carries a rule id from references/rules.md (R1-R43) or a guard id (G1-G6, untrusted-input limits).
 Stdlib only. The file is treated as untrusted: size, entry-count and ratio limits, no DOCTYPE/ENTITY in any XML,
 no path tricks, streaming mesh parse with a vertex cap. Nothing in the file is ever executed or opened by path.
 """
@@ -580,8 +580,9 @@ def check_wipe_tower(pkg, rep, cfg):
         for p in o["parts"]:
             comp = next((c for c in (w["comps"] if w else []) if c["oid"] == p["id"]), None)
             parts.append({"subtype": p["subtype"], "meta": p["meta"], "paint": getattr(pkg, "_paint", {}).get((comp["path"], comp["oid"])) if comp else None})
-        objs_on.setdefault(k, []).append({"meta": o["meta"], "parts": parts})
+        objs_on.setdefault(k, []).append({"wid": wid, "meta": o["meta"], "parts": parts})
     range_fil = _range_filaments(pkg, rm, plate_map, n)    # a height range with its own filament prints with it on that plate
+    pkg._plates_view = (objs_on, range_fil, changes)          # R42 and R43 read the same per-plate objects
     for k in range(1, nplates + 1):
         items = by_plate.get(k, [])
         if not items:
@@ -687,6 +688,129 @@ def check_load_line(pkg, rep, cfg):
                             purgeline.message(fb, band, both, fg + plate_skirt[0], name, where, what), most,
                             purgeline.clear_at(band, where, fg + plate_skirt[0])))
                 break
+
+
+def _num(v, default=0.0):
+    try:
+        return float(str(v[0] if isinstance(v, list) else v).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _ranges_by_wid(pkg):
+    """{wrapper id: [(lo, hi, opts)]} of the height ranges. Bad files give nothing here; R40 reports them."""
+    from . import ranges as rg
+    from . import rules_package as rp
+    if not pkg.has(rg.FILE):
+        return {}
+    try:
+        by_obj, _p = rg.parse(pkg.text(rg.FILE))
+        order = []
+        for it in rp.root_model(pkg, Report())["items"]:
+            if it.get("objectid") not in order:
+                order.append(it.get("objectid"))
+    except Exception:                                        # noqa: BLE001 - untrusted input, R40 reports it
+        return {}
+    return {order[i - 1]: rs for i, rs in by_obj.items() if 1 <= i <= len(order)}
+
+
+def check_support(pkg, rep, cfg):
+    """R42 (support materials) and R43 (support gaps), per plate, on the objects R37 found (design 2.0a2 sections 1.6, 3.1, 3.2, 4).
+    R42 findings carry their part in `keys` (soft_tpu, pair, slot), R43 the bottom-gap line `bottom_gap`: the build reads the part, never
+    the text. Material names: recipes.material (the id table, PVA, any support filament, then filament_type)."""
+    # shortcut: every one-nozzle Bambu printer counts as an AMS printer for soft TPU, so a hand-swapped spool job is refused too; upgrade
+    #   when a job can say it is printed without the AMS
+    # shortcut: no recipe detection (the file cannot say "support-interface") and no nozzle check (the 3MF has no nozzle material field);
+    #   upgrade when Studio writes either
+    from . import recipes
+    view = getattr(pkg, "_plates_view", None)
+    if view is None:
+        return
+    objs_on, range_fil, changes = view
+    n = len(cfg.get("filament_colour") or []) or 1
+
+    def per(key, i, default=""):
+        v = cfg.get(key)
+        return (v[i] if isinstance(v, list) and i < len(v) else default) if isinstance(v, list) else (v if v is not None else default)
+    mats = {s: recipes.material(per("filament_ids", s - 1), per("filament_type", s - 1), str(per("filament_is_support", s - 1, "0")) in ("1", "true"))
+            for s in range(1, n + 1)}
+    ftype = {s: per("filament_type", s - 1) for s in range(1, n + 1)}
+    one_nozzle = not (isinstance(cfg.get("nozzle_diameter"), list) and len(cfg["nozzle_diameter"]) > 1)
+    off = {"enable_support": "0", "raft_layers": "0", "enforce_support_layers": "0"}
+    cfg_off = dict(cfg, **off)
+    ranges = _ranges_by_wid(pkg)
+    allowed, refuse = recipes.SUPPORT["pairs"]["allowed"], recipes.SUPPORT["pairs"]["refuse"]
+
+    def pair_ok(body, sup, as_base):
+        return any(body in r["body"] and r["with"] == sup and (r["mode"] == "full" or not as_base) for r in allowed)
+
+    for k in sorted(objs_on):
+        obs = objs_on[k]
+        used = wipetower.plate_filaments(cfg, obs, changes.get(k, ())) | range_fil.get(k, set())
+        tpu = sorted(s for s in used if ftype.get(s) == "TPU")
+        if one_nozzle and len(used) > 1 and tpu:
+            rep.err("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): the AMS cannot "
+                    "feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool." % (
+                        tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), cls=modes.KEEP, keys=["soft_tpu"])
+        seen = set()
+        for ob in obs:
+            om = ob["meta"]
+            if ob.get("wid") in seen:
+                continue
+            seen.add(ob.get("wid"))
+            name = om.get("name") or "object %s" % ob.get("wid")
+            get = lambda key, d="": om.get(key, per(key, 0, d) if isinstance(cfg.get(key), list) else cfg.get(key, d))  # noqa: E731
+            if not (str(get("enable_support", "0")) in ("1", "true") or _num(get("raft_layers")) > 0 or _num(get("enforce_support_layers")) > 0):
+                continue
+            parts = wipetower.plate_filaments(cfg_off, [{"meta": dict(om, **off), "parts": ob["parts"]}]) | range_fil.get(k, set())
+            sif, sf = int(_num(get("support_interface_filament"))), int(_num(get("support_filament")))
+            sif, sf = (sif if sif <= n else 1), (sf if sf <= n else 1)
+            # (3) the interface slot is not a part filament
+            if sif and sif in parts:
+                rep.err("R42", "plate %d" % k, "%s: the support interface filament %d (%s) also prints the part. Choose a support_interface_filament "
+                        "the part does not use." % (name, sif, mats[sif]), cls=modes.KEEP, keys=["slot"])
+            # (2) pairs: (body, interface) and (body, base); same material is mode same (no finding)
+            not_for_body = str(get("support_interface_not_for_body", "1")) in ("1", "true")
+            checks = [(sif, "interface", False)] if sif else []
+            checks += [(sf, "base", True)] if sf else []
+            if sif and not not_for_body:
+                checks.append((sif, "base", True))
+            for body in sorted(parts):
+                for s, role, as_base in checks:
+                    if s == body or s in parts or mats[s] == mats[body] or pair_ok(mats[body], mats[s], as_base):
+                        continue
+                    why = next((r["why"] for r in refuse if mats[body] in r["body"] and r["with"] == mats[s]), "")
+                    rep.err("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list.%s" % (
+                        name, mats[s], s, role + (" (support_interface_not_for_body is off)" if role == "base" and s == sif else ""),
+                        mats[body], body, (" " + why) if why else ""), cls=modes.KEEP, keys=["pair"])
+            # R43: gaps
+            top, bottom = _num(get("support_top_z_distance")), _num(get("support_bottom_z_distance"))
+            tower = k in getattr(pkg, "_tower_plates", set())
+            rounds = tower or str(get("independent_support_layer_height", "1")) not in ("1", "true")
+            why = "when the prime tower is on" if tower else "when independent_support_layer_height is off"
+            layers = [("", _num(get("layer_height"), 0.2))]
+            layers += [(" (height range %s-%s mm)" % (_g(lo), _g(hi)), _num(o.get("layer_height"), 0)) for lo, hi, o in ranges.get(ob.get("wid"), [])]
+            gaps = [("top", top), ("bottom", bottom)]
+            if _num(get("raft_layers")) > 0:
+                gaps.append(("raft", _num(get("raft_contact_distance"))))
+            for where, lh in layers:
+                for g_name, g in gaps:
+                    if not rounds or lh <= 0 or g <= 0:
+                        continue
+                    e = recipes.effective_gap(g, lh, True)
+                    if abs(e - g) > 1e-6:
+                        rep.err("R43", "plate %d" % k, "%s%s: %s support gap %.2f mm prints as %.2f mm (Studio rounds support gaps to whole layers %s)." % (
+                            name, where, g_name, g, e, why), cls=modes.KEEP, keys=["gap"])
+            if top == 0 and all(not sif or mats[sif] == mats[b] for b in parts):
+                rep.err("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
+                        cls=modes.KEEP, keys=["gap"])
+            if bottom == 0 and top > 0:
+                rep.err("R43", "plate %d" % k, "%s: support_bottom_z_distance 0 is no gap only when sliced in Studio 2.9.2 build 65 or newer; older "
+                        "versions use the top gap (%.2f mm)." % (name, top), cls=modes.KEEP, keys=["bottom_gap"])
+
+
+def _g(x):
+    return ("%.3f" % x).rstrip("0").rstrip(".")
 
 
 def _range_filaments(pkg, rm, plate_map, n):
@@ -875,6 +999,7 @@ def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
     _guarded(rep, "R33", check_privacy, pkg, rep, privacy_scan)
     if cfg is not None and table_ok:
         _guarded(rep, "R37", check_wipe_tower, pkg, rep, cfg)
+        _guarded(rep, "R42", check_support, pkg, rep, cfg)
         _guarded(rep, "R40", check_height_ranges, pkg, rep, cfg, ps)
         _guarded(rep, "R41", check_load_line, pkg, rep, cfg)
 

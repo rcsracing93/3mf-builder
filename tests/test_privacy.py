@@ -55,7 +55,9 @@ try:
         _md = open(_sp, encoding="utf-8").read()
         check("summary file clean: " + os.path.basename(f), not privacy.scan_text(os.path.basename(_sp), _md) and tmp not in _md
               and not re.search(r"(^|[\s`(\"'=])(/[A-Za-z0-9_.~-]+){2,}|[A-Za-z]:\\", _md), privacy.scan_text(os.path.basename(_sp), _md))
-        check("output validates: " + os.path.basename(f), rep.ok, [str(x) for x in rep.errors])
+        # the graded support probe jobs fire R43 by design (design 2.0a2 5.3, the studio_slice T2 allow dict): only R43 is allowed there
+        allow = {"R43"} if os.path.basename(f) in ("support_t2.toml", "support_t4.toml", "support_t6.toml") else set()
+        check("output validates: " + os.path.basename(f), not [x for x in rep.errors if x.rule not in allow], [str(x) for x in rep.errors if x.rule not in allow])
 
     # 4. teeth: each of these must be caught
     src = os.path.join(H, "data", "four-color-autocalc-282.3mf")

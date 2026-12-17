@@ -50,6 +50,8 @@ SITES = [
     ("S1", r"project options missing from the file", CHANGE),
     ("R37", r"\(saved position\).*sticks out of the printable area", CHANGE),
     ("R33", r"Thumbnail\w* points to", FORM),
+    ("R42", r"", KEEP),          # support materials: the call sites pass cls=KEEP too
+    ("R43", r"", KEEP),          # support gaps
 ]
 _COMPILED = [(r, re.compile(p, re.S), c) for r, p, c in SITES]
 
