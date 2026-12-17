@@ -48,6 +48,7 @@ jobs:
         id: slice
         run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report slice-report.json --work slice-work
       - name: The four graded support probe jobs, built for this Studio (T16 support checks G1-G6; T2 expects R43 for support_t2, support_t4, support_t6)
+        id: support
         if: always() && steps.slice.outcome != 'skipped'
         run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --build-version ${{ matrix.build || matrix.version }} --report slice-report-support.json --work support-work --jobs tests/jobs/support_t2.toml tests/jobs/support_t3.toml tests/jobs/support_t4.toml tests/jobs/support_t6.toml
       - name: Pictures of what Studio sliced (top and front view per example)
@@ -90,3 +91,11 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           path: slice-work/**/*.gcode
+      - name: The G-code this Linux Studio sliced for the four support probe jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.support.outcome != 'skipped'
+        with:
+          name: studio-${{ matrix.version }}-support-gcode
+          retention-days: 14
+          if-no-files-found: error
+          path: support-work/**/*.gcode

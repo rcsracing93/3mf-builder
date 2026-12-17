@@ -230,6 +230,17 @@ if st:
     probe = [x for x in st["jobs"]["studio"]["steps"] if "tests/jobs/support_t" in str(x.get("run", ""))]
     check("studio.yml: one support probe step, built for the row's Studio (--build-version ${{ matrix.build || matrix.version }})",
           len(probe) == 1 and "--build-version ${{ matrix.build || matrix.version }}" in probe[0]["run"], [x.get("run") for x in probe])
+    # NOTE-P11 2: the support probe G-code (support-work) is uploaded as a second G-code artifact, also when a check failed
+    check("studio.yml: the support probe step has id: support", len(probe) == 1 and probe[0].get("id") == "support", [x.get("id") for x in probe])
+    sup_up = [s for s in st["jobs"]["studio"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact")
+              and "support-work/**/*.gcode" in str((s.get("with") or {}).get("path", ""))]
+    w2 = (sup_up[0].get("with") or {}) if len(sup_up) == 1 else {}
+    check("studio.yml: one step uploads the support probe G-code (support-work/**/*.gcode)", len(sup_up) == 1, len(sup_up))
+    check("studio.yml: the support G-code artifact is named per Studio version, apart from the examples' G-code",
+          "${{ matrix.version }}" in str(w2.get("name", "")) and "support" in str(w2.get("name", "")), w2.get("name"))
+    check("studio.yml: the support G-code is uploaded when the probe step ran (if: always() && steps.support.outcome != 'skipped'), "
+          "an empty folder is an error", sup_up and sup_up[0].get("if") == "always() && steps.support.outcome != 'skipped'"
+          and w2.get("if-no-files-found") == "error", sup_up and sup_up[0].get("if"))
     rows = st["jobs"]["studio"]["strategy"]["matrix"]["include"]
     bv = [str(r.get("build") or r.get("version")) for r in rows]
     check("studio.yml: every matrix row builds for a supported Studio version (%s)" % ", ".join(bv),

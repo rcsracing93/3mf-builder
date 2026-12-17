@@ -32,6 +32,10 @@ is print-tested. A small test print is offered, never required.
 - Every 2.0.0-alpha.1 example builds byte-identical to 2.0.0-alpha.1.
 - New examples `examples/support_tree.toml` and `examples/support_interface.toml`, with the mesh `examples/data/shelf.stl`.
 
+### Known limit
+- On a job with 2 or more filaments and supports on, Studio's prime tower can be 1.5 to 6.5 mm larger than the space the builder keeps
+  free for it (seen on probe support_t2). Keep parts a little away from the tower area; the fix is planned for 2.0.0-alpha.3.
+
 ## 2.0.0-alpha.1 (2026-12-15)
 
 An alpha: a rename and bug fixes. Built and checked by the tests; nothing here is print-tested.
