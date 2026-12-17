@@ -27,7 +27,7 @@ except ImportError:                      # Python 3.8-3.10: vendored tomli 2.0.1
 STUDIO_ALIASES = {"2.8.2": "2.8.2.61", "2.8.2.61": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.1.70": "2.9.1.70",
                   "2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62"}
 TOP_KEYS = {"studio", "output", "title", "printer", "process", "plate_type", "settings", "recipe", "filament", "object",
-            "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger"}
+            "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material"}
 BAD_NAME_CHARS = '<>:/\\?*"|'          # Studio drops such names (validator rule R31)
 FILAMENT_KEYS = {"preset", "color", "settings", "spool"}
 OBJECT_KEYS = {"name", "plate", "position", "settings", "part", "copies", "height_range"}
@@ -778,6 +778,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             v = g["value"]
             if not isinstance(v, (int, float)) or (lo is not None and v < lo) or (hi is not None and v > hi):
                 chk.err("layer_gcode z=%s" % g["z"], "temperature %r is outside %s to %s" % (v, lo, hi))
+    recipes.check_support(job, raw, chk)                    # E2, E3, E11, E13, the hint line
 
     if chk.errors:
         raise JobError(chk.errors)

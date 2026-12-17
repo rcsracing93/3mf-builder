@@ -76,6 +76,8 @@ def has_key_in_diff(cfg, key):
 try:
     # 1. every recipe, on every version: keys and values in project_settings.config, changed ones in different_settings_to_system
     for name, rec in sorted(recipes.RECIPES.items()):
+        if name in recipes.SUPPORT["recipes"]:
+            continue                                  # a support recipe needs its own job (E3, E13): tests/test_support_recipes.py builds each
         for ver in VERSIONS:
             top = 'recipe = "%s"\n' % name
             err = refusal(job_text(ver, top), "r_%s_%s" % (name, ver.replace(".", "")))

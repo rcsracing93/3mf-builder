@@ -74,6 +74,69 @@ def material(filament_id, filament_type, is_support):
     return filament_type
 
 
+def _one(v):
+    return v[0] if isinstance(v, list) else v
+
+
+def _on(v):
+    return str(_one(v)).strip().lower() in ("1", "true")
+
+
+def _slot_material(job, slot):
+    """(material name, filament_type) of a job slot (1-based), with the slot's own filament_type override."""
+    f = job.filaments[slot - 1]
+    cfg, meta = job.profiles.resolve("filament", f["preset"])
+    t = _one(f["settings"].get("filament_type", cfg.get("filament_type")))
+    return material(meta.get("filament_id"), t, _on(cfg.get("filament_is_support"))), t
+
+
+def _allowed_with(body, interface):
+    return any(body in r["body"] and r["with"] == interface and r["recipe"] == "support-interface" for r in SUPPORT["pairs"]["allowed"])
+
+
+def check_support(job, raw, chk):
+    """Load-time support cases: E2 (two support recipes), E3 (no interface slot), E11 (nozzle_material), E13 (support-tpu on a non-TPU
+    filament). Sets job.nozzle_material and job.support_lines (recipe notes, the not-print-tested line, or one hint line)."""
+    job.support_lines = []
+    job.nozzle_material = None
+    nm = raw.get("nozzle_material")
+    if nm in ("stainless_steel", "hardened_steel"):
+        job.nozzle_material = nm
+        job.support_lines.append("Nozzle material: %s (from the job; not written to the 3MF)" % nm)
+    elif nm is not None:
+        chk.err("nozzle_material", "%r is not a nozzle material. Use \"hardened_steel\" or \"stainless_steel\"." % (nm,))
+    sup = [r for r in job.recipes if r in SUPPORT["recipes"]]
+    if len(sup) > 1:
+        chk.err("recipe", "one support recipe per job; this job names %s. Keep one." % " and ".join(sup))
+    parts = sorted({p["filament"] for ob in job.objects for p in ob["parts"]} |
+                   {r["filament"] for ob in job.objects for r in ob.get("height_ranges") or [] if r.get("filament")})
+    mats = {s: _slot_material(job, s) for s in range(1, len(job.filaments) + 1) if "meta" in job.filaments[s - 1]}
+    sif = job.settings.get("support_interface_filament")
+    sif = int(float(str(_one(sif)))) if sif not in (None, "") else 0
+    if "support-interface" in sup and not sif:
+        chk.err("[settings].support_interface_filament", "recipe support-interface needs the interface slot. Set support_interface_filament = <slot> "
+                "in [settings], for example 2 for the second [[filament]].")
+    if "support-tpu" in sup:
+        bad = ["slot %d is %s" % (s, mats[s][1]) for s in parts if s in mats and mats[s][1] != "TPU"]
+        if bad:
+            chk.err("recipe", "support-tpu is for soft TPU (filament_type TPU) only, and %s. Use support-tree for other materials." % ", ".join(bad))
+    if sup:
+        name = sup[0]
+        keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}
+        job.support_lines += ["recipe %s: %s" % (name, t) for k, t in sorted(RECIPES[name]["notes"].items()) if k in keys]
+        job.support_lines.append("recipe %s: not print-tested. A small test print is offered, never required." % name)
+        return
+    if not _on(job.settings.get("enable_support")):
+        return
+    # shortcut: the hint reads the job's part filaments, not the geometry or the finished file (it cannot see an overhang); upgrade with RC2/RC3
+    for s in ([sif] if sif else [s for s in mats if s not in parts]):
+        for b in parts:
+            if b != s and b in mats and s in mats and _allowed_with(mats[b][0], mats[s][0]):
+                job.support_lines.append('hint: recipe "support-interface" fits %s (slot %d) with %s (slot %d): Bambu\'s zero-gap interface. '
+                                         'To use it, add recipe = "support-interface".' % (mats[b][0], b, mats[s][0], s))
+                return
+
+
 def names():
     return sorted(RECIPES)
 

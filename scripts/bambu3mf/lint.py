@@ -122,4 +122,20 @@ def lint(job, cfg, objs, res):
                        "(brim_object_gap) with brim_type = %s%s." % (
                            ob.name, slot, job.filaments[slot - 1]["preset"], ftype, gap, btype,
                            ", so this applies if Studio adds a brim" if auto else ""))
+
+    # Rule 8. Abrasive filament without a stated hardened nozzle (DECISIONS 121: a warning in every job, never a stop).
+    # Fields: required_nozzle_HRC (PrintConfig.cpp), or a filament_type ending in -CF / -GF (ABS-GF and ASA-CF have HRC 3 in the presets).
+    # No preset holds the nozzle, so the job key nozzle_material states it (support_recipes.json "abrasive").
+    # shortcut: every filament slot counts, used or not (an unused CF slot triggers it); upgrade when lint gets the used set
+    from .recipes import SUPPORT
+    ab = SUPPORT["abrasive"]
+    nm = getattr(job, "nozzle_material", None)
+    if nm != "hardened_steel":
+        for i in range(n):
+            ftype = str(_slot(cfg, "filament_type", i, n, vf) or "")
+            hrc = _num(_slot(cfg, "required_nozzle_HRC", i, n, vf))
+            if (hrc is not None and hrc >= ab["min_hrc"]) or ftype.upper().endswith(tuple(ab["type_suffixes"])):
+                out.append(("lint: filament %d (%s) needs a hardened nozzle; the job says stainless_steel. The nozzle will wear." if nm else
+                            "lint: filament %d (%s) needs a hardened nozzle. Set nozzle_material = \"hardened_steel\" if your nozzle is hardened.")
+                           % (i + 1, ftype))
     return out

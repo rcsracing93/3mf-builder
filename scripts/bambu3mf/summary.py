@@ -103,6 +103,9 @@ def format_summary(job, s):
         L.append("  Wipe tower: x %s, y %s (plate 1)" % (cfg["wipe_tower_x"][0], cfg["wipe_tower_y"][0]))
         mx = max(t[i][j] for i in range(n) for j in range(n) if i != j)
         L.append("  Largest single purge %.2f g. Mode: %s" % (mx, job.purge))
+    if getattr(job, "support_lines", None):
+        L.append("")
+        L += job.support_lines
     for w in s.warnings:
         L.append("")
         L.append("warning: " + w)
@@ -182,6 +185,8 @@ def format_summary_md(job, s, slice_info=None):
         L += ["## Calibration print", "", "- Type: %s (%d object%s)" % (cal["type"], len(cal["objects"]), "" if len(cal["objects"]) == 1 else "s")]
         L += ["- %s: %s" % (k, _info(v)) for k, v in sorted((cal.get("info") or {}).items())]
         L += ["- Validated, not print-tested.", ""]
+    if getattr(job, "support_lines", None):
+        L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
     L += ["## Layer G-code", ""]
     if job.layer_gcode:
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):
