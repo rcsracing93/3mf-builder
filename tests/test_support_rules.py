@@ -170,6 +170,16 @@ try:
     f = vfind(r["path"], "R43")
     check("(t) top 0 with a raft and bottom 0.24: no raft or bottom rounding line",
           r["ok"] and not any(("raft support gap" in x or "bottom support gap" in x) for x in f + r["warnings"]), text(r) if not r["ok"] else f)
+    # (t) a foreign file: top 0, an interface slot, a part extruder (3) above the filament count (2): no crash in the fuses check
+    m = os.path.join(tmp, "t3.3mf")
+    if r["exists"]:
+        with zipfile.ZipFile(r["path"]) as zi, zipfile.ZipFile(m, "w", zipfile.ZIP_DEFLATED) as zo:
+            for i in zi.infolist():
+                d = zi.read(i.filename)
+                zo.writestr(i, d.replace(b'key="extruder" value="1"', b'key="extruder" value="3"') if i.filename == "Metadata/model_settings.config" else d)
+    f = vfind(m, "R42")                                 # a crash in check_support is an R42 "malformed" finding (_guarded)
+    check("(t) part extruder 3 of 2 filaments, top 0, interface slot: R42/R43 run (no KeyError)",
+          f != ["(no file)"] and not any("malformed" in x for x in f), f)
     # (u) by-object plate, 2 objects (no tower), support-interface (independent off), top 0.24: R43 rounding
     r = run(job([PLA, PETG], SI + "support_top_z_distance = 0.24\nprint_sequence = \"by object\"\n", 'recipe = "support-interface"', [(SHELF, 1), (CUBE, 1)]))
     f = vfind(r["path"], "R43")

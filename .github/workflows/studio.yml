@@ -18,7 +18,7 @@ jobs:
           - version: "2.9.2"
             tag: v02.09.02.62
             asset: BambuStudio_ubu24-v02.09.02.62-20261124164959.AppImage
-          - version: "2.9.2.65"         # slice only: bottom support gap 0 means "no gap" from this build (support_t4, T16)
+          - version: "2.9.2.65"         # slice checks only (no mutation, CLI, round trip): bottom support gap 0 means "no gap" from this build (support_t4, T16)
             tag: v02.09.02.65
             asset: BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage
             slice_only: true

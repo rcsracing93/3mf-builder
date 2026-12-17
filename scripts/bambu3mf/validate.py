@@ -805,7 +805,7 @@ def check_support(pkg, rep, cfg):
                     if abs(e - g) > 1e-6:
                         rep.err("R43", "plate %d" % k, "%s%s: %s support gap %.2f mm prints as %.2f mm (Studio rounds support gaps to whole layers %s)." % (
                             name, where, g_name, g, e, why), cls=modes.KEEP, keys=["gap"])
-            if top == 0 and all(not sif or recipes.same_material(mats[sif], mats[b]) for b in parts):
+            if top == 0 and all(not sif or recipes.same_material(mats[sif], mats[b]) for b in parts if b in mats):
                 rep.err("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
                         cls=modes.KEEP, keys=["gap"])
             if bottom == 0 and top > 0:

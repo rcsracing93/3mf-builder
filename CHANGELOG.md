@@ -26,7 +26,7 @@ is print-tested. A small test print is offered, never required.
 
 ### Tests and CI
 - A support G-code grader (`tests/support_check.py`, G1-G6) runs in the real-slicer tests, in `forward_check.py` (new `--jobs` for job
-  files outside examples/) and in CI for four probe jobs; CI slices on Linux Bambu Studio 2.9.2.65 too (slice only).
+  files outside examples/) and in CI for four probe jobs; CI slices on Linux Bambu Studio 2.9.2.65 too (the slice checks; no mutation or round-trip steps).
 
 ### Files
 - Every 2.0.0-alpha.1 example builds byte-identical to 2.0.0-alpha.1.
