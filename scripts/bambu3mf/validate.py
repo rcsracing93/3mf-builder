@@ -766,7 +766,8 @@ def check_support(pkg, rep, cfg):
                 continue
             parts = wipetower.plate_filaments(cfg_off, [{"meta": dict(om, **off), "parts": ob["parts"]}]) | range_fil.get(k, set())
             sif, sf = int(_num(get("support_interface_filament"))), int(_num(get("support_filament")))
-            sif, sf = (sif if 0 <= sif <= n else 1), (sf if 0 <= sf <= n else 1)
+            sif, sf = max(sif, 0), max(sf, 0)                    # a negative slot is no slot (plate_filaments ignores it)
+            sif, sf = (sif if sif <= n else 1), (sf if sf <= n else 1)
             # (3) the interface slot is not a part filament
             if sif and sif in parts:
                 rep.err("R42", "plate %d" % k, "%s: the support interface filament %d (%s) also prints the part. Choose a support_interface_filament "
@@ -777,7 +778,7 @@ def check_support(pkg, rep, cfg):
             checks += [(sf, "base", True)] if sf else []
             if sif and not not_for_body:
                 checks.append((sif, "base", True))
-            for body in sorted(parts):
+            for body in sorted(b for b in parts if b in mats):      # a part slot above n is R27's finding, not a pair
                 for s, role, as_base in checks:
                     if s == body or s in parts or mats[s] == mats[body] or pair_ok(mats[body], mats[s], as_base):
                         continue
@@ -792,8 +793,9 @@ def check_support(pkg, rep, cfg):
             why = "when the prime tower is on" if tower else "when independent_support_layer_height is off"
             layers = [("", _num(get("layer_height"), 0.2))]
             layers += [(" (height range %s-%s mm)" % (_g(lo), _g(hi)), _num(o.get("layer_height"), 0)) for lo, hi, o in ranges.get(ob.get("wid"), [])]
-            gaps = [("top", top), ("bottom", bottom)]
-            if _num(get("raft_layers")) > 0:
+            # top gap 0: Studio prints the bottom and raft gaps at 0 too (Slicing.cpp [S10], research R1), so only the top gap is checked
+            gaps = [("top", top), ("bottom", bottom)] if top > 0 else [("top", top)]
+            if top > 0 and _num(get("raft_layers")) > 0:
                 gaps.append(("raft", _num(get("raft_contact_distance"))))
             for where, lh in layers:
                 for g_name, g in gaps:

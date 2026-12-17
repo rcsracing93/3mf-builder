@@ -147,7 +147,7 @@ def check_support(job, raw, chk):
         return
     if not _on(job.settings.get("enable_support")):
         return
-    # shortcut: the hint reads the job's part filaments, not the geometry or the finished file (it cannot see an overhang); upgrade with RC2/RC3
+    # shortcut: the hint reads the job's part filaments, not the geometry or the finished file (it cannot see an overhang); upgrade when the builder reads overhangs from the meshes
     for s in ([sif] if sif else [s for s in mats if s not in parts]):
         for b in parts:
             if b != s and b in mats and s in mats and _allowed_with(mats[b][0], mats[s][0]):

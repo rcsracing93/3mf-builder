@@ -178,13 +178,13 @@ def checks_292(raw, f3mf, gcodes):
     return out
 
 
-def file_copy(path):
-    """A copy of a job file outside examples/ (--jobs) in a new temp folder, the studio line removed (auto) and mesh paths made absolute
-    to the job's own folder, as job_copy does for an example."""
+def file_copy(path, where):
+    """A copy of a job file outside examples/ (--jobs) in a new folder under `where` (the run's temp folder, removed at the end), the
+    studio line removed (auto) and mesh paths made absolute to the job's own folder, as job_copy does for an example."""
     src = os.path.dirname(path)
     text = re.sub(r'(?m)^studio\s*=.*\n', "", open(path, encoding="utf-8").read())
     text = re.sub(r'(?m)^(\s*mesh\s*=\s*)"([^"]*)"', lambda m: m.group(1) + '"%s"' % os.path.normpath(os.path.join(src, m.group(2))).replace("\\", "/"), text)
-    dst = os.path.join(tempfile.mkdtemp(prefix="forward_job_"), os.path.basename(path))
+    dst = os.path.join(tempfile.mkdtemp(prefix="forward_job_", dir=where), os.path.basename(path))
     with open(dst, "w", encoding="utf-8") as fh:
         fh.write(text)
     return dst
@@ -311,7 +311,7 @@ def main(argv):
 
     def one(ex):
         name = os.path.basename(ex)[:-5]
-        j = job_copy(ROOT, ex, None) if not os.path.isabs(ex) else file_copy(ex)
+        j = job_copy(ROOT, ex, None) if not os.path.isabs(ex) else file_copy(ex, tmp)
         out = os.path.join(tmp, name + ".3mf")
         cmd = [sys.executable, "-I", os.path.join(ROOT, "scripts", "build_bambu_3mf.py"), j, "--out", out, "--slice-check", "--studio-path", exe]
         try:

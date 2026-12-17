@@ -86,5 +86,13 @@ for rule, texts in (("R42", ("soft TPU", "not on the builder's P1S list", "inter
     for t in texts:
         check("rules.md %s: %r" % (rule, t), row is not None and t in row.group(1))
 
+# 7. every source tag the support docs and messages cite ([W6], [W8, W9], [S10]) is a key of the data file's `sources` (NOTE-P7 fix 3)
+sec = re.search(r"^### Support recipes\n(.*?)(?=^## )", jf, re.S | re.M)
+cited = sec.group(1) if sec else ""
+cited += read("scripts", "bambu3mf", "validate.py") + read("scripts", "bambu3mf", "recipes.py") + rules
+tags = sorted({t for grp in re.findall(r"\[((?:[SWAVFRO]\d+)(?:, [SWAVFRO]\d+)*)\]", cited) for t in grp.split(", ")})
+missing = [t for t in tags if t not in recipes.SUPPORT["sources"]]
+check("every cited source tag is in support_recipes.json sources (%d tags)" % len(tags), tags and not missing, missing)
+
 print("\n%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)

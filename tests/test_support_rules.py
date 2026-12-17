@@ -157,6 +157,11 @@ try:
     f = vfind(r["path"], "R43")
     check("(t) support-tree with a top 0 override: R43 'fuses'", any("top support gap 0 with the part's own filament: the support fuses to the part." in x for x in f), f)
     check("(t) the fuses line is a build warning", any("fuses" in w for w in r["warnings"]), text(r))
+    # (t) top gap 0 (support-interface, rounding on): Studio prints raft and bottom gap 0, so no raft or bottom rounding line (NOTE-P7 fix 1)
+    r = run(job([PLA, PETG], SI + "raft_layers = 2\nsupport_bottom_z_distance = 0.24\n", 'recipe = "support-interface"'))
+    f = vfind(r["path"], "R43")
+    check("(t) top 0 with a raft and bottom 0.24: no raft or bottom rounding line",
+          r["ok"] and not any(("raft support gap" in x or "bottom support gap" in x) for x in f + r["warnings"]), text(r) if not r["ok"] else f)
     # (u) by-object plate, 2 objects (no tower), support-interface (independent off), top 0.24: R43 rounding
     r = run(job([PLA, PETG], SI + "support_top_z_distance = 0.24\nprint_sequence = \"by object\"\n", 'recipe = "support-interface"', [(SHELF, 1), (CUBE, 1)]))
     f = vfind(r["path"], "R43")
