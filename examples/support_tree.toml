@@ -1,0 +1,18 @@
+studio  = "2.9.2"
+output  = "support_tree.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+# Tree support in the part's own filament, with Bambu's P1S values (see references/job-format.md, "Support recipes").
+# Not print-tested: a small test print is offered, never required.
+recipe = "support-tree"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+mesh = "data/shelf.stl"
+filament = 1

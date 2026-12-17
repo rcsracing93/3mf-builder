@@ -11,7 +11,9 @@ Every example is built with studio = "auto" and --slice-check, then sliced again
   - content: a temperature tower has each step temperature (M104) on its layer; a pause sits on the job's layer; a multi-colour job
     loads exactly the tools the job asks for, in order (M620 S<n>A, one load per stacked part); no two examples give the same G-code.
 Expectations come from the job FILE and the mesh files (tests/harness.py), never from the builder's output.
-Usage: python3 tests/forward_check.py [--studio-path PATH] [--report FILE] [--only name,name] [-j N]
+  - support jobs (a support recipe or enable_support): tests/support_check.py G1-G6, with the installed Studio as the slicing version.
+Usage: python3 tests/forward_check.py [--studio-path PATH] [--report FILE] [--only name,name] [-j N] [--jobs FILE ...]
+--jobs (last on the line) adds job files outside examples/, for example the graded support probe jobs tests/jobs/support_t2.toml.
 -j N runs N examples at a time (default: the CPU count); the report keeps the example order.
 Exit 0 when every example passed and at least one was checked."""
 import glob, hashlib, importlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
@@ -176,6 +178,18 @@ def checks_292(raw, f3mf, gcodes):
     return out
 
 
+def file_copy(path):
+    """A copy of a job file outside examples/ (--jobs) in a new temp folder, the studio line removed (auto) and mesh paths made absolute
+    to the job's own folder, as job_copy does for an example."""
+    src = os.path.dirname(path)
+    text = re.sub(r'(?m)^studio\s*=.*\n', "", open(path, encoding="utf-8").read())
+    text = re.sub(r'(?m)^(\s*mesh\s*=\s*)"([^"]*)"', lambda m: m.group(1) + '"%s"' % os.path.normpath(os.path.join(src, m.group(2))).replace("\\", "/"), text)
+    dst = os.path.join(tempfile.mkdtemp(prefix="forward_job_"), os.path.basename(path))
+    with open(dst, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return dst
+
+
 def content_checks(name, jobfile, gcodes, f3mf=None):
     """[(check name, ok, detail)] from the job file. An expectation that cannot be made from the job is a FAIL, never a skip."""
     with open(jobfile, "rb") as fh:
@@ -188,6 +202,13 @@ def content_checks(name, jobfile, gcodes, f3mf=None):
         res = recipe_check.checks(raw, f3mf, gcodes)
         out += [("recipe: %s" % n, ok, d) for n, ok, d in res] or [("recipe", False, "measured nothing (NOT CHECKED)")]
     st_ = raw.get("settings") or {}
+    from bambu3mf import recipes
+    given = raw.get("recipe")
+    if f3mf and (any(r in recipes.SUPPORT["recipes"] for r in ([given] if isinstance(given, str) else list(given or [])))
+                 or str(st_.get("enable_support", "")).lower() in ("1", "true")):
+        import support_check                                  # G1-G6; the bottom-gap expectation needs the installed (slicing) Studio
+        res = support_check.checks(raw, f3mf, gcodes, studio_detect.detect(), root)
+        out += [("support: %s" % n, ok, d) for n, ok, d in res] or [("support", False, "measured nothing (NOT CHECKED)")]
     if f3mf and ("brim_object_gap" in st_ or "brim_type" in st_):
         import brim_check                                     # brim keys in the G-code; the PETG brim lint text in the summary file
         res = brim_check.checks(raw, f3mf, gcodes)
@@ -281,14 +302,16 @@ def main(argv):
         return 1
     examples = harness.list_examples()
     examples = [ex for ex in examples if not only or ex[:-5] in only]
+    # --jobs FILE ...: more job files (the graded support probe jobs), checked like the examples; absolute paths in the list
+    examples += [os.path.abspath(a) for a in argv[argv.index("--jobs") + 1:] if not a.startswith("-")] if "--jobs" in argv else []
     skipped = [ex for ex in examples if not needs(os.path.join(ROOT, "examples", ex), choice.version)]
     examples = [ex for ex in examples if ex not in skipped]           # an example for a newer Studio than the build target
     lines += ["SKIP %s (the example is for Studio %s and newer)" % (ex[:-5], pinned(os.path.join(ROOT, "examples", ex))) for ex in skipped]
     t_all = time.time()
 
     def one(ex):
-        name = ex[:-5]
-        j = job_copy(ROOT, ex, None)
+        name = os.path.basename(ex)[:-5]
+        j = job_copy(ROOT, ex, None) if not os.path.isabs(ex) else file_copy(ex)
         out = os.path.join(tmp, name + ".3mf")
         cmd = [sys.executable, "-I", os.path.join(ROOT, "scripts", "build_bambu_3mf.py"), j, "--out", out, "--slice-check", "--studio-path", exe]
         try:

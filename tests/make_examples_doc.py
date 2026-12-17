@@ -44,11 +44,15 @@ ABOUT = {
                  "(132.6 to 397.8 mm/s). Each flow is engraved on a front tab. Validated, not print-tested.",
     "clips_two_colors": "Six small parts on one plate (Studio 2.9.2): three in black PETG, three in white PETG, 4 walls and gyroid 20% for all, written as changed settings so Studio keeps them.",
     "petg_brim_lint": "PETG HF with an outer brim and a 0.1 mm brim gap. The builder prints a lint warning on purpose: PETG fuses to a tight brim, set `brim_object_gap = 0.25`. The warning never blocks the build.",
+    "support_interface": "The `support-interface` recipe (Studio 2.9.2): tree support in PLA with only the contact layers in PETG and a zero top gap, Bambu's "
+                         "own pairing. The interface slot is set with `support_interface_filament`. See references/job-format.md, \"Support recipes\". "
+                         "Validated, not print-tested.",
+    "support_tree": "The `support-tree` recipe (Studio 2.9.2): tree support in the part's own filament with Bambu's P1S values. Validated, not print-tested.",
 }
 ORDER = ["single_p1s", "single_p1p", "single_a1", "single_x1c", "p1s_generic_pla", "colors_2", "colors_4", "colors_8", "modifier_negative",
          "inlay_no_penetration", "seam_headroom", "multi_plate", "pause", "per_object_settings", "height_ranges", "purge_matrix",
          "effect_plate", "ledger_spool", "temperature_tower", "calibration_tower", "calib_flow", "calib_pa", "calib_mvs", "calib_tolerance",
-         "recipe_visible_face", "petg_brim_lint", "clips_two_colors"]
+         "recipe_visible_face", "support_tree", "support_interface", "petg_brim_lint", "clips_two_colors"]
 
 
 def render():

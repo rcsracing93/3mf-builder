@@ -22,6 +22,8 @@ Checks per job (names follow the design review):
   T5b the settings, colors and presets the job file asks for are in the G-code with the job's value; T10p pauses sit on the layer asked for
   T15 height ranges: every layer inside a range has the range's height, the layers away from the ranges the base height, and Studio's
       re-save keeps the ranges
+  T16 support jobs (a support recipe or enable_support): tests/support_check.py G1-G6 on the G-code
+  T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
@@ -66,6 +68,20 @@ def read_result(outdir):
 
 
 
+
+
+T2_ALLOW = {"support_t2": {"R43"}, "support_t4": {"R43"}, "support_t6": {"R43"}}   # design 2.0a2 5.3: these probe jobs fire R43 by design
+
+
+def t2_result(name, findings):
+    """(ok, detail) for T2: no strict finding, or for a T2_ALLOW job exactly its expected rules (each present, no other rule)."""
+    want = T2_ALLOW.get(name, set())
+    got = {f.rule for f in findings}
+    ok = got == want
+    detail = "validator findings: %d%s" % (len(findings), (": " + "; ".join("%s %s" % (f.rule, f.msg[:60]) for f in findings[:3])) if findings else "")
+    if want:
+        detail += "; expected rules %s, missing %s, other %s" % (sorted(want), sorted(want - got) or "none", sorted(got - want) or "none")
+    return ok, detail
 
 
 def raw_job(path):
@@ -147,8 +163,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
     if tamper:
         tamper(f3)
     findings = validate.validate(f3, mode="strict", privacy=True).findings
-    errors = [f for f in findings if f.level == "error"]
-    rep.add(name, "T2", not findings, "validator findings: %d%s" % (len(findings), (": " + "; ".join("%s %s" % (f.rule, f.msg[:60]) for f in findings[:3])) if findings else ""))
+    rep.add(name, "T2", *t2_result(name, findings))
     nplates = H.job_plates(raw)                     # from the job file, not from the builder
     n = len(job.filaments)
     root = os.path.dirname(os.path.abspath(jobfile))
@@ -271,6 +286,15 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         else:
             res.append((False, kept))
         rep.add(name, "T15", all(x for x, _ in res), " | ".join(d for _, d in res))
+
+    # T16 support: G1-G6 from the job file, the recipe data and the meshes (tests/support_check.py)
+    from bambu3mf import recipes
+    given = raw.get("recipe")
+    if any(r in recipes.SUPPORT["recipes"] for r in ([given] if isinstance(given, str) else list(given or []))) or \
+            str((raw.get("settings") or {}).get("enable_support", "")).lower() in ("1", "true"):
+        import support_check
+        res = support_check.checks(raw, f3, g_all, version, root)
+        rep.add(name, "T16", bool(res) and all(ok for _n, ok, _d in res), " | ".join("%s %s: %s" % ("ok" if ok else "FAIL", n, d) for n, ok, d in res))
 
     # T12 other Studio: same checks that need no second run configuration
     if other:

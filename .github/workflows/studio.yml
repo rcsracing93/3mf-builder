@@ -18,6 +18,10 @@ jobs:
           - version: "2.9.2"
             tag: v02.09.02.62
             asset: BambuStudio_ubu24-v02.09.02.62-20261124164959.AppImage
+          - version: "2.9.2.65"         # slice only: bottom support gap 0 means "no gap" from this build (support_t4, T16)
+            tag: v02.09.02.65
+            asset: BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage
+            slice_only: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,13 +46,20 @@ jobs:
       - name: Slice every example and grade the G-code (T2-T11, T13, T14; T12, the other-version check, runs locally with --other-studio-dir)
         id: slice
         run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report slice-report.json --work slice-work
+      - name: The four graded support probe jobs (T16 support checks G1-G6; T2 expects R43 for support_t2, support_t4, support_t6)
+        if: always() && steps.slice.outcome != 'skipped'
+        run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report slice-report-support.json --work support-work --jobs tests/jobs/support_t2.toml tests/jobs/support_t3.toml tests/jobs/support_t4.toml tests/jobs/support_t6.toml
       - name: Pictures of what Studio sliced (top and front view per example)
+        if: ${{ !matrix.slice_only }}
         run: python3 tests/make_gallery.py slice-work --out gallery
       - name: Mutation test - the harness must fail on 5 broken files and 3 broken loads of a good example
+        if: ${{ !matrix.slice_only }}
         run: python3 tests/studio_mutation.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report mutation-report.json
       - name: --slice-check and --studio-path through this Studio
+        if: ${{ !matrix.slice_only }}
         run: python3 tests/studio_cli.py --studio-dir studio/squashfs-root
       - name: Round trip through three Studio saves (G1-G4)
+        if: ${{ !matrix.slice_only }}
         run: python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root
       - name: Same examples, files built for 2.9.1 (only meaningful in Studio 2.9.1)
         if: matrix.version == '2.9.1'

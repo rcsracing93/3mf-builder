@@ -1371,6 +1371,111 @@ Plates
   plate 1: Block x1, 20 x 20 x 20 mm; Part 1 (filament 1)
 ```
 
+## support_tree
+
+The `support-tree` recipe (Studio 2.9.2): tree support in the part's own filament with Bambu's P1S values. Validated, not print-tested.
+
+Job (`examples/support_tree.toml`):
+
+```toml
+studio  = "2.9.2"
+output  = "support_tree.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+# Tree support in the part's own filament, with Bambu's P1S values (see references/job-format.md, "Support recipes").
+# Not print-tested: a small test print is offered, never required.
+recipe = "support-tree"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+mesh = "data/shelf.stl"
+filament = 1
+```
+
+Builder summary:
+
+```
+  Bambu Studio 2.9.2.62 | Bambu Lab P1S 0.4 nozzle | 0.20mm Standard @BBL X1C
+  Plate type: Cool Plate
+  Walls 2, infill 15% rectilinear, layer 0.2 mm
+
+Filaments
+  1  #2060C0  Bambu PLA Basic @BBL P1S 0.4 nozzle  nozzle 220 C  flow 0.98
+
+Plates
+  plate 1: Shelf x1, 24 x 12 x 11 mm; Part 1 (filament 1)
+
+recipe support-tree: not print-tested. A small test print is offered, never required.
+```
+
+## support_interface
+
+The `support-interface` recipe (Studio 2.9.2): tree support in PLA with only the contact layers in PETG and a zero top gap, Bambu's own pairing. The interface slot is set with `support_interface_filament`. See references/job-format.md, "Support recipes". Validated, not print-tested.
+
+Job (`examples/support_interface.toml`):
+
+```toml
+studio  = "2.9.2"
+output  = "support_interface.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+plate_type = "Textured PEI Plate"     # PETG in slot 2: Studio refuses PETG on the default Cool Plate
+
+# Bambu's zero-gap interface: the support body in PLA, only the contact layers in PETG (see references/job-format.md,
+# "Support recipes"). Not print-tested: a small test print is offered, never required.
+recipe = "support-interface"
+
+[settings]
+support_interface_filament = 2        # the interface slot (this recipe needs it)
+
+[[filament]]                          # slot 1: the part and the support body
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[filament]]                          # slot 2: the interface only
+preset = "Bambu PETG HF @BBL P1S 0.4 nozzle"
+color = "#F0F0F0"
+
+[[object]]
+name = "Shelf"
+[[object.part]]
+mesh = "data/shelf.stl"
+filament = 1
+```
+
+Builder summary:
+
+```
+  Bambu Studio 2.9.2.62 | Bambu Lab P1S 0.4 nozzle | 0.20mm Standard @BBL X1C
+  Plate type: Textured PEI Plate
+  Walls 2, infill 15% rectilinear, layer 0.2 mm
+
+Filaments
+  1  #2060C0  Bambu PLA Basic @BBL P1S 0.4 nozzle  nozzle 220 C  flow 0.98
+  2  #F0F0F0  Bambu PETG HF @BBL P1S 0.4 nozzle  nozzle 245 C  flow 0.95
+
+Plates
+  plate 1: Shelf x1, 24 x 12 x 11 mm; Part 1 (filament 1)
+
+Purge per color change, grams (from filament in the row to filament in the column; approximate)
+             1       2
+    1        -    0.69
+    2     0.30       -
+  Wipe tower: x 165, y 220.697 (plate 1)
+  Largest single purge 0.69 g. Mode: auto
+
+recipe support-interface: Open the door [W6].
+recipe support-interface: not print-tested. A small test print is offered, never required.
+
+warning: [[filament]] #2: no part uses this slot. It stays in the project (purge volume is still counted).
+```
+
 ## petg_brim_lint
 
 PETG HF with an outer brim and a 0.1 mm brim gap. The builder prints a lint warning on purpose: PETG fuses to a tight brim, set `brim_object_gap = 0.25`. The warning never blocks the build.
