@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "data_version": "2.0.0-alpha.2",
+  "research": "SUPPORT-RESEARCH-2.0.md v2.1",
+  "sources": {
+    "S4": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/resources/profiles/BBL/filament/support_recommended_params.json",
+    "S7": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/libslic3r/SupportRecommendedParams.cpp",
+    "S8": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/slic3r/GUI/SupportComboAdvisor.cpp",
+    "S9": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/slic3r/GUI/ConfigManipulation.cpp",
+    "S11": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/libslic3r/Print.cpp",
+    "S12": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/libslic3r/Support/SupportParameters.hpp",
+    "S14": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/resources/profiles/BBL/process/fdm_process_common.json",
+    "W1": "https://wiki.bambulab.com/en/software/bambu-studio/support",
+    "W2": "https://wiki.bambulab.com/i/241",
+    "W4": "https://wiki.bambulab.com/en/filament-acc/filament/pva-printing-guide",
+    "W5": "https://wiki.bambulab.com/en/filament-acc/filament/support-for-abs",
+    "W6": "https://wiki.bambulab.com/en/filament-acc/filament/pla-basic-and-petg-hf",
+    "A1": "https://all3dp.com/2/bambu-studio-support-settings-simply-explained/",
+    "A3": "https://bambuhub.net/articles/bambu-support-filament",
+    "V2": "https://www.youtube.com/watch?v=5VV2fbJ0apg",
+    "V3": "https://www.youtube.com/watch?v=t4FAOFV2NNE",
+    "V8": "https://www.youtube.com/watch?v=3rYGqWwOJF8"
+  },
+  "ids": {
+    "GFS00": "Support for PLA",
+    "GFS02": "Support for PLA",
+    "GFS05": "Support for PLA/PETG",
+    "GFS06": "Support for ABS",
+    "GFS01": "Support for PA/PET",
+    "GFS03": "Support for PA/PET"
+  },
+  "abrasive": { "min_hrc": 40, "type_suffixes": ["-CF", "-GF"] },
+  "recipes": {
+    "support-tree": {
+      "rc": ["RC1"],
+      "purpose": "Bambu's P1S tree support, one material.",
+      "mode": "same",
+      "settings": { "enable_support": true, "support_type": "tree(auto)", "support_style": "default",
+                    "max_bridge_length": 0, "independent_support_layer_height": true },
+      "leaves": {},
+      "by_layer_height": {},
+      "notes": {},
+      "sources": ["S14", "S12", "S11"],
+      "agreement": { "studio_fact": true, "field": 0 },
+      "verified": false
+    },
+    "support-critical": {
+      "rc": ["RC12"],
+      "purpose": "Tree support only under critical overhangs, one material.",
+      "mode": "same",
+      "settings": { "enable_support": true, "support_type": "tree(auto)", "support_critical_regions_only": true,
+                    "max_bridge_length": 0, "independent_support_layer_height": true },
+      "leaves": {},
+      "by_layer_height": {},
+      "notes": {},
+      "sources": ["S9", "S14", "W1", "A1", "V8"],
+      "agreement": { "studio_fact": true, "field": 1 },
+      "verified": false
+    },
+    "support-interface": {
+      "rc": ["RC4", "RC5", "RC6a", "RC6b"],
+      "purpose": "Bambu's zero-gap interface in a second filament; interface only.",
+      "mode": "interface",
+      "settings": { "enable_support": true, "support_type": "tree(auto)", "support_style": "tree_hybrid",
+                    "support_filament": 0, "support_interface_not_for_body": true, "support_top_z_distance": 0,
+                    "support_interface_spacing": 0, "support_interface_pattern": "rectilinear_interlaced",
+                    "thick_bridges": false, "independent_support_layer_height": false, "max_bridge_length": 0 },
+      "leaves": {},
+      "by_layer_height": {},
+      "notes": { "PLA<PETG": "Open the door [W6].",
+                 "PETG<PLA": "Open the door [W6]. Large flat interface areas can stick less [W6]." },
+      "sources": ["S4", "S8", "S12", "W1", "W2", "W6"],
+      "agreement": { "studio_fact": true, "field": 4 },
+      "verified": false,
+      "differs_from_studio": { "support_style": "Studio leaves default; it resolves to tree_hybrid with top Z 0 [S12]." }
+    },
+    "support-tpu": {
+      "rc": [],
+      "purpose": "Soft TPU (95A and softer), one filament on the external spool: support-tree with the TPU note.",
+      "mode": "same",
+      "settings": { "enable_support": true, "support_type": "tree(auto)", "support_style": "default",
+                    "max_bridge_length": 0, "independent_support_layer_height": true },
+      "leaves": {},
+      "by_layer_height": {},
+      "notes": { "always": "TPU on TPU welds: the support is hard to remove [research 8.1]." },
+      "sources": ["S14", "S12", "S11", "V2", "V3"],
+      "agreement": { "studio_fact": false, "field": 2 },
+      "verified": false
+    }
+  },
+  "pairs": {
+    "allowed": [
+      { "body": ["PLA", "PLA-CF"], "with": "Support for PLA", "mode": "interface", "recipe": "support-interface", "sources": ["W1", "W2"] },
+      { "body": ["PLA", "PLA-CF"], "with": "Support for PLA/PETG", "mode": "interface", "recipe": "support-interface", "sources": ["W1", "W2"] },
+      { "body": ["PLA"], "with": "PETG", "mode": "interface", "recipe": "support-interface", "sources": ["W6", "S4"] },
+      { "body": ["PETG", "PETG-CF"], "with": "Support for PLA/PETG", "mode": "interface", "recipe": "support-interface", "sources": ["W1", "W2"] },
+      { "body": ["PETG"], "with": "PLA", "mode": "interface", "recipe": "support-interface", "sources": ["W6", "S4"] },
+      { "body": ["PLA", "PLA-CF"], "with": "PVA", "mode": "full", "recipe": null, "sources": ["W1", "W2", "W4", "S4"] },
+      { "body": ["ABS"], "with": "Support for ABS", "mode": "interface", "recipe": null, "sources": ["W5", "A3"] },
+      { "body": ["PA-CF", "PA-GF", "PA6-CF"], "with": "Support for PA/PET", "mode": "interface", "recipe": null, "sources": ["W1", "W2"] },
+      { "body": ["TPU-AMS"], "with": "PLA", "mode": "full", "recipe": null, "sources": ["S4"] }
+    ],
+    "refuse": [
+      { "body": ["ABS", "ASA", "PC", "PA-CF"], "with": "Support for PLA", "why": "A PLA-based support filament under this body can clog the extruder or nozzle.", "sources": ["W1"] },
+      { "body": ["ABS", "ASA", "PC", "PA-CF"], "with": "Support for PLA/PETG", "why": "A PLA-based support filament under this body can clog the extruder or nozzle.", "sources": ["W1"] },
+      { "body": ["PLA", "PETG"], "with": "Support for PA/PET", "why": "Support for PA/PET under PLA or PETG can clog the extruder or nozzle.", "sources": ["W1"] },
+      { "body": ["PETG", "PETG-CF"], "with": "Support for PLA", "why": "Support for PLA is for PLA only.", "sources": ["W1", "W2", "A3"] },
+      { "body": ["PETG"], "with": "PVA", "why": "Sources disagree on PVA under PETG.", "sources": ["A3"] }
+    ]
+  }
+}

@@ -465,6 +465,67 @@ A quick look at fit or shape. Not for a final part.
 
 The example `examples/recipe_visible_face.toml` uses `visible-face` and changes one key.
 
+### Support recipes
+
+Four recipes turn support on. Their data is in `scripts/bambu3mf/data/support_recipes.json`, with the sources of each value. One support
+recipe per job; a support recipe and a setting recipe go together. No support recipe is print-tested.
+
+#### `support-tree`
+
+Bambu's P1S tree support, one material. The interface and gap keys stay at the preset values.
+
+| Key | Value | Why |
+|---|---|---|
+| `enable_support` | `true` | Support on. |
+| `support_type` | `"tree(auto)"` | The P1S preset value. |
+| `support_style` | `"default"` | Studio picks the tree style. An explicit organic style with height ranges is a slice error (Print.cpp). |
+| `max_bridge_length` | `0` | The preset value: tree support under every bridge. |
+| `independent_support_layer_height` | `true` | The preset value. Studio turns it off itself while the prime tower is on. |
+
+#### `support-critical`
+
+Tree support only under critical overhangs, one material. Studio allows this for tree(auto) only.
+
+| Key | Value | Why |
+|---|---|---|
+| `enable_support` | `true` | Support on. |
+| `support_type` | `"tree(auto)"` | `support_critical_regions_only` works with tree(auto) only (ConfigManipulation.cpp). |
+| `support_critical_regions_only` | `true` | Support only where the part cannot print without it. |
+| `max_bridge_length` | `0` | As `support-tree`. |
+| `independent_support_layer_height` | `true` | As `support-tree`. |
+
+#### `support-interface`
+
+Bambu's zero-gap interface: a second filament prints only the interface layers. Set the interface slot in `[settings]`:
+`support_interface_filament = 2`.
+
+| Key | Value | Why |
+|---|---|---|
+| `enable_support` | `true` | Support on. |
+| `support_type` | `"tree(auto)"` | As Studio's support table. |
+| `support_style` | `"tree_hybrid"` | Studio prints hybrid anyway with top gap 0; written so it shows in the G-code. |
+| `support_filament` | `0` | The base prints in the part's filament. |
+| `support_interface_not_for_body` | `true` | The interface filament prints only the interface. |
+| `support_top_z_distance` | `0` | No gap: the two materials do not bond. |
+| `support_interface_spacing` | `0` | A closed interface face. |
+| `support_interface_pattern` | `"rectilinear_interlaced"` | As Studio's support table. |
+| `thick_bridges` | `false` | Thin bridges over the interface. |
+| `independent_support_layer_height` | `false` | As Studio's support table. |
+| `max_bridge_length` | `0` | As `support-tree`. |
+
+#### `support-tpu`
+
+Soft TPU (95A and softer) as the one filament, on the external spool. The keys and values are those of `support-tree`: no source gives
+other support values for TPU. TPU on TPU welds: the support is hard to remove.
+
+| Key | Value | Why |
+|---|---|---|
+| `enable_support` | `true` | Support on. |
+| `support_type` | `"tree(auto)"` | As `support-tree`. |
+| `support_style` | `"default"` | As `support-tree`. |
+| `max_bridge_length` | `0` | As `support-tree`. |
+| `independent_support_layer_height` | `true` | As `support-tree`. |
+
 ## Defaults that differ from Bambu's presets
 
 One: sparse infill is **Rectilinear**, not Grid. Grid crosses itself on every layer, so the nozzle drags over infill it just printed.

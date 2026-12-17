@@ -45,6 +45,35 @@ RECIPES = {
 }
 
 
+SUPPORT_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "support_recipes.json")
+
+
+def load_support(path=SUPPORT_DATA):
+    """The support recipe data (schema 1). A recipe with by_layer_height rows is refused."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    for name, r in data["recipes"].items():
+        if r.get("by_layer_height"):
+            # shortcut: no per-layer lookup in alpha.2, so no recipe may change a per-layer value; add the lookup with RC2 or RC11
+            raise ValueError("%s: recipe %s has by_layer_height rows; this builder has no per-layer lookup" % (path, name))
+    return data
+
+
+SUPPORT = load_support()
+RECIPES.update(SUPPORT["recipes"])           # the support recipes go through apply() like the others
+
+
+def material(filament_id, filament_type, is_support):
+    """Material name of a filament for the support pair table: the id table, then PVA, then any support filament, then the type."""
+    if filament_id in SUPPORT["ids"]:
+        return SUPPORT["ids"][filament_id]
+    if filament_type == "PVA":
+        return "PVA"
+    if is_support:
+        return "other support filament"
+    return filament_type
+
+
 def names():
     return sorted(RECIPES)
 
