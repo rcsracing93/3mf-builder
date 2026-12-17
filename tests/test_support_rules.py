@@ -141,6 +141,14 @@ try:
     check("(q2) PLA + Bambu PVA set by hand: builds, no R42", r["ok"] and not vfind(r["path"], "R42"), text(r) or vfind(r["path"], "R42"))
     r = run(job([PLA, PLA], SUP_ON + "support_filament = 2\n"))
     check("(r) PLA body + PLA support slot: builds, no R42", r["ok"] and not vfind(r["path"], "R42"), text(r) or vfind(r["path"], "R42"))
+    # (r2) "same material" reads a -CF / -GF type as its base material (DECISIONS 140): a CF body on its base material builds in a
+    #   recipe job (no JobError, no R42); PLA + PETG is still a pair (E5)
+    for body, base in (("Bambu PLA-CF @BBL X1C", PLA), ("Bambu PETG-CF @BBL X1C 0.4 nozzle", PETG)):
+        r = run(job([body, base], "support_filament = 2\n", 'recipe = "support-tree"'))
+        check("(r2) %s body + %s support, support-tree: builds, no R42" % (body.split(" @")[0], base.split(" @")[0]),
+              r["ok"] and not vfind(r["path"], "R42"), text(r) if not r["ok"] else vfind(r["path"], "R42"))
+    r = run(job([PLA, PETG], "support_filament = 2\n", 'recipe = "support-tree"'))
+    check("(r2) PLA body + PETG support, support-tree: still a pair (E5, no file)", refused_no_file(r, NOT_P1S), text(r))
     # (s) 2 filaments (tower on), top 0.24 at 0.20 layers: R43 rounding, also a build warning; 1 filament: none
     r = run(job([PLA, PLA], SUP_ON + "support_top_z_distance = 0.24\n", "", TWO))
     f = vfind(r["path"], "R43")

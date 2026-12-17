@@ -69,7 +69,7 @@ try:
         check("(a) %s: every source tag is in sources" % name, set(r["sources"]) <= tags, set(r["sources"]) - tags)
         check("(a) %s: by_layer_height empty" % name, r.get("by_layer_height", {}) == {}, r.get("by_layer_height"))
         check("(a) %s ships unverified (no print yet)" % name, r["verified"] is False)
-    check("(a) support-tpu carries the welds note", "TPU on TPU welds: the support is hard to remove [research 8.1]." in d["recipes"]["support-tpu"]["notes"].values(),
+    check("(a) support-tpu carries the welds note", "TPU on TPU welds: the support is hard to remove [V2, V3]." in d["recipes"]["support-tpu"]["notes"].values(),
           d["recipes"]["support-tpu"]["notes"])
     check("(a) support-tpu writes the same keys and values as support-tree", d["recipes"]["support-tpu"]["settings"] == d["recipes"]["support-tree"]["settings"])
     # the loader refuses a non-empty by_layer_height

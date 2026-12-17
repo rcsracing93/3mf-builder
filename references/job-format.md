@@ -482,7 +482,8 @@ recipe per job; a support recipe and a setting recipe go together, for example `
   `hint: recipe "support-interface" fits PLA (slot 1) with PETG (slot 2): Bambu's zero-gap interface. To use it, add recipe = "support-interface".`
 
 Support pairs (body, support filament) on the builder's P1S list. A pair with no recipe is allowed by hand (`[settings]`), with no finding.
-The same material as body and support is always allowed. Material names: the Bambu support filaments by `filament_id`
+The same material as body and support is always allowed; a `-CF` or `-GF` type counts as its base material (PLA-CF and PLA, PETG-CF
+and PETG are the same material; PLA and PETG are a pair). Material names: the Bambu support filaments by `filament_id`
 (Support for PLA, Support for PLA/PETG, Support for ABS, Support for PA/PET), then PVA, then any other support filament ("other support
 filament", for example Generic HIPS), then the `filament_type`.
 
@@ -576,7 +577,7 @@ door [W6]."; PETG body with PLA interface: "Open the door [W6]. Large flat inter
 #### `support-tpu`
 
 Soft TPU (95A and softer) as the one filament, on the external spool. The keys and values are those of `support-tree`: no source gives
-other support values for TPU. The summary reads: "TPU on TPU welds: the support is hard to remove [research 8.1]." Sunlu TPU 95A: use the
+other support values for TPU. The summary reads: "TPU on TPU welds: the support is hard to remove [V2, V3]." Sunlu TPU 95A: use the
 `Generic TPU` preset. A second used filament with soft TPU is refused in every job (E6), and `support-tpu` with a filament that is not
 soft TPU is refused when the job loads (E13).
 

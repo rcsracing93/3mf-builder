@@ -1,7 +1,6 @@
 {
   "schema": 1,
   "data_version": "2.0.0-alpha.2",
-  "research": "SUPPORT-RESEARCH-2.0.md v2.1",
   "sources": {
     "S4": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/resources/profiles/BBL/filament/support_recommended_params.json",
     "S7": "https://github.com/bambulab/BambuStudio/blob/v02.09.02.65/src/libslic3r/SupportRecommendedParams.cpp",
@@ -85,7 +84,7 @@
                     "max_bridge_length": 0, "independent_support_layer_height": true },
       "leaves": {},
       "by_layer_height": {},
-      "notes": { "always": "TPU on TPU welds: the support is hard to remove [research 8.1]." },
+      "notes": { "always": "TPU on TPU welds: the support is hard to remove [V2, V3]." },
       "sources": ["S14", "S12", "S11", "V2", "V3"],
       "agreement": { "studio_fact": false, "field": 2 },
       "verified": false

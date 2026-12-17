@@ -124,10 +124,10 @@ def lint(job, cfg, objs, res):
                            ", so this applies if Studio adds a brim" if auto else ""))
 
     # Rule 7. Support gap texts that depend on the Studio that slices (design 3.2, 3.3).
-    # Bottom gap 0: Slicing.cpp reads <= 0 as "use the top gap" up to 2.9.2.62 and < 0 from 2.9.2.65 (research [S10]). The installed
+    # Bottom gap 0: Slicing.cpp reads <= 0 as "use the top gap" up to 2.9.2.62 and < 0 from 2.9.2.65 ([S10]). The installed
     # Studio is job.studio_installed (studio_detect.detect(), once in every job, a pinned job too). Versions are written "2.9.2 build 65":
     # four numbers in a row read as an IP address to the privacy scan (summary._studio_text).
-    # Top gap 0 with a tree type and style default: Studio prints tree hybrid (SupportParameters.hpp, research [S12]).
+    # Top gap 0 with a tree type and style default: Studio prints tree hybrid (SupportParameters.hpp [S12]).
     from .recipes import SUPPORT, _one, _on
     if _on(cfg.get("enable_support")):
         top = _num(_one(cfg.get("support_top_z_distance")))

@@ -1,4 +1,4 @@
-"""Support checks G1-G6 on sliced G-code (design 2.0a2 section 5; research 10a). Called by tests/forward_check.py (content checks, real
+"""Support checks G1-G6 on sliced G-code (design 2.0a2 section 5). Called by tests/forward_check.py (content checks, real
 Studio on the Mac) and tests/studio_slice.py (T16, CI).
     checks(raw, f3mf, gcodes, version) -> [(name, ok, detail)]
 raw = the job TOML as a dict (mesh paths absolute, or `root` = the job's folder), f3mf = the built 3MF, gcodes = the sliced plate G-code
@@ -130,7 +130,7 @@ def _on(v):
 
 
 def _old_bottom(version):
-    """True when the slicing Studio reads bottom gap 0 as "use the top gap" (older than 2.9.2.65, research [S10]); None if unknown."""
+    """True when the slicing Studio reads bottom gap 0 as "use the top gap" (older than 2.9.2.65, Slicing.cpp [S10]); None if unknown."""
     if not version:
         return None
     p = [int(x) for x in str(version).split(".")]

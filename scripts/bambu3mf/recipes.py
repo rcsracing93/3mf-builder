@@ -78,6 +78,14 @@ def material(filament_id, filament_type, is_support):
     return filament_type
 
 
+def same_material(a, b):
+    """Same material for the support checks: a -CF or -GF type counts as its base (PLA-CF and PLA, PETG-CF and PETG; DECISIONS 140).
+    Every CF and GF filament_type in the vendored presets is written <base>-CF or <base>-GF."""
+    # shortcut: only the -CF and -GF suffixes are stripped (PLA-AERO, PA6-CF -> PA6, not PA); upgrade when a preset writes another form
+    base = lambda m: m[:-3] if isinstance(m, str) and m.endswith(("-CF", "-GF")) else m  # noqa: E731
+    return base(a) == base(b)
+
+
 def effective_gap(gap, layer, rounds):
     """The support gap Studio prints. rounds = prime tower on or independent_support_layer_height off: Slicing.cpp then rounds the gap to
     whole layers with std::round(gap / layer + 0.0001), and a gap above 0 never prints below one layer (DECISIONS 137, measured T6).
@@ -138,7 +146,7 @@ def check_support(job, raw, chk):
             chk.err("recipe", "support-tpu is for soft TPU (filament_type TPU) only, and %s. Use support-tree for other materials." % ", ".join(bad))
     if sup:
         name = sup[0]
-        # notes are keyed "<body><<interface>" (research 8.1: PETG body on a PLA interface sticks less on large flat areas)
+        # notes are keyed "<body><<interface>" (a PETG body on a PLA interface sticks less on large flat areas [W6])
         # shortcut: RC5's large flat interface area warning is a fixed note line, not a geometry check: it shows on every PETG body with
         #   a PLA interface; upgrade when the builder measures flat interface areas
         keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}

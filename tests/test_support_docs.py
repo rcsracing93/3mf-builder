@@ -94,5 +94,13 @@ tags = sorted({t for grp in re.findall(r"\[((?:[SWAVFRO]\d+)(?:, [SWAVFRO]\d+)*)
 missing = [t for t in tags if t not in recipes.SUPPORT["sources"]]
 check("every cited source tag is in support_recipes.json sources (%d tags)" % len(tags), tags and not missing, missing)
 
+# 8. no private file name in the shipped files: the support texts cite public source tags only, never the research file (DECISIONS 140)
+shipped = sorted(glob.glob(os.path.join(ROOT, "scripts", "bambu3mf", "*.py")) + glob.glob(os.path.join(ROOT, "scripts", "bambu3mf", "data", "*.json"))
+                 + glob.glob(os.path.join(ROOT, "references", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "*.md")) + [os.path.join(ROOT, "CHANGELOG.md")])
+hits = ["%s:%d" % (os.path.relpath(p, ROOT), i) for p in shipped for i, line in enumerate(open(p, encoding="utf-8"), 1)
+        if re.search(r"(?i)\bresearch\b|SUPPORT-RESEARCH", line)]
+check("no shipped file cites the research file (%d files)" % len(shipped), not hits, hits)
+check("support-tpu welds note cites public tags", "TPU on TPU welds: the support is hard to remove [V2, V3]." in recipes.SUPPORT["recipes"]["support-tpu"]["notes"].values())
+
 print("\n%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)

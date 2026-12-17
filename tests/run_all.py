@@ -14,7 +14,8 @@ SERIAL = {"test_validate_memory.py"}                                     # run a
 
 def run_one(t):
     t0 = time.time()
-    r = subprocess.run([sys.executable, "-I", os.path.join(H, t)], capture_output=True, text=True)
+    # through stub_run.py: studio_detect.detect returns None unless the test sets its own value (no test reads the real Studio)
+    r = subprocess.run([sys.executable, "-I", os.path.join(H, "stub_run.py"), os.path.join(H, t)], capture_output=True, text=True)
     return t, r, time.time() - t0
 
 

@@ -780,7 +780,7 @@ def check_support(pkg, rep, cfg):
                 checks.append((sif, "base", True))
             for body in sorted(b for b in parts if b in mats):      # a part slot above n is R27's finding, not a pair
                 for s, role, as_base in checks:
-                    if s == body or s in parts or mats[s] == mats[body] or pair_ok(mats[body], mats[s], as_base):
+                    if s == body or s in parts or recipes.same_material(mats[s], mats[body]) or pair_ok(mats[body], mats[s], as_base):
                         continue
                     why = next((r["why"] for r in refuse if mats[body] in r["body"] and r["with"] == mats[s]), "")
                     rep.err("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list.%s" % (
@@ -793,7 +793,7 @@ def check_support(pkg, rep, cfg):
             why = "when the prime tower is on" if tower else "when independent_support_layer_height is off"
             layers = [("", _num(get("layer_height"), 0.2))]
             layers += [(" (height range %s-%s mm)" % (_g(lo), _g(hi)), _num(o.get("layer_height"), 0)) for lo, hi, o in ranges.get(ob.get("wid"), [])]
-            # top gap 0: Studio prints the bottom and raft gaps at 0 too (Slicing.cpp [S10], research R1), so only the top gap is checked
+            # top gap 0: Studio prints the bottom and raft gaps at 0 too (Slicing.cpp [S10]), so only the top gap is checked
             gaps = [("top", top), ("bottom", bottom)] if top > 0 else [("top", top)]
             if top > 0 and _num(get("raft_layers")) > 0:
                 gaps.append(("raft", _num(get("raft_contact_distance"))))
@@ -805,7 +805,7 @@ def check_support(pkg, rep, cfg):
                     if abs(e - g) > 1e-6:
                         rep.err("R43", "plate %d" % k, "%s%s: %s support gap %.2f mm prints as %.2f mm (Studio rounds support gaps to whole layers %s)." % (
                             name, where, g_name, g, e, why), cls=modes.KEEP, keys=["gap"])
-            if top == 0 and all(not sif or mats[sif] == mats[b] for b in parts):
+            if top == 0 and all(not sif or recipes.same_material(mats[sif], mats[b]) for b in parts):
                 rep.err("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
                         cls=modes.KEEP, keys=["gap"])
             if bottom == 0 and top > 0:

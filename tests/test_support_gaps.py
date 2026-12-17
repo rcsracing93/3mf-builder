@@ -1,4 +1,4 @@
-"""Support gaps at load level: recipes.effective_gap (research table 3.1), lint rule 7 (bottom gap 0 by the installed Studio, the hybrid
+"""Support gaps at load level: recipes.effective_gap (the gap table below), lint rule 7 (bottom gap 0 by the installed Studio, the hybrid
 note) and job.studio_installed. Paths (l), (m), (n). Run: python3 -I tests/test_support_gaps.py"""
 import math, os, shutil, sys, tempfile
 
@@ -20,7 +20,8 @@ def check(name, cond, extra=""):
         fails.append(name)
 
 
-# (l) research table 3.1 (SUPPORT-RESEARCH-2.0.md v2.1): rows = gap set, columns = layer height, cell = printed gap with rounding.
+# (l) the gap table from Slicing.cpp [S10], std::round(gap / layer + 0.0001) x layer: rows = gap set, columns = layer height, cell =
+# printed gap with rounding.
 # DECISIONS 137 (measured, T6): a gap above 0 never rounds below one layer. So each 0.00 cell of the table (gap above 0) is read as the
 # layer height: 42 of the 120 cells change; every other cell is as in the table (REVIEW-P0 fix 4).
 COLS = (0.12, 0.16, 0.20, 0.24, 0.28, 0.30, 0.32, 0.36, 0.40, 0.42, 0.48, 0.56)
