@@ -123,11 +123,31 @@ def lint(job, cfg, objs, res):
                            ob.name, slot, job.filaments[slot - 1]["preset"], ftype, gap, btype,
                            ", so this applies if Studio adds a brim" if auto else ""))
 
+    # Rule 7. Support gap texts that depend on the Studio that slices (design 3.2, 3.3).
+    # Bottom gap 0: Slicing.cpp reads <= 0 as "use the top gap" up to 2.9.2.62 and < 0 from 2.9.2.65 (research [S10]). The installed
+    # Studio is job.studio_installed (studio_detect.detect(), once in every job, a pinned job too). Versions are written "2.9.2 build 65":
+    # four numbers in a row read as an IP address to the privacy scan (summary._studio_text).
+    # Top gap 0 with a tree type and style default: Studio prints tree hybrid (SupportParameters.hpp, research [S12]).
+    from .recipes import SUPPORT, _one, _on
+    if _on(cfg.get("enable_support")):
+        top = _num(_one(cfg.get("support_top_z_distance")))
+        bottom = _num(_one(cfg.get("support_bottom_z_distance")))
+        if bottom == 0 and top and top > 0:
+            inst = getattr(job, "studio_installed", None)
+            line = 'lint: support_bottom_z_distance = 0 means "no gap" only in Studio 2.9.2 build 65 or newer.'
+            if inst is None:
+                out.append(line + " Studio was not found; Studio older than 2.9.2 build 65 uses the top gap (%.2f mm)." % top)
+            elif tuple(int(x) for x in inst.split(".")) < (2, 9, 2, 65):
+                p = inst.split(".")
+                out.append(line + " Your Studio (%s build %s) uses the top gap (%.2f mm)." % (".".join(p[:3]), p[3] if len(p) > 3 else "?", top))
+        if (top == 0 and str(_one(cfg.get("support_type"))).startswith("tree") and _one(cfg.get("support_style")) == "default"
+                and not any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))):
+            out.append("lint: top support gap 0 with tree support: Studio prints tree hybrid, not organic.")
+
     # Rule 8. Abrasive filament without a stated hardened nozzle (DECISIONS 121: a warning in every job, never a stop).
     # Fields: required_nozzle_HRC (PrintConfig.cpp), or a filament_type ending in -CF / -GF (ABS-GF and ASA-CF have HRC 3 in the presets).
     # No preset holds the nozzle, so the job key nozzle_material states it (support_recipes.json "abrasive").
     # shortcut: every filament slot counts, used or not (an unused CF slot triggers it); upgrade when lint gets the used set
-    from .recipes import SUPPORT
     ab = SUPPORT["abrasive"]
     nm = getattr(job, "nozzle_material", None)
     if nm != "hardened_steel":

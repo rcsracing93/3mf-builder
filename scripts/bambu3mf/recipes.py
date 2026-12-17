@@ -5,6 +5,7 @@ A recipe only fills keys. The job's own [settings] always win. Every recipe key 
 The keys and values are listed in references/job-format.md ("Recipes"); tests/test_recipes.py checks that the two agree.
 """
 import json
+import math
 import os
 
 from .profiles import STUDIO_VERSIONS, studio_root, min_studio
@@ -72,6 +73,16 @@ def material(filament_id, filament_type, is_support):
     if is_support:
         return "other support filament"
     return filament_type
+
+
+def effective_gap(gap, layer, rounds):
+    """The support gap Studio prints. rounds = prime tower on or independent_support_layer_height off: Slicing.cpp then rounds the gap to
+    whole layers with std::round(gap / layer + 0.0001), and a gap above 0 never prints below one layer (DECISIONS 137, measured T6).
+    math.floor(x + 0.5) is std::round for these positive values; Python's round() rounds ties to even."""
+    if not rounds:
+        return gap
+    v = math.floor(gap / layer + 0.0001 + 0.5) * layer
+    return round(max(v, layer) if gap > 0 else v, 6)
 
 
 def _one(v):

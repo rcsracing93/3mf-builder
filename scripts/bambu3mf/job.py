@@ -479,8 +479,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     else:
         raise JobError(["studio = %r is not supported. Use %s or \"auto\"." % (
             studio, ", ".join('"%s"' % k for k in sorted(STUDIO_ALIASES) if k.count(".") == 2))])
+    job.studio_installed = studio_detect.detect()           # once in every job: lint rule 7 reads it, a pinned job too
     try:
-        choice = versions.choose(requested, studio_detect.detect() if requested == "auto" else None, STUDIO_VERSIONS, job.strict_version)
+        choice = versions.choose(requested, job.studio_installed if requested == "auto" else None, STUDIO_VERSIONS, job.strict_version)
     except versions.VersionError as e:
         raise JobError([str(e)])
     ver = choice.version
