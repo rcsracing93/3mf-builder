@@ -62,6 +62,9 @@ def load_support(path=SUPPORT_DATA):
 
 SUPPORT = load_support()
 RECIPES.update(SUPPORT["recipes"])           # the support recipes go through apply() like the others
+# shortcut: no plugin or registry: the four recipes ship in this one data file, no user recipe files; upgrade when users ask for their own
+# shortcut: RC4, RC5, RC6a and RC6b are one recipe (support-interface); the pair table row carries the per-pair note, so a pair cannot get
+#   its own key values; upgrade with a new recipe when a pair needs other values
 
 
 def material(filament_id, filament_type, is_support):
@@ -117,6 +120,8 @@ def check_support(job, raw, chk):
     elif nm is not None:
         chk.err("nozzle_material", "%r is not a nozzle material. Use \"hardened_steel\" or \"stainless_steel\"." % (nm,))
     sup = [r for r in job.recipes if r in SUPPORT["recipes"]]
+    # shortcut: one support recipe per job, applied to the whole job: no per-object recipe and no mixing across objects; objects that
+    #   need other support settings get them by hand in [object.settings]; upgrade with a per-object recipe key
     if len(sup) > 1:
         chk.err("recipe", "one support recipe per job; this job names %s. Keep one." % " and ".join(sup))
     parts = sorted({p["filament"] for ob in job.objects for p in ob["parts"]} |
@@ -133,6 +138,9 @@ def check_support(job, raw, chk):
             chk.err("recipe", "support-tpu is for soft TPU (filament_type TPU) only, and %s. Use support-tree for other materials." % ", ".join(bad))
     if sup:
         name = sup[0]
+        # notes are keyed "<body><<interface>" (research 8.1: PETG body on a PLA interface sticks less on large flat areas)
+        # shortcut: RC5's large flat interface area warning is a fixed note line, not a geometry check: it shows on every PETG body with
+        #   a PLA interface; upgrade when the builder measures flat interface areas
         keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}
         job.support_lines += ["recipe %s: %s" % (name, t) for k, t in sorted(RECIPES[name]["notes"].items()) if k in keys]
         job.support_lines.append("recipe %s: not print-tested. A small test print is offered, never required." % name)

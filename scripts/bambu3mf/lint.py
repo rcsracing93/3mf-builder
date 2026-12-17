@@ -148,6 +148,8 @@ def lint(job, cfg, objs, res):
     # Fields: required_nozzle_HRC (PrintConfig.cpp), or a filament_type ending in -CF / -GF (ABS-GF and ASA-CF have HRC 3 in the presets).
     # No preset holds the nozzle, so the job key nozzle_material states it (support_recipes.json "abrasive").
     # shortcut: every filament slot counts, used or not (an unused CF slot triggers it); upgrade when lint gets the used set
+    # shortcut: no check of nozzle size against nozzle material (a 0.2 nozzle job with hardened_steel builds); upgrade when a printer
+    #   preset or the job says which hardened nozzles exist
     ab = SUPPORT["abrasive"]
     nm = getattr(job, "nozzle_material", None)
     if nm != "hardened_steel":

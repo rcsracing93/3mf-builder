@@ -739,6 +739,8 @@ def check_support(pkg, rep, cfg):
     off = {"enable_support": "0", "raft_layers": "0", "enforce_support_layers": "0"}
     cfg_off = dict(cfg, **off)
     ranges = _ranges_by_wid(pkg)
+    # shortcut: the pair table is P1S truth for every printer: X2D and H2D pairs from Studio's printer rows get "not on the builder's
+    #   P1S list"; upgrade with per-printer rows when those printers are tested
     allowed, refuse = recipes.SUPPORT["pairs"]["allowed"], recipes.SUPPORT["pairs"]["refuse"]
 
     def pair_ok(body, sup, as_base):
@@ -764,7 +766,7 @@ def check_support(pkg, rep, cfg):
                 continue
             parts = wipetower.plate_filaments(cfg_off, [{"meta": dict(om, **off), "parts": ob["parts"]}]) | range_fil.get(k, set())
             sif, sf = int(_num(get("support_interface_filament"))), int(_num(get("support_filament")))
-            sif, sf = (sif if sif <= n else 1), (sf if sf <= n else 1)
+            sif, sf = (sif if 0 <= sif <= n else 1), (sf if 0 <= sf <= n else 1)
             # (3) the interface slot is not a part filament
             if sif and sif in parts:
                 rep.err("R42", "plate %d" % k, "%s: the support interface filament %d (%s) also prints the part. Choose a support_interface_filament "

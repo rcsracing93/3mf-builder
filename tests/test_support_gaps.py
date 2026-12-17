@@ -52,6 +52,12 @@ if hasattr(recipes, "effective_gap"):
     check("(l) tie 0.30 at 0.20 -> 0.40 (floor(x + 0.5); Python round() gives 0.20)", abs(recipes.effective_gap(0.30, 0.20, True) - 0.40) < 1e-9
           and abs(round(0.30 / 0.20) * 0.20 - 0.20) < 1e-9)
     check("(l) tie 0.30 at 0.12 -> 0.36 (round() gives 0.24)", abs(recipes.effective_gap(0.30, 0.12, True) - 0.36) < 1e-9)
+    # real ties after the 0.0001 epsilon (x + eps is exactly k + 0.5; found by H/find_tie.py): std::round and floor(x + 0.5) go up,
+    # Python round(x + 0.0001) goes to the even number below, so an implementation with round() fails these two
+    for gap, layer, up, even in ((0.199992, 0.08, 0.24, 0.16), (0.299988, 0.12, 0.36, 0.24)):
+        x = gap / layer + 0.0001
+        check("(l) exact tie %g at %.2f -> %.2f, not %.2f" % (gap, layer, up, even),
+              abs(recipes.effective_gap(gap, layer, True) - up) < 1e-9 and abs(round(x) * layer - even) < 1e-9, recipes.effective_gap(gap, layer, True))
     check("(l) gap 0 stays 0 with rounds true", recipes.effective_gap(0, 0.20, True) == 0)
 else:
     check("(l) recipes.effective_gap exists", False)
