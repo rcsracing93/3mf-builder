@@ -222,6 +222,18 @@ if gsteps:
           s.get("if") == "always() && steps.slice.outcome != 'skipped'", s.get("if"))
     check("studio.yml: a missing G-code folder after a grading run is an error (if-no-files-found: error)",
           w.get("if-no-files-found") == "error", w.get("if-no-files-found"))
+if st:
+    # NOTE-P10 2: the support probe jobs (no studio line) are built for each row's Studio, as the --build-version steps do; a file built
+    # for a newer Studio is refused by 2.8.2 and misses keys in 2.9.1. Every row's build version must be one the builder supports.
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from bambu3mf.job import STUDIO_ALIASES
+    probe = [x for x in st["jobs"]["studio"]["steps"] if "tests/jobs/support_t" in str(x.get("run", ""))]
+    check("studio.yml: one support probe step, built for the row's Studio (--build-version ${{ matrix.build || matrix.version }})",
+          len(probe) == 1 and "--build-version ${{ matrix.build || matrix.version }}" in probe[0]["run"], [x.get("run") for x in probe])
+    rows = st["jobs"]["studio"]["strategy"]["matrix"]["include"]
+    bv = [str(r.get("build") or r.get("version")) for r in rows]
+    check("studio.yml: every matrix row builds for a supported Studio version (%s)" % ", ".join(bv),
+          rows and all(v in STUDIO_ALIASES and v.count(".") == 2 for v in bv), bv)
 
 # ---- the repository tree ------------------------------------------------------------------------------------
 TOP = {".claude-plugin", ".github", ".gitignore", "CHANGELOG.md", "CONTRIBUTING.md", "docs", "evals", "examples", "LICENSE",

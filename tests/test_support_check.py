@@ -1,6 +1,7 @@
 """The support G-code grader (tests/support_check.py) on the head's sample: tests/data/support_sample.gcode, cut from the slice of
 tests/jobs/support_t7.toml (mesh examples/data/shelf.stl). G1-G6 pass on the sample; edited copies fail the right check (G2, G3, G5, G6).
-Also the T2 allow dict of tests/studio_slice.py (path z2). Paths (z), (z2). Run: python3 -I tests/test_support_check.py"""
+Also the T2 allow dict of tests/studio_slice.py (path z2), and the NOTE-P10 harness fixes: an interface line across the overhang box (z3),
+the probe jobs built for each Studio version (z4), support slots in T7 and T8 (z5). Run: python3 -I tests/test_support_check.py"""
 import os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -71,9 +72,11 @@ try:
     p = edited("g5.gcode", lambda ln, st: "" if st["feature"] == "Prime tower" else ln)
     r = result(support_check.checks(raw, f3, [p], "2.9.2.62", os.path.dirname(JOB)), "G5")
     check("(z) prime tower lines removed fail G5", r and not r[0][1], r)
-    # G6: the support moved outside the overhang box (X + 100 on every support move)
+    # G6: the support moved outside the overhang box (X + 100 on every support move, and on every travel, so a support line does not start
+    # at an unmoved place: G6 reads the whole segment)
     def shift(ln, st):
-        if st["feature"] in ("Support", "Support interface", "Support transition") and re.match(r"G[0-3] ", ln) and " X" in ln:
+        travel = re.match(r"G[0-3] ", ln) and not re.search(r" E\d*\.?\d", ln)
+        if (st["feature"] in ("Support", "Support interface", "Support transition") or travel) and re.match(r"G[0-3] ", ln) and " X" in ln:
             return re.sub(r"X(-?\d*\.?\d+)", lambda m: "X%.3f" % (float(m.group(1)) + 100), ln, count=1)
         return ln
     p = edited("g6.gcode", shift)
@@ -104,6 +107,53 @@ try:
     check("(z2) another job with R43: T2 fails", not ok, d)
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z2) ran to the end", False, "%s: %s" % (type(e).__name__, e))
+
+try:
+    # (z3) NOTE-P10 1: a long interface line crosses the overhang box with both ends outside; it counts as inside (its segment)
+    import support_check
+    p = os.path.join(tmp, "long.gcode")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write("; FEATURE: Support interface\n; LAYER_HEIGHT: 0.2\nG1 X0 Y50 Z7.8\nG1 X300 Y50 E1\nG1 X300 Y70\nG1 X0 Y70 E1\n")
+    mv = support_check.parse(p)["moves"]
+    box = (100.0, 40.0, 120.0, 60.0)
+    check("(z3) a long interface line across the box counts as inside it", len(mv) == 2 and support_check._inside(mv[0], box), mv)
+    check("(z3) a long line beside the box does not", len(mv) == 2 and not support_check._inside(mv[1], box), mv)
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    check("(z3) ran to the end", False, "%s: %s" % (type(e).__name__, e))
+
+try:
+    # (z4) NOTE-P10 2: the CI support probe step builds each probe job for the row's Studio (--build-version); the probe jobs have no
+    # studio line, so retarget() must add one. Built for every builder version, T2 still holds (R43 only for t2, t4, t6).
+    import studio_slice
+    for ver, tag in (("2.8.2", "2.8.2.61"), ("2.9.1", "2.9.1.70"), ("2.9.2", "2.9.2.62")):
+        for job in ("support_t2", "support_t3", "support_t4", "support_t6"):
+            d = os.path.join(tmp, "z4_" + ver)
+            os.makedirs(d, exist_ok=True)
+            j = studio_slice.retarget(os.path.join(HERE, "jobs", job + ".toml"), ver, d)
+            lj = load_job(j)
+            f3 = os.path.join(d, job + ".3mf")
+            package.build(lj, f3)
+            ok, det = studio_slice.t2_result(job, validate.validate(f3, mode="strict", privacy=True).findings)
+            check("(z4) %s built for %s: studio %s, T2 passes" % (job, ver, lj.studio), lj.studio == tag and ok, "%s %s" % (lj.studio, det))
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    check("(z4) ran to the end", False, "%s: %s" % (type(e).__name__, e))
+
+try:
+    # (z5) NOTE-P10 3: T7 and T8 count the job's support slots as used (example support_interface: the interface slot 2)
+    import harness as H
+    si = tomllib.load(open(os.path.join(ROOT, "examples", "support_interface.toml"), "rb"))
+    check("(z5) support_interface: support slots {2}", H.support_slots(si) == {2}, H.support_slots(si))
+    t3 = tomllib.load(open(os.path.join(HERE, "jobs", "support_t3.toml"), "rb"))
+    check("(z5) support_t3 (support on, no support slot): none", H.support_slots(t3) == set(), H.support_slots(t3))
+    off = {"settings": {"support_interface_filament": 2}}
+    check("(z5) a support slot with support off: none", H.support_slots(off) == set(), H.support_slots(off))
+    both = {"filaments": [{"id": 1, "main_used_g": 5.0}, {"id": 2, "main_used_g": 0.0}]}
+    ok, d = H.check_filaments_result(both, {1}, {}, {2})
+    check("(z5) T7: slot 2 used for the interface only passes", ok, d)
+    ok, d = H.check_filaments_result({"filaments": [{"id": 1, "main_used_g": 5.0}]}, {1}, {}, {2})
+    check("(z5) T7: the interface slot unused fails", not ok, d)
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    check("(z5) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -331,21 +331,45 @@ def check_layer_tools(layers, ranges, eps=0.005):
     return not bad, "%d layers, %s" % (len(zs), "; ".join(bad[:3]) if bad else "tools match the parts")
 
 
-def check_filaments_result(plate, slots_job, presets_ids):
-    """result.json plate entry: used slots are exactly the job's slots for this plate, each carries the preset's filament id, and each
-    used slot printed model material."""
+def support_slots(raw_job):
+    """The job's support_filament and support_interface_filament slots (above 0) when the job or its recipe turns support on: Studio
+    prints with them, so they are used filaments (NOTE-P10). From the job's [settings], then its recipes' settings."""
+    # shortcut: job-wide settings only (no [object.settings] support keys), counted on every plate; upgrade when a support job has more plates
+    from bambu3mf import recipes
+    given = raw_job.get("recipe")
+    st = {}
+    for r in ([given] if isinstance(given, str) else list(given or [])):
+        st.update((recipes.RECIPES.get(r) or {}).get("settings", {}))
+    st.update(raw_job.get("settings") or {})
+    if norm(st.get("enable_support", "0")).strip().lower() not in ("1", "true"):
+        return set()
+    out = set()
+    for k in ("support_filament", "support_interface_filament"):
+        try:
+            s = int(float(norm(st.get(k, 0))))
+        except ValueError:
+            s = 0
+        if s > 0:
+            out.add(s)
+    return out
+
+
+def check_filaments_result(plate, slots_job, presets_ids, support=()):
+    """result.json plate entry: used slots are exactly the job's slots for this plate plus its support slots, each carries the preset's
+    filament id, and each part slot printed model material."""
     got = {f["id"]: f for f in plate.get("filaments", [])}
     bad = []
-    if set(got) != set(slots_job):
-        bad.append("used %s, job %s" % (sorted(got), sorted(slots_job)))
-    for s in slots_job:
+    want_used = set(slots_job) | set(support)
+    if set(got) != want_used:
+        bad.append("used %s, job %s" % (sorted(got), sorted(want_used)))
+    for s in sorted(want_used):
         f = got.get(s)
         if f is None:
             continue
         want = presets_ids.get(s)
         if want and f.get("filament_id") != want:
             bad.append("slot %d filament_id %s, preset has %s" % (s, f.get("filament_id"), want))
-        if not f.get("main_used_g", 0) > 0:
+        if s in slots_job and not f.get("main_used_g", 0) > 0:
             bad.append("slot %d printed no model material" % s)
     return not bad, "; ".join(bad) if bad else "slots %s" % sorted(got)
 

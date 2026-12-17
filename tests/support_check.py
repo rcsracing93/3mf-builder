@@ -36,8 +36,8 @@ _NUM = re.compile(r"([XYZE])(-?\d*\.?\d+)")
 
 
 def parse(gcode_path):
-    """One pass: {"moves": [(feature, slot, x, y, z, layer_height)], "loads": [slot], "features": set, "block": config block}.
-    A move is an extrusion (E > 0) with X or Y. slot is 1-based (M620 S<n>A loads filament n + 1)."""
+    """One pass: {"moves": [(feature, slot, x, y, z, layer_height, x0, y0)], "loads": [slot], "features": set, "block": config block}.
+    A move is an extrusion (E > 0) with X or Y, from (x0, y0) to (x, y). slot is 1-based (M620 S<n>A loads filament n + 1)."""
     moves, loads, feats = [], [], set()
     feat, slot, lh = "", None, 0.0
     x = y = z = 0.0
@@ -60,11 +60,12 @@ def parse(gcode_path):
                 continue
             vals = dict(_NUM.findall(line.split(";", 1)[0]))
             has_xy = "X" in vals or "Y" in vals
+            x0, y0 = x, y
             x = float(vals.get("X", x))
             y = float(vals.get("Y", y))
             z = float(vals.get("Z", z))
             if has_xy and float(vals.get("E", 0)) > 0:
-                moves.append((feat, slot, x, y, z, lh))
+                moves.append((feat, slot, x, y, z, lh, x0, y0))
     return {"moves": moves, "loads": loads, "features": feats, "block": harness.config_block(gcode_path)}
 
 
@@ -115,7 +116,19 @@ def faces(raw, root, f3mf, first_layer):
 
 
 def _inside(m, box):
-    return box[0] <= m[2] <= box[2] and box[1] <= m[3] <= box[3]
+    """True when the move's segment (x0, y0)-(x, y) touches the box: Studio's interface lines are long and cross an overhang box with both
+    ends outside (DECISIONS 137, NOTE-P10). Liang-Barsky clipping."""
+    x0, y0, dx, dy = m[6], m[7], m[2] - m[6], m[3] - m[7]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x0 - box[0]), (dx, box[2] - x0), (-dy, y0 - box[1]), (dy, box[3] - y0)):
+        if p == 0:
+            if q < 0:
+                return False
+        elif p < 0:
+            t0 = max(t0, q / p)
+        else:
+            t1 = min(t1, q / p)
+    return t0 <= t1
 
 
 def _num(v, default=0.0):

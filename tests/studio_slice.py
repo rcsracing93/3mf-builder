@@ -124,10 +124,12 @@ def gcode_files(outdir):
 
 
 def retarget(jobfile, build_version, work):
-    """Copy a TOML job into work with its studio line replaced and mesh paths made absolute."""
+    """Copy a TOML job into work with its studio line replaced (added when the job has none) and mesh paths made absolute."""
     base = os.path.dirname(os.path.abspath(jobfile))
     txt = open(jobfile).read()
-    txt = re.sub(r'(?m)^studio\s*=\s*"[^"]*"', 'studio  = "%s"' % build_version, txt)
+    txt, n = re.subn(r'(?m)^studio\s*=\s*"[^"]*"', 'studio  = "%s"' % build_version, txt)
+    if not n:
+        txt = 'studio  = "%s"\n' % build_version + txt
     txt = re.sub(r'mesh\s*=\s*"([^"/][^"]*)"', lambda m: 'mesh = "%s"' % os.path.join(base, m.group(1)), txt)
     txt = re.sub(r'(?m)^ledger\s*=\s*"([^"/][^"]*)"', lambda m: 'ledger = "%s"' % os.path.join(base, m.group(1)), txt)   # relative to the job
     out = os.path.join(work, os.path.basename(jobfile))
@@ -203,15 +205,16 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         parsed[k] = H.parse_body(gp)
     ids = {i + 1: (job.profiles.resolve("filament", f["preset"])[1] or {}).get("filament_id") for i, f in enumerate(raw.get("filament", []))}
     t7, t8, t13 = [], [], []
+    sup = H.support_slots(raw)                      # support and interface slots are used filaments too (NOTE-P10)
     for k, sp in enumerate(res1.get("sliced_plates", []), 1):
         ranges = H.part_ranges(raw, root, read_mesh, k)
         slots = {s for s, _a, _b in ranges}
-        ok, d = H.check_filaments_result(sp, slots, ids)
+        ok, d = H.check_filaments_result(sp, slots, ids, sup)
         ok2_, d2 = H.check_layer_tools(parsed[k]["layers"], ranges)
         t7.append((ok and ok2_, "plate %d: %s; %s" % (k, d, d2)))
-        ok, d = H.check_tower(sp, len(slots))
+        ok, d = H.check_tower(sp, len(slots | sup))
         t8.append((ok, "plate %d: %s" % (k, d)))
-        if len(slots) > 1:
+        if len(slots | sup) > 1:
             ok, d = H.check_tower_clear(parsed[k]["tower"], parsed[k]["layers"])
             t13.append((ok, "plate %d: %s" % (k, d)))
     rep.add(name, "T7", all(x for x, _ in t7) and len(t7) == nplates, " | ".join(d for _, d in t7))
@@ -304,7 +307,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         ok = rco == 0 and reso and reso.get("return_code") == 0 and len(gcode_files(outo)) == nplates
         detail = "file built for %s sliced in %s: rc=%s %s" % (job.studio, over, rco, reso and reso.get("error_string"))
         if ok:
-            res_o = [H.check_filaments_result(sp, {s for s, _a, _b in H.part_ranges(raw, root, read_mesh, k)}, ids)
+            res_o = [H.check_filaments_result(sp, {s for s, _a, _b in H.part_ranges(raw, root, read_mesh, k)}, ids, H.support_slots(raw))
                      for k, sp in enumerate(reso.get("sliced_plates", []), 1)]
             ok = all(x for x, _ in res_o) and len(res_o) == nplates
             detail += "; " + " | ".join(d for _, d in res_o)
