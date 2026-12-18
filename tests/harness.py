@@ -294,16 +294,21 @@ def parse_body(gcode_path):
 
 
 def part_ranges(raw_job, root, read_mesh, plate):
-    """[(slot, zmin, zmax)] for every normal part on a plate, from the job and the mesh files alone. Object base sits on the bed."""
+    """[(slot, zmin, zmax)] for every normal part on a plate, from the job and the mesh files alone. Object base sits on the bed.
+    A turned object (rotate) is turned as the builder turns it (orient.parse_rotate, Mesh.turn)."""
+    from bambu3mf import orient, job as jobmod
     out = []
     for o in raw_job.get("object", []):
         if int(o.get("plate", 1)) != plate:
             continue
+        rot = orient.parse_rotate(o.get("rotate"), "rotate", jobmod._Check())
         rows = []
         for p in o.get("part", []):
             if p.get("type", "normal_part") != "normal_part":
                 continue
             m = read_mesh(os.path.join(root, p["mesh"]))
+            if rot:
+                m.turn(*rot)
             lo, hi = m.bbox()
             k = 25.4 if p.get("units", "mm") == "inch" else 1.0
             rows.append((int(p.get("filament", 1)), lo[2] * k, hi[2] * k))

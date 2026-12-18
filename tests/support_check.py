@@ -25,7 +25,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 sys.path.insert(0, HERE)
-from bambu3mf import recipes, mesh as meshmod   # noqa: E402
+from bambu3mf import recipes, orient, job as jobmod, mesh as meshmod   # noqa: E402
 import harness                                  # noqa: E402
 
 NC = "NOT CHECKED (0 measured)"
@@ -86,15 +86,20 @@ def _placements(f3mf):
 
 def faces(raw, root, f3mf, first_layer):
     """[(object name, overhangs, upward faces)], each a list of (z, (x0, y0, x1, y1)) on the plate: horizontal mesh faces grouped by z.
-    Overhangs face down and sit above the first layer; upward faces sit above the plate."""
+    Overhangs face down and sit above the first layer; upward faces sit above the plate.
+    shortcut: horizontal faces only. Limit: G2 and G6 see no tilted overhang of a turned part (the probe jobs turn by 90 deg multiples
+    where it matters, p3); upgrade with tilted faces when a probe job turns by another angle under support."""
     out = []
     for (px, py), o in zip(_placements(f3mf), raw.get("object", [])):
         tri = []
+        rot = orient.parse_rotate(o.get("rotate"), "rotate", jobmod._Check())     # a turned object: turned as the builder turns it
         for p in o.get("part", []):
             if p.get("type", "normal_part") != "normal_part":
                 continue
             path = p["mesh"] if os.path.isabs(p["mesh"]) else os.path.join(root, p["mesh"])
             m = meshmod.read_mesh(path)
+            if rot:
+                m.turn(*rot)
             v = m.v
             tri += [tuple((v[3 * i], v[3 * i + 1], v[3 * i + 2]) for i in m.t[k:k + 3]) for k in range(0, len(m.t), 3)]
         zs = [c[2] for t in tri for c in t]
