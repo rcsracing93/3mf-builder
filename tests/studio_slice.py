@@ -85,7 +85,7 @@ def t2_result(name, findings):
     return ok, detail
 
 
-T14_KNOWN = {"support_t2": "R37 underestimates the tower with supports; alpha.3 (DECISIONS 147)"}   # known T14 failures, with the reason
+T14_KNOWN = {j: "R37 underestimates the tower with supports; alpha.3 (DECISIONS 147)" for j in ("support_t2", "support_t6")}   # known T14 failures, with the reason
 
 
 def t14_result(name, ext, bx):

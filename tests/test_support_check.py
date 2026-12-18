@@ -1,7 +1,8 @@
 """The support G-code grader (tests/support_check.py) on the head's sample: tests/data/support_sample.gcode, cut from the slice of
 tests/jobs/support_t7.toml (mesh examples/data/shelf.stl). G1-G6 pass on the sample; edited copies fail the right check (G2, G3, G5, G6).
 Also the T2 allow dict of tests/studio_slice.py (path z2), and the NOTE-P10 harness fixes: an interface line across the overhang box (z3),
-the probe jobs built for each Studio version (z4), support slots in T7 and T8 (z5); NOTE-P11: the T14 known failure for support_t2 only (z6). Run: python3 -I tests/test_support_check.py"""
+the probe jobs built for each Studio version (z4), support slots in T7 and T8 (z5);
+NOTE-P11/P12: the T14 known failures support_t2 and support_t6 only (z6). Run: python3 -I tests/test_support_check.py"""
 import os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,19 +140,22 @@ except Exception as e:                                  # noqa: BLE001  a crash 
     check("(z4) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 
 try:
-    # (z6) NOTE-P11 1: T14 known failure for support_t2 only (DECISIONS 147); every other job keeps T14
+    # (z6) NOTE-P11 1, NOTE-P12: T14 known failure for support_t2 and support_t6 only (DECISIONS 147); every other job keeps T14
     import studio_slice
     out_box, box = (166.9, 217.6, 190.5, 243.7), (165.0, 220.7, 189.0, 244.7)
-    ok, d = studio_slice.t14_result("support_t6", out_box, box)
+    ok, d = studio_slice.t14_result("support_t7", out_box, box)
     check("(z6) an unlisted job with the tower outside the box fails T14", not ok, d)
-    ok, d = studio_slice.t14_result("support_t2", out_box, box)
-    check("(z6) support_t2 with the tower outside the box: T14 passes as a known failure, with the reason",
-          ok and "KNOWN FAILURE" in d and "DECISIONS 147" in d, d)
+    for nm in ("support_t2", "support_t6"):              # NOTE-P12: support_t6 is the same case as support_t2
+        ok, d = studio_slice.t14_result(nm, out_box, box)
+        check("(z6) %s with the tower outside the box: T14 passes as a known failure, with the reason" % nm,
+              ok and "KNOWN FAILURE" in d and "DECISIONS 147" in d, d)
+        ok, d = studio_slice.t14_result(nm, out_box, None)
+        check("(z6) %s with no reserved box still fails T14" % nm, not ok, d)
     ok, d = studio_slice.t14_result("colors_2", (166.0, 221.0, 188.0, 244.0), box)
     check("(z6) a tower inside the box passes T14", ok and "KNOWN" not in d, d)
-    ok, d = studio_slice.t14_result("support_t2", out_box, None)
-    check("(z6) support_t2 with no reserved box still fails T14", not ok, d)
-    check("(z6) support_t2 is the only T14 allow entry", set(studio_slice.T14_KNOWN) == {"support_t2"}, studio_slice.T14_KNOWN)
+    check("(z6) support_t2 and support_t6 are the only T14 allow entries, with the same reason",
+          set(studio_slice.T14_KNOWN) == {"support_t2", "support_t6"} and len(set(studio_slice.T14_KNOWN.values())) == 1,
+          studio_slice.T14_KNOWN)
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z6) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 
