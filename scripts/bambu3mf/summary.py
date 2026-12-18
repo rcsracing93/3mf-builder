@@ -1,5 +1,6 @@
 """Build summary (3f): what was built, in plain text, with the purge table in grams."""
 import os
+from . import orient
 from . import ranges as rangesmod
 from .calibration import BAND_H as TOWER_BAND_H
 
@@ -69,10 +70,15 @@ def format_summary(job, s):
                 size = "%s x %s x %s mm" % (_f(round(ob.w, 2)), _f(round(ob.d, 2)), _f(round(ob.h, 2)))
                 parts = ", ".join("%s (filament %d)" % (p.name, p.filament) for p in ob.parts)
                 L.append("  plate %d: %s x%d, %s; %s" % (k, ob.name, len(ob.inst), size, parts))
+                if orient.turned_line(ob):
+                    L.append("    " + orient.turned_line(ob))
                 for r in ob.src.get("height_ranges") or []:
                     L.append("    height %s-%s mm: layer %s mm%s%s" % (_f(r["min_z"]), _f(r["max_z"]), rangesmod._g(r["layer_height"]),
                              (", filament %d" % r["filament"]) if r.get("filament") else "",
                              "".join(", %s %s" % (k, _val(v)) for k, v in sorted(r["settings"].items()))))
+    turned = [ob for ob in s.objects if orient.turned_line(ob)]
+    if turned:
+        L.append("  " + orient.HEIGHT)
     if getattr(job, "calibration", None):
         t = job.calibration["temps"]
         L.append("")
@@ -167,6 +173,8 @@ def format_summary_md(job, s, slice_info=None):
         src = ob.src
         L.append("- %s: plate %d, %d cop%s, %s x %s x %s mm" % (ob.name, src["plate"], len(ob.inst), "y" if len(ob.inst) == 1 else "ies",
                  _f(round(ob.w, 2)), _f(round(ob.d, 2)), _f(round(ob.h, 2))))
+        if orient.turned_line(ob):
+            L.append("    - " + orient.turned_line(ob))
         for k in sorted(src["settings"]):
             L.append("    - object override `%s` = `%s`" % (k, _val(src["settings"][k])))
         for r in src.get("height_ranges") or []:
@@ -190,8 +198,13 @@ def format_summary_md(job, s, slice_info=None):
         L += ["- Validated, not print-tested.", ""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
-    if getattr(job, "orient_lines", None):
-        L += ["## Orientation", ""] + ["- " + x for x in job.orient_lines] + [""]
+    turned = [ob for ob in s.objects if orient.turned_line(ob)]
+    if getattr(job, "orient_lines", None) or turned:
+        L += ["## Orientation", ""] + ["- " + x for x in getattr(job, "orient_lines", None) or []]
+        L += ["- " + orient.HEIGHT] if turned else []
+        for ob in turned:                                    # the FEA handoff block (D10): the builder never runs FEA
+            L += ["", "```toml", orient.fea_block(ob, s.config) + "```"]
+        L.append("")
     L += ["## Layer G-code", ""]
     if job.layer_gcode:
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):

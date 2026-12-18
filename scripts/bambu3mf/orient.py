@@ -67,6 +67,58 @@ def check(job, objs, cfg):
     return out
 
 
+def _filament(ob, cfg):
+    """(slot, filament_type) of the object's tallest normal part."""
+    part = max((p for p in ob.parts if p.subtype == "normal_part"), key=lambda p: p.mesh.bbox()[1][2] - p.mesh.bbox()[0][2])
+    return part.filament, str(_one((cfg.get("filament_type") or [])[part.filament - 1:part.filament], ""))
+
+
+def turned_line(ob):
+    """'turned X 45, Y 0, Z 0 deg (X, then Y, then Z); was 20 x 20 x 20 mm' (the box of the normal parts as drawn), or None."""
+    if not ob.src.get("rotate"):
+        return None
+    boxes = [p.mesh.bbox0 for p in ob.parts if p.subtype == "normal_part"]
+    was = [max(b[1][i] for b in boxes) - min(b[0][i] for b in boxes) for i in range(3)]
+    return "turned X %g, Y %g, Z %g deg (X, then Y, then Z); was %s x %s x %s mm" % (ob.src["rotate"] + tuple(_f(x) for x in was))
+
+
+HEIGHT = "Height ranges and layer G-code z values count from the plate after the turn."
+
+
+def _n(x, places=9):
+    s = ("%.*f" % (places, x)).rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def fea_block(ob, cfg):
+    """The FEA handoff block of a turned object (design 6.2, D10): R = Rz Ry Rx and the print Z axis in the source mesh frame."""
+    from . import __version__
+    cs = []
+    for a in ob.src["rotate"]:
+        exact = {0.0: (1, 0), 90.0: (0, 1), 180.0: (-1, 0), 270.0: (0, -1)}.get(a)
+        cs.append(exact or (math.cos(math.radians(a)), math.sin(math.radians(a))))
+    (cx, sx), (cy, sy), (cz, sz) = cs
+    rx = [[1, 0, 0], [0, cx, -sx], [0, sx, cx]]
+    ry = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]
+    rz = [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]
+    mul = lambda a, b: [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]   # noqa: E731
+    r = mul(rz, mul(ry, rx))
+    row = lambda v: ", ".join(_n(x) for x in v)                                                         # noqa: E731
+    slot, ftype = _filament(ob, cfg)
+    return "\n".join([
+        '[orientation."%s"]' % ob.name,
+        "mesh = %s" % json.dumps(list(dict.fromkeys(os.path.basename(p.src["mesh"]) for p in ob.parts))),
+        'units = "%s"' % ob.parts[0].src["units"],
+        "rotate_deg = [%g, %g, %g]" % ob.src["rotate"],
+        'order = "X, then Y, then Z, about the fixed plate axes (R = Rz Ry Rx)"',
+        "matrix = [%s]" % ",  ".join(row(v) for v in r),
+        "build_dir_in_mesh = [%s]" % row(r[2]),
+        "size_on_plate_mm = [%s, %s, %s]" % (_n(ob.w, 3), _n(ob.d, 3), _n(ob.h, 3)),
+        "layer_height = %s" % _one(cfg.get("layer_height")),
+        'filament = { slot = %d, type = "%s" }' % (slot, ftype),
+        'builder = "%s"' % __version__]) + "\n"
+
+
 def hint(job, objs, cfg):
     """One hint: line, or None (design 5.1): a tall thin object (h >= 20 mm and h >= 4 x the smaller base side) in a job with no rotate
     key and no tower or calibration. The lay-down turn that gives the lower height and fits the bed; strength across layers from
@@ -91,8 +143,7 @@ def hint(job, objs, cfg):
     turn = next((t for t, box in axes if fits(*box)), None)
     if turn is None:
         return None
-    part = max((p for p in ob.parts if p.subtype == "normal_part"), key=lambda p: p.mesh.bbox()[1][2] - p.mesh.bbox()[0][2])
-    ftype = str(_one((cfg.get("filament_type") or [])[part.filament - 1:part.filament], ""))
+    slot, ftype = _filament(ob, cfg)
     row = DATA["types"].get(ftype) or {}
     fibre = row.get("fibre") or (not row and ftype.endswith(("-CF", "-GF")))
     use = row if row.get("maker_pct") else DATA["generic"]
