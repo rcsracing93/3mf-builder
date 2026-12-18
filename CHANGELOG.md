@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.0.0-alpha.3 (2026-12-18)
+
+An alpha: orientation. Built and checked by the tests; real Bambu Studio slices of turned parts run in CI. No turned part is
+print-tested. A small test print is offered, never required.
+
+### Orientation
+- New key `rotate = [x, y, z]` on `[[object]]`: degrees, X first, then Y, then Z, about the plate axes. The builder turns the mesh, so
+  the file holds the turned mesh and Studio shows rotation 0. All parts of the object turn together. The size check, the layout, R37,
+  R41, height ranges and layer G-code use the turned object. See references/job-format.md, "Orientation (`rotate`)".
+- Refused: a bad value, `rotate` on a part, `rotate` with `[temperature_tower]`, `rotate` in a patch job, a turned object that does not
+  fit the printer (the message names the turn).
+- Warnings (never a stop), for turned objects only: a part that stands on an edge or a point (Studio refuses the slice, or the part can
+  tip), and a turned part with overhangs while support is off.
+- One `hint:` line for a tall thin part in a job without `rotate`: what a pull across layers keeps for its filament (maker tests, with
+  sources in `scripts/bambu3mf/data/strength.json`), and the lay-down turn. It changes nothing. `rotate = [0, 0, 0]` silences it.
+- The summary names the turn and the size before it; `summary.md` gets "## Orientation" with an FEA handoff block per turned object
+  (the print Z axis in the source mesh frame). The builder never runs FEA.
+
+### Tests and CI
+- The test graders (`tests/harness.py` part ranges, `tests/support_check.py` faces) turn source meshes the same way.
+- CI slices four turned jobs (`tests/jobs/orient_p1.toml`, `orient_p5.toml`, `orient_p5b.toml`, `orient_p6.toml`) on every Studio row.
+
+### Files
+- Every 2.0.0-alpha.2 example builds byte-identical to 2.0.0-alpha.2. A job without `rotate` takes no new path.
+- New example `examples/orient_bevel.toml`, with the meshes `examples/data/bevel20.stl`, `ell.stl` and `arm.stl`.
+
+### Known limit
+- In every multi-filament job the real prime tower body starts about 2 mm below the written y, and its first 6 layers are about 3 mm
+  wider per side (tower brim). With supports the body can be 3 mm deeper (k = 2). The R37 box does not cover this yet. Keep parts
+  about 6 mm clear of the tower until the next release.
+
 ## 2.0.0-alpha.2 (2026-12-17)
 
 An alpha: support recipes and support checks. Built and checked by the tests and by real Bambu Studio slices in CI; no support recipe

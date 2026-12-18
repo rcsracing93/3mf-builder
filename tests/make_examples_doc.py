@@ -48,11 +48,14 @@ ABOUT = {
                          "own pairing. The interface slot is set with `support_interface_filament`. See references/job-format.md, \"Support recipes\". "
                          "Validated, not print-tested.",
     "support_tree": "The `support-tree` recipe (Studio 2.9.2): tree support in the part's own filament with Bambu's P1S values. Validated, not print-tested.",
+    "orient_bevel": "A part turned by the builder (2.0.0-alpha.3): a 20 mm block with a 45 deg bevel on one bottom edge, `rotate = [45, 0, 0]`, so it "
+                    "stands on the bevel face. The summary names the turn and gives an FEA handoff block. See references/job-format.md, "
+                    "\"Orientation (rotate)\". Validated, not print-tested.",
 }
 ORDER = ["single_p1s", "single_p1p", "single_a1", "single_x1c", "p1s_generic_pla", "colors_2", "colors_4", "colors_8", "modifier_negative",
          "inlay_no_penetration", "seam_headroom", "multi_plate", "pause", "per_object_settings", "height_ranges", "purge_matrix",
          "effect_plate", "ledger_spool", "temperature_tower", "calibration_tower", "calib_flow", "calib_pa", "calib_mvs", "calib_tolerance",
-         "recipe_visible_face", "support_tree", "support_interface", "petg_brim_lint", "clips_two_colors"]
+         "recipe_visible_face", "support_tree", "support_interface", "petg_brim_lint", "clips_two_colors", "orient_bevel"]
 
 
 def render():

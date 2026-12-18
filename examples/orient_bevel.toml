@@ -1,0 +1,18 @@
+studio  = "2.9.2"
+output  = "orient_bevel.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+# The builder turns the mesh: X first, then Y, then Z, about the plate axes (see references/job-format.md, "Orientation (rotate)").
+# rotate = [45, 0, 0] stands the block on its 45 deg bevel face. Not print-tested: a small test print is offered, never required.
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "holder"
+rotate = [45, 0, 0]
+[[object.part]]
+mesh = "data/bevel20.stl"
+filament = 1

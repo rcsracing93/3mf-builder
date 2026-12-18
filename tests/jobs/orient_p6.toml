@@ -1,0 +1,30 @@
+# orient_p6 (morning CI, design 10.5; graded by the head's probe_a3.py --grade-only): bevel20 with the inlay10 part on its top face in a
+# second filament, both turned X 45 by the builder about the one source origin. Expected (design 10.3 p6): layer-1 model tools {0},
+# M-Z 24.6 to 24.9, 3MF item Z = ob.h / 2.
+studio  = "2.9.2"
+output  = "orient_p6.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+plate_type = "Textured PEI Plate"
+
+[settings]
+brim_type = "no_brim"
+enable_support = false
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "bevel"
+rotate = [45, 0, 0]
+[[object.part]]
+mesh = "../../examples/data/bevel20.stl"
+filament = 1
+[[object.part]]
+mesh = "../data/inlay10.stl"
+filament = 2

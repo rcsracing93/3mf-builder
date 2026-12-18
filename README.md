@@ -39,6 +39,7 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 
 - Printer, process, filament presets and colors, per-object and per-part settings, modifiers and negative parts.
 - Height ranges (variable layer height): fine layers for a chamfer or a logo band, normal layers elsewhere, and other settings or a color per band.
+- Orientation: `rotate = [x, y, z]` turns an object before it is placed, with a warning for a part on an edge and for overhangs with support off.
 - Multi-color projects with Studio's purge volumes, several plates, pauses and temperature changes at a layer, temperature towers, calibration prints.
 - Every setting is checked against the Studio option table (name, type, range, allowed values) before anything is written.
 - Python 3.8 or newer, standard library only. No network calls.
@@ -123,7 +124,7 @@ claude plugin install 3mf-builder@3mf-builder
 
 **2. Claude app (web, desktop, mobile)**
 
-1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.2](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.2).
+1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.3](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.3).
 2. In Claude, open Customize, then Skills.
 3. Click "+", then "+ Create skill".
 4. Choose "Upload a skill" and pick the zip.
@@ -246,6 +247,10 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
 ## Changelog
+
+**2.0.0-alpha.3** (2026-12-18)
+- Orientation: `rotate = [x, y, z]` per object; the builder turns the mesh. Warnings for a part on an edge and for overhangs with support off.
+- One hint line for a tall thin part, with strength-across-layers data and sources; an FEA handoff block in the summary file.
 
 **2.0.0-alpha.2** (2026-12-17)
 - Support recipes: support-tree, support-critical, support-interface, support-tpu.

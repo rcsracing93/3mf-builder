@@ -1588,3 +1588,46 @@ Purge per color change, grams (from filament in the row to filament in the colum
   Wipe tower: x 165, y 216.972 (plate 1)
   Largest single purge 0.72 g. Mode: auto
 ```
+
+## orient_bevel
+
+A part turned by the builder (2.0.0-alpha.3): a 20 mm block with a 45 deg bevel on one bottom edge, `rotate = [45, 0, 0]`, so it stands on the bevel face. The summary names the turn and gives an FEA handoff block. See references/job-format.md, "Orientation (rotate)". Validated, not print-tested.
+
+Job (`examples/orient_bevel.toml`):
+
+```toml
+studio  = "2.9.2"
+output  = "orient_bevel.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+# The builder turns the mesh: X first, then Y, then Z, about the plate axes (see references/job-format.md, "Orientation (rotate)").
+# rotate = [45, 0, 0] stands the block on its 45 deg bevel face. Not print-tested: a small test print is offered, never required.
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#2060C0"
+
+[[object]]
+name = "holder"
+rotate = [45, 0, 0]
+[[object.part]]
+mesh = "data/bevel20.stl"
+filament = 1
+```
+
+Builder summary:
+
+```
+  Bambu Studio 2.9.2.62 | Bambu Lab P1S 0.4 nozzle | 0.20mm Standard @BBL X1C
+  Plate type: Cool Plate
+  Walls 2, infill 15% rectilinear, layer 0.2 mm
+
+Filaments
+  1  #2060C0  Bambu PLA Basic @BBL P1S 0.4 nozzle  nozzle 220 C  flow 0.98
+
+Plates
+  plate 1: holder x1, 20 x 28.3 x 24 mm; Part 1 (filament 1)
+    turned X 45, Y 0, Z 0 deg (X, then Y, then Z); was 20 x 20 x 20 mm
+  Height ranges and layer G-code z values count from the plate after the turn.
+```

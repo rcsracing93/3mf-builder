@@ -113,6 +113,7 @@ purge = { "1>2" = 450, "2>1" = 300 }
 | `plate` | Plate number, from 1. Default 1. |
 | `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. No part may reach into a line the printer's start G-code draws on the plate (R41; the boxes per printer and nozzle are in [rules.md](rules.md)): on the P1S and P1P the nozzle load line at the front of the bed, X 18 to 240, Y 1 to 11 (Y 1 to 15 with the 0.6 mm nozzle, Y 0.5 to 15 with the 0.8); on the X1, X1 Carbon and X1E Y 1 to 12 (Y 1 to 15 with the 0.6, Y 0.5 to 12 with the 0.8), and on the X1E 0.2, 0.6 and 0.8 also the back-right line (X 128 to 253 at Y 252.5 to 253, and X 252.5 to 253 at Y 128 to 253); on the A1 X 108 to 158, Y 0 to 3. A `position` there is an error. When the automatic grid reaches into the front line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. A part on the X1E back-right line is never moved: R41 says how far to move it. From 1.5.1 R41 counts the brim and skirt: the front edge of the part must be at the back edge of the front line (y 11 on the P1S 0.4) plus the brim/skirt margin, for example y 16.1 on the P1S 0.4 with a 5 mm brim and the 0.1 mm gap. With `auto_brim` the builder gives a warning only. |
 | `copies` | Number of identical instances. Default 1. |
+| `rotate` | `[x, y, z]` in degrees: the builder turns the object's mesh before it places it. See "Orientation (`rotate`)" below. Default: as drawn. |
 | `settings` | Per-object process settings (same names and checks as top-level `settings`). |
 | `height_range` | Height ranges, see `[[object.height_range]]` below. |
 
@@ -133,6 +134,78 @@ Mesh limits, counted over all parts together and per part: warning above 2 milli
 above 10 million unless the job sets `allow_large = true` (decimate in the CAD tool first). Parts must be closed, correctly oriented surfaces (R24); an inside-out mesh is an error because
 Measured on a Mac (Apple silicon, 32 GB, `tests/machine_check.py`): 10 million triangles build in 26 s and validate in 54 s with 4 GB peak memory; 2 million take 5 s and 10 s.
 Studio would flip it silently and hide the mistake.
+
+## Orientation (`rotate`)
+
+From 2.0.0-alpha.3. The builder turns the mesh; the file holds the turned mesh and Studio shows rotation 0.
+
+```toml
+[[object]]
+name   = "holder"
+rotate = [45, 0, 0]        # degrees about the plate X, Y and Z axes; X first, then Y, then Z
+[[object.part]]
+mesh = "holder.stl"
+```
+
+- Three numbers, whole or decimal, each from -360 to 360. X first, then Y, then Z, each about the fixed plate axis (the order Studio
+  uses, R = Rz Ry Rx). Positive is counter-clockwise seen from the positive end of the axis.
+- All parts of the object turn together, about the one source origin: normal parts, modifiers, negative parts, blockers and enforcers.
+  To turn one part of an assembly, turn it in your CAD tool.
+- After the turn the lowest point of the object sits on the plate. `position` is the center of the turned box. `copies` all get the
+  same turn. The size check, the layout, R37 and R41 use the turned box.
+- Height ranges (`min_z`, `max_z`) and `[[layer_gcode]]` z values count from the plate after the turn.
+- `rotate = [0, 0, 0]` (or any angle that is a whole turn) leaves the mesh as drawn: the file is the same as without the key. It also
+  silences the orientation hint below.
+- Studio's "Reload from disk" brings back the mesh as drawn. The angle is only in the summary.
+
+Refusals (errors) and warnings:
+
+| # | Case | What the builder prints |
+|---|---|---|
+| O1 | `rotate` is not 3 numbers from -360 to 360 | error: `[[object]] #1.rotate: must be [x, y, z] in degrees, each from -360 to 360 (X first, then Y, then Z, about the plate axes)` |
+| O2 | `rotate` on an `[[object.part]]` | error: `rotate is an object key: put it on the [[object]] (all parts of an object turn together)` |
+| O3 | `rotate` with `[temperature_tower]` | error: `rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. Remove rotate, or turn the model in your CAD tool` (`[calibration]` and the calibration tower take no `[[object]]` at all) |
+| O4 | The turned object does not fit the printer | error: the size text, then `after rotate = [x, y, z]` |
+| O5 | `rotate` in a patch job | error: `patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).` |
+| O6 | A height range or a layer G-code z above the turned height | the existing errors (R40 and the layer G-code check): heights count from the plate after the turn |
+| O7 | A turned object touches the plate with under 20 mm2 | warning: `object "cube": after the turn it stands on an edge or a point: about 0 mm2 lies on the plate (under 20 mm2). Studio refuses the slice (empty first layer), or the part can tip. Use support, a brim, or a flat face (a bevel) in the model.` |
+| O8 | A turned object has 25 mm2 or more of faces that point down at less than the support threshold angle, and support is off | warning: `object "ell": after the turn about 400 mm2 of faces point down at less than 30 deg, and support is off. Add recipe = "support-tree" or turn on support. Not applied.` |
+
+O7 and O8 never stop the build and check turned objects only. O8 is quiet when support is on (`enable_support`, `raft_layers` or
+`enforce_support_layers`), with a support recipe, or when the object has a `support_enforcer` part. The angle is the object's
+`support_threshold_angle`, else the process value; 0 ("auto" in Studio) is read as 30. The 20 mm2 and 25 mm2 limits are the builder's
+choice, checked on a few shapes in real Studio, not taken from Studio's code.
+
+Summary: the console and `summary.md` show, under a turned object,
+`turned X 45, Y 0, Z 0 deg (X, then Y, then Z); was 20 x 20 x 20 mm`, and once per job:
+"Height ranges and layer G-code z values count from the plate after the turn."
+
+Orientation hint: in a job with no `rotate` key, no `[temperature_tower]` and no calibration, a part that stands 20 mm or taller and 4
+or more times its smaller base side gets one line (one per job, the slimmest part), for example:
+
+`hint: object "arm" stands 80 mm tall on a 10 x 12 mm base. A pull or bend along its length loads the layer bonds: across layers PLA keeps about 55 to 67 % of its in-plane strength in maker tests [C1, C2]. If it carries load, lay it down with rotate = [0, 90, 0]. Not applied.`
+
+The hint changes nothing; it never suggests 45 deg (that needs the load case). The numbers come from
+`scripts/bambu3mf/data/strength.json` (source tags and links there). A filament with no maker data uses the range of all maker tests
+and says so; carbon and glass fibre filaments add "Fibres do not help across layers." Add `rotate = [0, 0, 0]` to silence it. It reads
+the box, not the load, and speaks of pull strength only (impact across layers is worse).
+
+FEA handoff: `summary.md` gets a section "## Orientation" with, per turned object, a block for an FEA tool. The builder never runs FEA.
+`build_dir_in_mesh` is the print Z axis in the frame of the source mesh (the third row of `matrix`):
+
+```toml
+[orientation."holder"]
+mesh = ["bevel20.stl"]
+units = "mm"
+rotate_deg = [45, 0, 0]
+order = "X, then Y, then Z, about the fixed plate axes (R = Rz Ry Rx)"
+matrix = [1, 0, 0,  0, 0.707106781, -0.707106781,  0, 0.707106781, 0.707106781]
+build_dir_in_mesh = [0, 0.707106781, 0.707106781]
+size_on_plate_mm = [20, 28.284, 24.042]
+layer_height = 0.2
+filament = { slot = 1, type = "PLA" }
+builder = "2.0.0-alpha.3"
+```
 
 ## `[[object.height_range]]` (height ranges: a layer height, and other settings, for a band of one object)
 

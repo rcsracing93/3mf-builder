@@ -1,0 +1,22 @@
+# orient_p5 (morning CI, design 10.5; RECORD): cube20 turned X 45 by the builder, support off. It stands on an edge: the build prints
+# O7 ("Studio refuses the slice"). The head records whether Studio refuses the slice or slices it (design 10.3 p5).
+studio  = "2.9.2"
+output  = "orient_p5.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+plate_type = "Textured PEI Plate"
+
+[settings]
+brim_type = "no_brim"
+enable_support = false
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#808080"
+
+[[object]]
+name = "cube"
+rotate = [45, 0, 0]
+[[object.part]]
+mesh = "../../examples/data/cube20.stl"
+filament = 1
