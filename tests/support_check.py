@@ -2,12 +2,13 @@
 Studio on the Mac) and tests/studio_slice.py (T16, CI).
     checks(raw, f3mf, gcodes, version) -> [(name, ok, detail)]
 raw = the job TOML as a dict (mesh paths absolute, or `root` = the job's folder), f3mf = the built 3MF, gcodes = the sliced plate G-code
-files, version = the Studio that sliced ("2.9.2.65"; "2.9.2" counts as 2.9.2.62; None = unknown: a bottom gap 0 is then NOT CHECKED).
+files, version = the Studio that sliced ("2.9.2.65", or None; a bottom gap 0 prints as the top gap on every version, DECISIONS 155).
 Expectations come from the job file, the recipe data and the meshes. A gap or switch the job and the recipe do not set is the profile
 value, read from the G-code config block. The 3MF gives only where the builder placed each object (its build item).
   G1 style: the config block support_style is the job's or the recipe's value (only when one of them sets it)
   G2 gaps: top = first object layer over the overhang - its layer height - top of the last support move below, inside the overhang box;
-     bottom = same from an upward face of the mesh below the overhang (only where there is one, N8). Expected effective_gap(), 0.005 mm
+     bottom = same from an upward face of the mesh below the overhang (only where there is one, N8; only support moves that start at or
+     above the face, NOTE-P13). Expected effective_gap(), 0.005 mm
   G3 the interface filament prints only Support interface and Prime tower (interface-only jobs: an interface slot, not for the body)
   G4 tool loads (M620 S<n>A, n < 255): each load is a job slot; the interface slot loads at least once
   G5 Prime tower feature present exactly when the job predicts a tower (2 or more used filaments, enable_prime_tower)
@@ -143,11 +144,21 @@ def _on(v):
 
 
 def _old_bottom(version):
-    """True when the slicing Studio reads bottom gap 0 as "use the top gap" (older than 2.9.2.65, Slicing.cpp [S10]); None if unknown."""
-    if not version:
+    """True: bottom gap 0 with a top gap above 0 prints as the top gap on every Studio 2.8.2 to 2.9.2.65, 2.9.2.65 too (DECISIONS 155,
+    NOTE-P13: the real support_t4 G-code of all 4 CI versions beats the [S10] source reading). The version is not needed."""
+    return True
+
+
+def bottom_gap(sup, box, zup, zov):
+    """The printed bottom gap over an upward face at zup (box = the face under the overhang at zov): bottom of the lowest support move
+    above the face, inside the box, minus zup. None when no support move stands there.
+    Only a move whose bottom (z - layer height) is at or above the face counts (NOTE-P13): a move that starts below the face cannot stand on
+    it (support_t4: support at z 3.13, layer 0.267, prints beside the face at 3.00 and touches its box)."""
+    above = [m for m in sup if _inside(m, box) and zup + TOL < m[4] <= zov + TOL and m[4] - m[5] >= zup - TOL]
+    if not above:
         return None
-    p = [int(x) for x in str(version).split(".")]
-    return tuple(p + [62] * (4 - len(p)))[:4] < (2, 9, 2, 65)
+    low = min(above, key=lambda m: m[4])
+    return round(low[4] - low[5] - zup, 4) + 0.0                                    # + 0.0: no "-0.000"
 
 
 def checks(raw, f3mf, gcodes, version=None, root=None):
@@ -206,19 +217,13 @@ def checks(raw, f3mf, gcodes, version=None, root=None):
                 ov = (max(box[0], ubox[0]), max(box[1], ubox[1]), min(box[2], ubox[2]), min(box[3], ubox[3]))
                 if zup >= zov or ov[0] >= ov[2] or ov[1] >= ov[3]:
                     continue
-                above = [m for m in sup if _inside(m, ov) and zup + TOL < m[4] <= zov + TOL]
-                if not above:
+                got = bottom_gap(sup, ov, zup, zov)
+                if got is None:
                     g2.append((False, "%s face z %.2f bottom gap: %s" % (name, zup, NC)))
                     continue
                 b = bottom
                 if bottom < 0 or (bottom == 0 and top > 0):
-                    old = _old_bottom(version) if bottom == 0 else True
-                    if old is None:
-                        g2.append((False, "%s face z %.2f bottom gap: %s (bottom 0 needs the slicing Studio version)" % (name, zup, NC)))
-                        continue
-                    b = top if old else 0.0
-                low = min(above, key=lambda m: m[4])
-                got = round(low[4] - low[5] - zup, 4) + 0.0
+                    b = top if (_old_bottom(version) if bottom == 0 else True) else 0.0
                 want = recipes.effective_gap(b, layer, rounds)
                 g2.append((abs(got - want) <= TOL, "%s face z %.2f bottom gap %.3f mm, want %.3f" % (name, zup, got, want)))
     out.append(("G2 gaps", bool(g2) and all(x for x, _ in g2), " | ".join(d for _, d in g2) or NC + ": no overhang in the meshes"))

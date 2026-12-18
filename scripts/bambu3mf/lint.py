@@ -124,22 +124,18 @@ def lint(job, cfg, objs, res):
                            ", so this applies if Studio adds a brim" if auto else ""))
 
     # Rule 7. Support gap texts that depend on the Studio that slices (design 3.2, 3.3).
-    # Bottom gap 0: Slicing.cpp reads <= 0 as "use the top gap" up to 2.9.2.62 and < 0 from 2.9.2.65 ([S10]). The installed
-    # Studio is job.studio_installed (studio_detect.detect(), once in every job, a pinned job too). Versions are written "2.9.2 build 65":
-    # four numbers in a row read as an IP address to the privacy scan (summary._studio_text).
+    # Bottom gap 0 with a top gap above 0 prints as the top gap on every Studio 2.8.2 to 2.9.2.65 (DECISIONS 155: the real G-code of
+    # all four versions, 2.9.2.65 too, beats the Slicing.cpp [S10] reading), so the line does not depend on the installed Studio. A negative
+    # bottom gap gets no line. Versions are written "2.9.2 build 65": four numbers in a row read as an IP address to the privacy scan
+    # (summary._studio_text).
     # Top gap 0 with a tree type and style default: Studio prints tree hybrid (SupportParameters.hpp [S12]).
     from .recipes import SUPPORT, _one, _on
     if _on(cfg.get("enable_support")):
         top = _num(_one(cfg.get("support_top_z_distance")))
         bottom = _num(_one(cfg.get("support_bottom_z_distance")))
         if bottom == 0 and top and top > 0:
-            inst = getattr(job, "studio_installed", None)
-            line = 'lint: support_bottom_z_distance = 0 means "no gap" only in Studio 2.9.2 build 65 or newer.'
-            if inst is None:
-                out.append(line + " Studio was not found; Studio older than 2.9.2 build 65 uses the top gap (%.2f mm)." % top)
-            elif tuple(int(x) for x in inst.split(".")) < (2, 9, 2, 65):
-                p = inst.split(".")
-                out.append(line + " Your Studio (%s build %s) uses the top gap (%.2f mm)." % (".".join(p[:3]), p[3] if len(p) > 3 else "?", top))
+            out.append('lint: support_bottom_z_distance = 0 prints as the top gap (%.2f mm)' % top
+                       + ' in every Studio from 2.8.2 to 2.9.2 build 65, not as "no gap".')
         if (top == 0 and str(_one(cfg.get("support_type"))).startswith("tree") and _one(cfg.get("support_style")) == "default"
                 and not any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))):
             out.append("lint: top support gap 0 with tree support: Studio prints tree hybrid, not organic.")

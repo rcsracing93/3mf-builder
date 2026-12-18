@@ -2,7 +2,7 @@
 tests/jobs/support_t7.toml (mesh examples/data/shelf.stl). G1-G6 pass on the sample; edited copies fail the right check (G2, G3, G5, G6).
 Also the T2 allow dict of tests/studio_slice.py (path z2), and the NOTE-P10 harness fixes: an interface line across the overhang box (z3),
 the probe jobs built for each Studio version (z4), support slots in T7 and T8 (z5);
-NOTE-P11/P12: the T14 known failures support_t2 and support_t6 only (z6). Run: python3 -I tests/test_support_check.py"""
+NOTE-P11/P12: the T14 known failures support_t2 and support_t6 only (z6); NOTE-P13: the G2 bottom gap and bottom 0 (z7). Run: python3 -I tests/test_support_check.py"""
 import os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -158,6 +158,29 @@ try:
           studio_slice.T14_KNOWN)
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z6) ran to the end", False, "%s: %s" % (type(e).__name__, e))
+
+try:
+    # (z7) NOTE-P13 fix 1: G2 bottom gap uses only support moves that stand on the face (bottom z - height at or above the face).
+    # support_t4 real G-code: a Support move at z 3.13 (layer 0.267) beside the face (it starts at the face box edge, x 138) has its
+    # bottom 2.863 below the face top 3.00; the interface over the face starts at z 3.40 (height 0.20): the gap is 0.200, not -0.134
+    import support_check
+    p = os.path.join(tmp, "beside.gcode")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write("; FEATURE: Support\n; LAYER_HEIGHT: 0.267\nG1 X138 Y126 Z3.134\nG1 X145 Y126 E1\n"
+                 "; FEATURE: Support interface\n; LAYER_HEIGHT: 0.2\nG1 X126 Y124 Z3.4\nG1 X137 Y124 E1\n")
+    mv = support_check.parse(p)["moves"]
+    face = (125.0, 122.0, 138.0, 130.0)
+    check("(z7) the beside move touches the face box (as in the real G-code)", len(mv) == 2 and support_check._inside(mv[0], face), mv)
+    got = support_check.bottom_gap(mv, face, 3.00, 6.0)
+    check("(z7) a support move beside the face (bottom below it) is not on it: bottom gap 0.200, not -0.134",
+          got is not None and abs(got - 0.200) <= support_check.TOL, got)
+    check("(z7) only the move beside the face: NOT CHECKED (None)", support_check.bottom_gap(mv[:1], face, 3.00, 6.0) is None,
+          support_check.bottom_gap(mv[:1], face, 3.00, 6.0))
+    # NOTE-P13 fix 2 (DECISIONS 155): bottom gap 0 with a top gap above 0 prints as the top gap on every Studio 2.8.2 to 2.9.2.65
+    for v in ("2.8.2.61", "2.9.1.70", "2.9.2", "2.9.2.62", "2.9.2.65"):
+        check("(z7) bottom 0 uses the top gap on %s" % v, support_check._old_bottom(v) is True, support_check._old_bottom(v))
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    check("(z7) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 
 try:
     # (z5) NOTE-P10 3: T7 and T8 count the job's support slots as used (example support_interface: the interface slot 2)

@@ -61,7 +61,7 @@ for e, text in E.items():
     check("the code prints the %s text %r" % (e, text), text in code)
 
 # 3. lint rules 7 and 8, the hybrid note, the hint: the texts in job-format.md and in the code
-LINT = ['means "no gap" only in Studio 2.9.2 build 65 or newer', "Studio was not found; Studio older than 2.9.2 build 65 uses the top gap",
+LINT = ['support_bottom_z_distance = 0 prints as the top gap', 'in every Studio from 2.8.2 to 2.9.2 build 65, not as "no gap".',
         "top support gap 0 with tree support: Studio prints tree hybrid, not organic.", "needs a hardened nozzle. Set nozzle_material",
         "the job says stainless_steel. The nozzle will wear.", 'recipe "support-interface" fits']
 for t in LINT:
@@ -80,11 +80,17 @@ check("lint.py docstring: abrasive is not a dropped rule any more", "abrasive fi
 
 # 6. rules.md: R42 and R43 rows with their texts
 for rule, texts in (("R42", ("soft TPU", "not on the builder's P1S list", "interface")),
-                    ("R43", ("whole layers", "fuses", "2.9.2 build 65"))):
+                    ("R43", ("whole layers", "fuses", "prints as the top gap", "2.8.2 to 2.9.2 build 65"))):
     row = re.search(r"^\| %s \|([^\n]*)" % rule, rules, re.M)
     check("rules.md has an %s row" % rule, row is not None)
     for t in texts:
         check("rules.md %s: %r" % (rule, t), row is not None and t in row.group(1))
+
+# 6b. DECISIONS 155 (NOTE-P13): no shipped text says bottom gap 0 is "no gap" in 2.9.2 build 65 or newer any more
+old = ['means "no gap" only in Studio 2.9.2 build 65', "no gap only when sliced", '"no gap" only when sliced', "Studio older than 2.9.2 build 65 uses the top gap"]
+for nm, txt in (("job-format.md", jf), ("rules.md", rules), ("the code", code), ("README.md", read("README.md")), ("CHANGELOG.md", read("CHANGELOG.md"))):
+    check("%s: no old bottom-gap-0 text" % nm, not any(t in txt for t in old), [t for t in old if t in txt])
+check("README.md and CHANGELOG.md: bottom gap 0 prints as the top gap", all("prints as the top gap" in read(f) for f in ("README.md", "CHANGELOG.md")))
 
 # 7. every source tag the support docs and messages cite ([W6], [W8, W9], [S10]) is a key of the data file's `sources` (NOTE-P7 fix 3)
 sec = re.search(r"^### Support recipes\n(.*?)(?=^## )", jf, re.S | re.M)

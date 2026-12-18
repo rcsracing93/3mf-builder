@@ -20,9 +20,9 @@ is print-tested. A small test print is offered, never required.
 - An abrasive filament (CF, GF, or a hardened-nozzle filament) gives a lint warning unless the job says
   `nozzle_material = "hardened_steel"`. It never stops a build.
 - Validator R42 (support materials) and R43 (support gaps: a gap Studio rounds to whole layers, a top gap 0 that fuses, a bottom gap 0
-  that older Studio reads as the top gap). Both are warnings (class KEEP); `--strict` makes them errors.
-- Lint rule 7: `support_bottom_z_distance = 0` means "no gap" only in Studio 2.9.2 build 65 or newer; the text names the Studio found
-  on this computer. A top gap 0 with tree support notes that Studio prints tree hybrid.
+  that prints as the top gap). Both are warnings (class KEEP); `--strict` makes them errors.
+- Lint rule 7: `support_bottom_z_distance = 0` with a top gap above 0 prints as the top gap in every Studio from 2.8.2 to 2.9.2
+  build 65, not as "no gap" (measured in real G-code). A top gap 0 with tree support notes that Studio prints tree hybrid.
 
 ### Tests and CI
 - A support G-code grader (`tests/support_check.py`, G1-G6) runs in the real-slicer tests, in `forward_check.py` (new `--jobs` for job

@@ -809,8 +809,8 @@ def check_support(pkg, rep, cfg):
                 rep.err("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
                         cls=modes.KEEP, keys=["gap"])
             if bottom == 0 and top > 0:
-                rep.err("R43", "plate %d" % k, "%s: support_bottom_z_distance 0 is no gap only when sliced in Studio 2.9.2 build 65 or newer; older "
-                        "versions use the top gap (%.2f mm)." % (name, top), cls=modes.KEEP, keys=["bottom_gap"])
+                rep.err("R43", "plate %d" % k, "%s: support_bottom_z_distance 0 prints as the top gap (%.2f mm) in every Studio from 2.8.2 to "
+                        "2.9.2 build 65, not as no gap." % (name, top), cls=modes.KEEP, keys=["bottom_gap"])
 
 
 def _g(x):

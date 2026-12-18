@@ -191,15 +191,19 @@ try:
     f = vfind(r["path"], "R43")
     check("(v) tower on, 0.12 gap, 0.28 range: R43 line for the range (0.28)",
           any("(height range 2-6 mm): top support gap 0.12 mm prints as 0.28 mm" in x for x in f), text(r) if not r["ok"] else f)
-    # (w) bottom 0, top 0.20: R43 in the validator, never in the build (any installed version); top 0 and bottom 0: none
+    # (w) bottom 0, top 0.20: R43 in the validator, never in the build (any installed version); top 0 and bottom 0: none.
+    #   DECISIONS 155 (NOTE-P13): bottom 0 prints as the top gap on every Studio 2.8.2 to 2.9.2 build 65, 2.9.2 build 65 too
     B0 = SUP_ON + "support_top_z_distance = 0.20\nsupport_bottom_z_distance = 0\n"
+    R43_B0 = "support_bottom_z_distance 0 prints as the top gap (0.20 mm) in every Studio from 2.8.2 to 2.9.2 build 65"
     for det in ("2.9.2.62", "2.9.2.65", None):
         r = run(job([PLA], B0), det)
         f = vfind(r["path"], "R43")
-        check("(w) bottom 0, top 0.20 (installed %s): R43 in the validator" % det, any("no gap only when sliced in Studio 2.9.2 build 65" in x for x in f), f)
-        check("(w) installed %s: never in the build" % det, r["ok"] and "no gap only when sliced" not in text(r), text(r))
+        check("(w) bottom 0, top 0.20 (installed %s): R43 in the validator, the top gap on every Studio" % det, any(R43_B0 in x for x in f), f)
+        check("(w) the old 2.9.2 build 65 text is gone", not any("no gap only" in x for x in f), f)
+        check("(w) installed %s: never in the build" % det, r["ok"] and "support_bottom_z_distance 0 prints" not in text(r), text(r))
     r = run(job([PLA], SUP_ON + "support_top_z_distance = 0\nsupport_bottom_z_distance = 0\nsupport_interface_filament = 0\n"))
-    check("(w) top 0 and bottom 0: no bottom-gap R43", r["ok"] and not any("no gap only" in x for x in vfind(r["path"], "R43")), vfind(r["path"], "R43"))
+    check("(w) top 0 and bottom 0: no bottom-gap R43", r["ok"] and not any("support_bottom_z_distance 0" in x for x in vfind(r["path"], "R43")),
+          vfind(r["path"], "R43"))
     # (x) a recipe job with an R42 pair finding: JobError and no file; without a recipe: warning and the file stays
     r = run(job([PETG, SUP_PLA], SI, 'recipe = "support-interface"'))
     check("(x) recipe job with a pair finding: JobError, no file", refused_no_file(r, NOT_P1S), text(r))

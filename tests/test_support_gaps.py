@@ -1,5 +1,5 @@
-"""Support gaps at load level: recipes.effective_gap (the gap table below), lint rule 7 (bottom gap 0 by the installed Studio, the hybrid
-note) and job.studio_installed. Paths (l), (m), (n). Run: python3 -I tests/test_support_gaps.py"""
+"""Support gaps at load level: recipes.effective_gap (the gap table below), lint rule 7 (bottom gap 0 prints as the top gap on every Studio,
+DECISIONS 155; the hybrid note) and job.studio_installed. Paths (l), (m), (n). Run: python3 -I tests/test_support_gaps.py"""
 import math, os, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,31 +91,35 @@ def bottom_lines(txt):
 
 
 B0 = "enable_support = true\nsupport_top_z_distance = 0.20\nsupport_bottom_z_distance = 0\n"
-VLINE = 'lint: support_bottom_z_distance = 0 means "no gap" only in Studio 2.9.2 build 65 or newer. Your Studio (2.9.2 build 62) uses the top gap (0.20 mm).'
-NLINE = ('lint: support_bottom_z_distance = 0 means "no gap" only in Studio 2.9.2 build 65 or newer. Studio was not found; Studio older than '
-         '2.9.2 build 65 uses the top gap (0.20 mm).')
+# DECISIONS 155 (NOTE-P13): bottom 0 with a top gap above 0 prints as the top gap on every Studio 2.8.2 to 2.9.2 build 65 (real G-code),
+# so the line is the same whatever Studio is installed
+LINE = 'lint: support_bottom_z_distance = 0 prints as the top gap (0.20 mm) in every Studio from 2.8.2 to 2.9.2 build 65, not as "no gap".'
 try:
     err, txt, j, calls = run("", B0, "2.9.2.62")
     check("(m) installed 2.9.2.62: builds", err is None, err)
-    check("(m) installed 2.9.2.62: the version line", VLINE in txt and len(bottom_lines(txt)) == 1, bottom_lines(txt) or txt[-600:])
+    check("(m) installed 2.9.2.62: the top gap line", LINE in txt and len(bottom_lines(txt)) == 1, bottom_lines(txt) or txt[-600:])
     check("(m) job.studio_installed is the detected version", j is not None and getattr(j, "studio_installed", None) == "2.9.2.62",
           getattr(j, "studio_installed", None))
     check("(m) detect() is called once", calls == 1, calls)
     err, txt, j, calls = run("", B0, "2.9.2.65")
-    check("(m) installed 2.9.2.65: no line", err is None and not bottom_lines(txt), err or bottom_lines(txt))
+    check("(m) installed 2.9.2.65: the same line (DECISIONS 155)", err is None and LINE in txt and len(bottom_lines(txt)) == 1, err or bottom_lines(txt))
     err, txt, j, calls = run("", B0, None)
-    check("(m) no Studio found: the 'not found' text", err is None and NLINE in txt and len(bottom_lines(txt)) == 1, err or bottom_lines(txt))
+    check("(m) no Studio found: the same line", err is None and LINE in txt and len(bottom_lines(txt)) == 1, err or bottom_lines(txt))
+    err, txt, j, calls = run("", B0, "2.8.2.61")
+    check("(m) installed 2.8.2.61: the same line", err is None and LINE in txt and len(bottom_lines(txt)) == 1, err or bottom_lines(txt))
     err, txt, j, calls = run('studio = "2.9.2"\n', B0, "2.9.2.65")
-    check("(m) pinned studio = 2.9.2, installed 2.9.2.65: no line", err is None and not bottom_lines(txt), err or bottom_lines(txt))
+    check("(m) pinned studio = 2.9.2, installed 2.9.2.65: the same line", err is None and LINE in txt, err or bottom_lines(txt))
     check("(m) pinned job: detect() still called once", calls == 1 and getattr(j, "studio_installed", None) == "2.9.2.65",
           (calls, getattr(j, "studio_installed", None)))
     err, txt, j, calls = run('studio = "2.9.2"\n', B0, "2.9.2.62")
-    check("(m) pinned studio = 2.9.2, installed 2.9.2.62: the version line", err is None and VLINE in txt, err or bottom_lines(txt))
+    check("(m) pinned studio = 2.9.2, installed 2.9.2.62: the same line", err is None and LINE in txt, err or bottom_lines(txt))
+    err, txt, j, calls = run("", "enable_support = true\nsupport_top_z_distance = 0.20\nsupport_bottom_z_distance = -0.1\n", "2.9.2.65")
+    check("(m) negative bottom gap: no bottom-0 line (kept as it is)", not bottom_lines(txt), bottom_lines(txt))
     err, txt, j, calls = run("", "enable_support = true\nsupport_top_z_distance = 0\nsupport_bottom_z_distance = 0\n", "2.9.2.62")
     check("(m) top 0 and bottom 0: no line", err is None and not bottom_lines(txt), err or bottom_lines(txt))
     err, txt, j, calls = run("", B0.replace("enable_support = true", "enable_support = false"), "2.9.2.62")
     check("(m) support off: no line", err is None and not bottom_lines(txt), err or bottom_lines(txt))
-    check("(m) no 4-part version number in the line (privacy scan reads it as an IP address)", "2.9.2.6" not in "\n".join(bottom_lines(txt) + [VLINE, NLINE]))
+    check("(m) no 4-part version number in the line (privacy scan reads it as an IP address)", "2.9.2.6" not in "\n".join(bottom_lines(txt) + [LINE]))
 
     # (n) the hybrid note
     HYB = "lint: top support gap 0 with tree support: Studio prints tree hybrid, not organic."

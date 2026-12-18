@@ -249,7 +249,7 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 
 **2.0.0-alpha.2** (2026-12-17)
 - Support recipes: support-tree, support-critical, support-interface, support-tpu.
-- Support gap checks (R42, R43) and the bottom gap 0 rule.
+- Support gap checks (R42, R43) and the bottom gap 0 rule: a bottom gap 0 prints as the top gap in every Studio from 2.8.2 to 2.9.2 build 65.
 
 **2.0.0-alpha.1** (2026-12-15)
 - Renamed to 3mf-builder (formerly bambu-3mf-builder).
