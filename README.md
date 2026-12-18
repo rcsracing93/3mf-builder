@@ -207,7 +207,8 @@ for colors, purge cost, the prime tower and the pause.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2D) build and validate, with fewer real-slicer tests than single-nozzle printers.
-- Coming in 2.1:
+- Multi-color jobs: the real prime tower is bigger than the box the builder keeps free (about 2 mm lower in Y, about 3 mm wider per side in the first 6 layers, up to 3 mm deeper with supports). Keep parts about 6 mm clear of the tower until the next release.
+- Not supported yet, coming in 2.1:
   - patch mode for printers with more than one nozzle;
   - per-nozzle (per-extruder variant) overrides of print settings;
   - printer change for two-nozzle printers.

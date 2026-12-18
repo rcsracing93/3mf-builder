@@ -245,6 +245,26 @@ if st:
     bv = [str(r.get("build") or r.get("version")) for r in rows]
     check("studio.yml: every matrix row builds for a supported Studio version (%s)" % ", ".join(bv),
           rows and all(v in STUDIO_ALIASES and v.count(".") == 2 for v in bv), bv)
+    # NOTE-N1b M1: the orientation jobs run in their own RECORD-only step (the head grades their G-code, design 2.0a3 10.5); a failed
+    # check there never fails the row, the support step keeps the four support_t jobs only, and the orient jobs run on every row.
+    orient = [x for x in st["jobs"]["studio"]["steps"] if "tests/jobs/orient_p" in str(x.get("run", ""))]
+    check("studio.yml: exactly one step runs the orient_p jobs", len(orient) == 1, [x.get("name") for x in orient])
+    o = orient[0] if len(orient) == 1 else {}
+    check("studio.yml: the orient step is RECORD only (continue-on-error: true)", o.get("continue-on-error") is True,
+          o.get("continue-on-error"))
+    check("studio.yml: the orient step builds for the row's Studio and writes its G-code to support-work",
+          "--build-version ${{ matrix.build || matrix.version }}" in str(o.get("run", "")) and "--work support-work" in str(o.get("run", "")),
+          o.get("run"))
+    check("studio.yml: the support_t step runs no orient_p job", len(probe) == 1 and "orient_p" not in probe[0]["run"],
+          [x.get("run") for x in probe])
+jdir = os.path.join(ROOT, "tests", "jobs")
+pinned = []
+for fn in sorted(os.listdir(jdir)) if os.path.isdir(jdir) else []:
+    if fn.startswith("orient_p") and fn.endswith(".toml"):
+        with open(os.path.join(jdir, fn), encoding="utf-8") as f:
+            if any(ln.startswith("studio") for ln in f.read().split("\n")):
+                pinned.append(fn)
+check("no tests/jobs/orient_p*.toml pins a Studio version (each CI row builds for its own Studio)", not pinned, pinned)
 
 # ---- the repository tree ------------------------------------------------------------------------------------
 TOP = {".claude-plugin", ".github", ".gitignore", "CHANGELOG.md", "CONTRIBUTING.md", "docs", "evals", "examples", "LICENSE",

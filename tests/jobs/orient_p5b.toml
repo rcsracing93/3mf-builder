@@ -1,6 +1,5 @@
 # orient_p5b (morning CI, design 10.5; RECORD): orient_p5 with the support-tree recipe. The head records whether it slices and the
 # support segment count (design 10.3 p5b).
-studio  = "2.9.2"
 output  = "orient_p5b.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

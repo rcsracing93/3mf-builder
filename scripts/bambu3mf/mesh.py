@@ -363,5 +363,5 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
                 tip = " It would fit if it were in inches?"
             errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s.%s" % (
                 where, size[0], size[1], size[2], bed[0], bed[1], bed[2],
-                (" after rotate = [%s]" % ", ".join("%g" % a for a in rot)) if rot else "", tip))
+                (" after rotate = [%s]" % ", ".join("%.9g" % a for a in rot)) if rot else "", tip))
     return errs, warns

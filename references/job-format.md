@@ -176,6 +176,15 @@ O7 and O8 never stop the build and check turned objects only. O8 is quiet when s
 `support_threshold_angle`, else the process value; 0 ("auto" in Studio) is read as 30. The 20 mm2 and 25 mm2 limits are the builder's
 choice, checked on a few shapes in real Studio, not taken from Studio's code.
 
+Known limits of these checks:
+- The plate is set by the normal parts only. A modifier (or other non-normal part) that reaches below the body after the turn is not on
+  the plate.
+- O7 measures the faces in the first layer. A curved bottom drawn with few, coarse facets can get an O7 warning that Studio would not
+  agree with.
+- O8 counts every face that points down, also the top of a hole that Studio bridges without support, so a bridged hole can give an
+  O8 warning.
+- Angles are written as 0 to 360: `rotate = [-90, 0, 0]` shows as `270` in the O4 text and the summary.
+
 Summary: the console and `summary.md` show, under a turned object,
 `turned X 45, Y 0, Z 0 deg (X, then Y, then Z); was 20 x 20 x 20 mm`, and once per job:
 "Height ranges and layer G-code z values count from the plate after the turn."

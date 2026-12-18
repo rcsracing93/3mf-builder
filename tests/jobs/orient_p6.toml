@@ -1,7 +1,6 @@
 # orient_p6 (morning CI, design 10.5; graded by the head's probe_a3.py --grade-only): bevel20 with the inlay10 part on its top face in a
 # second filament, both turned X 45 by the builder about the one source origin. Expected (design 10.3 p6): layer-1 model tools {0},
 # M-Z 24.6 to 24.9, 3MF item Z = ob.h / 2.
-studio  = "2.9.2"
 output  = "orient_p6.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

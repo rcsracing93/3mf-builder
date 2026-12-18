@@ -1,6 +1,5 @@
 # orient_p1 (morning CI, design 10.5; graded by the head's probe_a3.py --grade-only): bevel20 turned X 45 by the builder, support off.
 # Expected (design 10.3 p1): M-W X 18.9 to 19.5, Y 7.4 to 8.2; M-Z 23.8 to 24.2. The lead does not grade it in the night.
-studio  = "2.9.2"
 output  = "orient_p1.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

@@ -87,8 +87,9 @@ def _placements(f3mf):
 def faces(raw, root, f3mf, first_layer):
     """[(object name, overhangs, upward faces)], each a list of (z, (x0, y0, x1, y1)) on the plate: horizontal mesh faces grouped by z.
     Overhangs face down and sit above the first layer; upward faces sit above the plate.
-    shortcut: horizontal faces only. Limit: G2 and G6 see no tilted overhang of a turned part (the probe jobs turn by 90 deg multiples
-    where it matters, p3); upgrade with tilted faces when a probe job turns by another angle under support."""
+    shortcut: horizontal faces only. Limit: G2 and G6 see no tilted overhang of a turned part, so a job turned by another angle with
+    support fails T16 as NOT CHECKED; such jobs run in the RECORD step. Upgrade with tilted faces when a probe job turns by another
+    angle under support."""
     out = []
     for (px, py), o in zip(_placements(f3mf), raw.get("object", [])):
         tri = []

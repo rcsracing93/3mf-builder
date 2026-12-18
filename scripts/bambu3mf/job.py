@@ -645,8 +645,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     tw_raw = raw.get("temperature_tower")
     calib = isinstance(tw_raw, dict) and tw_raw.get("shape") == "calibration"
     cal_raw = raw.get("calibration")
-    if tw_raw is not None and isinstance(objs, list) and any(isinstance(o, dict) and "rotate" in o for o in objs):
-        chk.err("[[object]].rotate", "rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. "
+    o3 = [i for i, o in enumerate(objs, 1) if isinstance(o, dict) and "rotate" in o] if isinstance(objs, list) else []
+    if tw_raw is not None and o3:
+        chk.err("[[object]] #%d.rotate" % o3[0],"rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. "
                 "Remove rotate, or turn the model in your CAD tool")
     if cal_raw is not None:
         if objs:

@@ -11,7 +11,7 @@ print-tested. A small test print is offered, never required.
   R41, height ranges and layer G-code use the turned object. See references/job-format.md, "Orientation (`rotate`)".
 - Refused: a bad value, `rotate` on a part, `rotate` with `[temperature_tower]`, `rotate` in a patch job, a turned object that does not
   fit the printer (the message names the turn).
-- Warnings (never a stop), for turned objects only: a part that stands on an edge or a point (Studio refuses the slice, or the part can
+- Warnings (never a stop), for turned objects only: a part that stands on an edge or a point (Studio can refuse the slice, or the part can
   tip), and a turned part with overhangs while support is off.
 - One `hint:` line for a tall thin part in a job without `rotate`: what a pull across layers keeps for its filament (maker tests, with
   sources in `scripts/bambu3mf/data/strength.json`), and the lay-down turn. It changes nothing. `rotate = [0, 0, 0]` silences it.
@@ -20,7 +20,8 @@ print-tested. A small test print is offered, never required.
 
 ### Tests and CI
 - The test graders (`tests/harness.py` part ranges, `tests/support_check.py` faces) turn source meshes the same way.
-- CI slices four turned jobs (`tests/jobs/orient_p1.toml`, `orient_p5.toml`, `orient_p5b.toml`, `orient_p6.toml`) on every Studio row.
+- CI slices four turned jobs (`tests/jobs/orient_p1.toml`, `orient_p5.toml`, `orient_p5b.toml`, `orient_p6.toml`) on every Studio row,
+  built for that row's Studio, in a RECORD-only step: the G-code is graded after the run, and a failed check there does not fail the row.
 
 ### Files
 - Every 2.0.0-alpha.2 example builds byte-identical to 2.0.0-alpha.2. A job without `rotate` takes no new path.
