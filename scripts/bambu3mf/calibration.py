@@ -611,16 +611,7 @@ def rotate_z(mesh, degrees):
     swapped and negated, never multiplied by a sine. 0.0 - v keeps a zero coordinate at +0 (the 3MF writer would print -0)."""
     if degrees not in ROTATIONS:
         raise CalibrationError("rotate must be 0, 90, 180 or 270")
-    v = mesh.v
-    for i in range(0, len(v), 3):
-        x, y = v[i], v[i + 1]
-        if degrees == 90:
-            v[i], v[i + 1] = 0.0 - y, x
-        elif degrees == 180:
-            v[i], v[i + 1] = 0.0 - x, 0.0 - y
-        elif degrees == 270:
-            v[i], v[i + 1] = y, 0.0 - x
-    return mesh
+    return mesh.turn(0, 0, degrees)
 
 
 def build_tower(temps):

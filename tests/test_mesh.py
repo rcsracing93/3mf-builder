@@ -1,7 +1,7 @@
-import os, struct, sys, tempfile, unittest, zipfile
+import math, os, struct, sys, tempfile, unittest, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-from bambu3mf.mesh import read_mesh, check_mesh, MeshError
+from bambu3mf.mesh import read_mesh, check_mesh, MeshError, Mesh
 
 CUBE_V = [(0, 0, 0), (20, 0, 0), (20, 20, 0), (0, 20, 0), (0, 0, 20), (20, 0, 20), (20, 20, 20), (0, 20, 20)]
 CUBE_F = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
@@ -99,6 +99,65 @@ class MeshTests(unittest.TestCase):
         lo, hi = m.bbox()
         self.assertAlmostEqual(hi[0] - lo[0], 25.4, places=3)     # 1 inch
         self.assertAlmostEqual(lo[0], 10.0, places=3)
+
+
+def unit_cube():
+    m = Mesh("unit")
+    for x in (0.0, 1.0):
+        for y in (0.0, 1.0):
+            for z in (0.0, 1.0):
+                m.vertex(x, y, z)
+    return m.finish()
+
+
+# design 2.1 table: (axis, angle) -> the new (x, y, z) of a point, written out here (not the code under test)
+TABLE = {
+    ("x", 90): lambda x, y, z: (x, 0.0 - z, y), ("x", 180): lambda x, y, z: (x, 0.0 - y, 0.0 - z), ("x", 270): lambda x, y, z: (x, z, 0.0 - y),
+    ("y", 90): lambda x, y, z: (z, y, 0.0 - x), ("y", 180): lambda x, y, z: (0.0 - x, y, 0.0 - z), ("y", 270): lambda x, y, z: (0.0 - z, y, x),
+    ("z", 90): lambda x, y, z: (0.0 - y, x, z), ("z", 180): lambda x, y, z: (0.0 - x, 0.0 - y, z), ("z", 270): lambda x, y, z: (y, 0.0 - x, z),
+}
+
+
+class TurnTests(unittest.TestCase):
+    """t17 (2.0.0-alpha.3, design 2.1, 2.2, 3.1, 3.2): Mesh.turn, Mesh.contact_area, Mesh.overhang_area."""
+
+    def test_turn_90_steps_exact(self):
+        for (axis, a), f in sorted(TABLE.items()):
+            m = unit_cube()
+            want = [f(*m.v[i:i + 3]) for i in range(0, len(m.v), 3)]
+            m.turn(a if axis == "x" else 0, a if axis == "y" else 0, a if axis == "z" else 0)
+            got = [tuple(m.v[i:i + 3]) for i in range(0, len(m.v), 3)]
+            self.assertEqual(got, want, (axis, a))
+            self.assertFalse(any(math.copysign(1.0, c) < 0 and c == 0 for p in got for c in p), "-0 after %s %d" % (axis, a))
+
+    def test_turn_zero_does_nothing_and_order_x_y_z(self):
+        m = unit_cube()
+        before = list(m.v)
+        m.turn(0, 0, 0)
+        self.assertEqual(list(m.v), before)
+        m = unit_cube()
+        m.turn(90, 90, 0)                                   # X first: (x, y, z) -> (x, -z, y), then Y: -> (y, -z, -x)
+        self.assertEqual([tuple(m.v[i:i + 3]) for i in range(0, len(m.v), 3)],
+                         [(y, 0.0 - z, 0.0 - x) for x, y, z in [tuple(before[i:i + 3]) for i in range(0, len(before), 3)]])
+
+    def test_turn_45_snaps_to_plus_zero(self):
+        m = unit_cube()
+        m.turn(45, 0, 0)
+        ys = m.v[1::3]
+        self.assertIn(0.0, list(ys))                        # (0, 1, 1): y = cos 45 - sin 45 = 1e-16, snapped
+        self.assertTrue(all(abs(c) >= 1e-9 or (c == 0.0 and math.copysign(1.0, c) > 0) for c in m.v))
+        c = math.cos(math.radians(45))
+        self.assertAlmostEqual(max(m.v[2::3]), 2 * c, places=12)
+
+    def test_contact_and_overhang(self):
+        m = read_mesh(os.path.join(HERE, "data", "cube20.stl"))
+        self.assertAlmostEqual(m.contact_area(0.0, 0.2), 400.0, places=6)
+        self.assertEqual(m.overhang_area(0.0, 0.2, 30), 0.0)
+        m.turn(45, 0, 0)
+        z0 = m.bbox()[0][2]
+        self.assertEqual(m.contact_area(z0, 0.2), 0.0)                      # on an edge
+        self.assertEqual(m.overhang_area(z0, 0.2, 30), 0.0)                 # lower faces at 45 deg: above the 30 deg threshold
+        self.assertAlmostEqual(m.overhang_area(z0, 0.2, 50), 2 * 400 * math.cos(math.radians(45)), places=6)
 
 
 if __name__ == "__main__":

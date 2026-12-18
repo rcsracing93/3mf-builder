@@ -89,14 +89,14 @@ def load_geometry(job, bed, height):
         ob.parts = []
         for pj, p in enumerate(o["parts"], 1):
             where = "[[object]] #%d part #%d (%s)" % (oi, pj, os.path.basename(p["mesh"]))
-            key = (p["mesh"], p["units"])
+            key = (p["mesh"], p["units"], o.get("rotate"))      # o.get: the calibration objects have no rotate key
             if key not in cache:
                 try:
                     m = p["mesh_obj"] if p.get("mesh_obj") is not None else meshmod.read_mesh(p["mesh"])
                 except meshmod.MeshError as e:
                     errs.append("%s: %s" % (where, e)); continue
                 e2, w2 = meshmod.check_mesh(m, where, units=p["units"], bed=None if p["type"] != "normal_part" else (bed[2] - bed[0], bed[3] - bed[1], height),
-                                            allow_large=getattr(job, "allow_large", False))
+                                            allow_large=getattr(job, "allow_large", False), rot=o.get("rotate"))
                 errs.extend(e2); warns.extend(w2)
                 cache[key] = (m, bool(e2))
             m, bad = cache[key]

@@ -58,6 +58,53 @@ class Mesh:
         for i in range(len(self.v)):
             self.v[i] *= f
 
+    def turn(self, rx, ry, rz):
+        """Turn every vertex in place, degrees, X first, then Y, then Z, each about the fixed axis (counter-clockwise seen from its
+        positive end). Multiples of 90 swap and negate (exact; 0.0 - v keeps a zero at +0, the writer would print -0). Other angles use
+        one sine and one cosine per step; a coordinate under 1e-9 mm after such a step becomes 0.0 (design 2.1, 2.2)."""
+        v = self.v
+        for a, i, j in ((rx, 1, 2), (ry, 2, 0), (rz, 0, 1)):     # the step turns the pair (i, j): X (y, z), Y (z, x), Z (x, y)
+            a = float(a) % 360.0
+            if a == 0.0:
+                continue
+            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+            for k in range(0, len(v), 3):
+                p, q = v[k + i], v[k + j]
+                if a == 90.0:
+                    v[k + i], v[k + j] = 0.0 - q, p
+                elif a == 180.0:
+                    v[k + i], v[k + j] = 0.0 - p, 0.0 - q
+                elif a == 270.0:
+                    v[k + i], v[k + j] = q, 0.0 - p
+                else:
+                    p, q = p * c - q * s, p * s + q * c
+                    v[k + i], v[k + j] = (0.0 if abs(p) < 1e-9 else p), (0.0 if abs(q) < 1e-9 else q)
+        return self
+
+    def _down(self):
+        """(projected xy area, unit normal z, min z, centroid z) of every triangle that faces down."""
+        v, t = self.v, self.t
+        for k in range(0, len(t), 3):
+            a, b, c = t[k] * 3, t[k + 1] * 3, t[k + 2] * 3
+            ux, uy, uz = v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]
+            wx, wy, wz = v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2]
+            nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+            if nz < 0:
+                zs = (v[a + 2], v[b + 2], v[c + 2])
+                yield -nz / 2.0, nz / math.sqrt(nx * nx + ny * ny + nz * nz), max(zs), sum(zs) / 3.0
+
+    def contact_area(self, z0, band):
+        """mm2 on the plate: the xy area of the down-facing triangles whose three corners lie within band of z0 (design 3.1, O7).
+        shortcut: whole triangles only. Limit: a coarse curved bottom can show a low area and a false warning; upgrade with a slice."""
+        return sum(area for area, _nz, top, _cz in self._down() if top <= z0 + band)
+
+    def overhang_area(self, z0, band, angle):
+        """mm2 of overhang: the xy area of the triangles whose slope from horizontal is under angle (unit normal z below -cos(angle))
+        and whose centroid is above z0 + band (design 3.2, O8).
+        shortcut: bridges count as overhang. Limit: a turned part with a bridged hole can get a false O8 line; upgrade with a bridge test."""
+        lim = -math.cos(math.radians(angle))
+        return sum(area for area, nz, _top, cz in self._down() if nz < lim and cz > z0 + band)
+
     def volume(self):
         v, t = self.v, self.t
         total = 0.0
@@ -263,9 +310,10 @@ def read_mesh(path):
 WARN_TRI, STRONG_TRI, STOP_TRI = 2_000_000, 5_000_000, 10_000_000
 
 
-def check_mesh(mesh, where, units="mm", bed=None, allow_large=False):
+def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     """Returns (errors, warnings). May flip the mesh in place if it is inside-out (reported as a warning).
-    bed = (xsize, ysize, zsize) printable volume in mm, or None."""
+    bed = (xsize, ysize, zsize) printable volume in mm, or None. rot = the object's (x, y, z) turn in degrees, or None: the mesh is
+    turned after the volume check and before the size check; mesh.bbox0 keeps the box before the turn."""
     errs, warns = [], []
     if units == "inch":
         mesh.scale(25.4)
@@ -297,10 +345,14 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False):
     if vol < 1e-9:
         errs.append("%s: the mesh has zero volume" % where)
         return errs, warns
-    lo, hi = mesh.bbox()
+    mesh.bbox0 = mesh.bbox()
+    if rot:
+        mesh.turn(*rot)
+    lo, hi = mesh.bbox() if rot else mesh.bbox0
     size = tuple(hi[i] - lo[i] for i in range(3))
-    big = max(size)
-    fits_inch = bed is not None and all(s * 25.4 <= b for s, b in zip(size, bed))
+    size0 = tuple(mesh.bbox0[1][i] - mesh.bbox0[0][i] for i in range(3))     # the inch hint reads the box as drawn
+    big = max(size0)
+    fits_inch = bed is not None and all(s * 25.4 <= b for s, b in zip(size0, bed))
     if units == "mm" and big < 10.0 and fits_inch:
         warns.append("%s: the largest side is %.2f mm (%.0f mm if it was drawn in inches, which still fits the bed). If the model is in inches, set units = \"inch\" on this part. The builder never rescales on its own." % (
             where, big, big * 25.4))
@@ -309,6 +361,7 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False):
             tip = ""
             if units == "mm" and all(s / 25.4 <= b for s, b in zip(size, bed)):
                 tip = " It would fit if it were in inches?"
-            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm.%s" % (
-                where, size[0], size[1], size[2], bed[0], bed[1], bed[2], tip))
+            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s.%s" % (
+                where, size[0], size[1], size[2], bed[0], bed[1], bed[2],
+                (" after rotate = [%s]" % ", ".join("%g" % a for a in rot)) if rot else "", tip))
     return errs, warns
