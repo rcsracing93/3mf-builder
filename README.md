@@ -5,7 +5,7 @@ Formerly bambu-3mf-builder (renamed in 2.0.0-alpha.1; see "Upgrade from 1.x").
 You describe a print in plain words. Claude builds a Bambu Studio project file (.3mf) that is ready to open, with the printer,
 the filaments, the AMS colors and the settings already set. You do not paint the model and you do not click through settings. You open
 the file in Studio, check it, slice it and print it. The skill does not send anything to your printer. It slices only to check the
-file (`--slice-check`). It can also check any Bambu 3MF against rules taken from the Bambu Studio source.
+file (`--slice-check`). It can also check any Studio 3MF against rules taken from the Studio source.
 
 ## Examples
 
@@ -28,9 +28,9 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 
 ## Formats and slicers
 
-- 3MF is an open standard (3MF Consortium; ISO/IEC 25422:2025). The builder writes a Bambu Studio *project* 3MF: core 3MF geometry plus
-  Bambu's project settings.
-- Tested with Bambu Studio 2.8.2, 2.9.1 and 2.9.2 (table below).
+- 3MF is an open standard (3MF Consortium; ISO/IEC 25422:2025). The builder writes a Studio *project* 3MF: core 3MF geometry plus
+  Studio's project settings.
+- Tested with Studio 2.8.2, 2.9.1 and 2.9.2 (table below).
 - OrcaSlicer 2.5.1 (command line, macOS): it refuses the file unless you add `--allow-newer-file`. With that flag, three examples sliced
   with the same layers, colors, tool changes and settings as Studio. The OrcaSlicer app is not tested yet. PrusaSlicer is not tested.
 - `--orca-lint` lists the settings of a job that OrcaSlicer drops or renames, with the place in the Orca source.
@@ -46,7 +46,7 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 
 ### The calibration temperature tower
 
-`[temperature_tower] shape = "calibration"` needs no model. The tower has the shape of Bambu Studio's own temperature tower, redrawn
+`[temperature_tower] shape = "calibration"` needs no model. The tower has the shape of Studio's own temperature tower, redrawn
 by the builder: 10 mm bands (up to 15) with the temperature cut into the front, a stepped overhang from 60 to 25 degrees from
 horizontal, a bridge that runs from 30 mm at the front to 15 mm at the back, and a stringing cone in a round hole. `rotate = 90`,
 `180` or `270` turns it so the numbers face the right, the back or the left. The builder turns off the scarf seam and
@@ -72,7 +72,7 @@ Install it (below), then ask in plain words. Claude writes the job, builds, chec
 Other things you can ask:
 
 - "Design a phone holder for a 20 mm tool rail in OpenSCAD and make it print-ready for my P1S in PETG Basic black."
-- "Make a Bambu Studio project for bracket.stl on my P1S in Bambu PETG Basic black, 4 walls, 20% infill."
+- "Make a Studio project for bracket.stl on my P1S in Bambu PETG Basic black, 4 walls, 20% infill."
 - "Make a temperature tower for Bambu PLA Silk+, 235 down to 215."
 - "Print cap.stl at 0.24 mm, but use 0.12 mm layers for the bottom 1.5 mm chamfer and 0.08 mm for the logo in the top 3 mm."
 - "Change this 3MF to my P1S and swap filament 2 to white PETG Basic."
@@ -82,11 +82,11 @@ Scenarios, what to give Claude, and everything you can ask for: [docs/using-in-c
 
 ## What "tested" means here
 
-Every example in `examples/` is built, then sliced by a real headless Bambu Studio of both versions, and the result is graded
+Every example in `examples/` is built, then sliced by a real headless Studio of both versions, and the result is graded
 (settings reach the G-code, tool changes and prime tower are right, pauses and temperatures sit on the requested layers, height ranges give the requested layer heights, a Studio
 re-save still slices). See [docs/support-matrix.md](docs/support-matrix.md).
 
-With Bambu Studio installed, `--slice-check` slices the file you just built and tells you whether Studio accepted it: `python3 scripts/build_bambu_3mf.py job.toml --slice-check`. The program is found in the usual install places; `--studio-path PATH` (the program, the app or the install folder) or the `BAMBU_STUDIO_PATH` variable overrides that. Tested with Studio 2.8.2 and 2.9.1 on Linux and Studio 2.9.1 and 2.9.2 on macOS (Apple silicon); the Linux CI also runs Studio 2.9.2. Not yet run on a Windows install.
+With Studio installed, `--slice-check` slices the file you just built and tells you whether Studio accepted it: `python3 scripts/build_bambu_3mf.py job.toml --slice-check`. The program is found in the usual install places; `--studio-path PATH` (the program, the app or the install folder) or the `BAMBU_STUDIO_PATH` variable overrides that. Tested with Studio 2.8.2 and 2.9.1 on Linux and Studio 2.9.1 and 2.9.2 on macOS (Apple silicon); the Linux CI also runs Studio 2.9.2. Not yet run on a Windows install.
 
 A job may name one of your own saved Studio presets (process or filament) instead of a system preset. The builder reads that one file from your Studio data folder at run time (`--user-presets DIR` or `BAMBU_STUDIO_USER_DIR` to point elsewhere). The preset needs a parent system preset. The 3MF carries the parent and the changed values and the build warns that on a computer without your preset the file opens as a project preset. Details in [references/job-format.md](references/job-format.md).
 
@@ -183,7 +183,7 @@ Every key is in [references/job-format.md](references/job-format.md). Twelve wor
 
 ## Patch an existing project
 
-A job with `patch = "file.3mf"` changes a project that Bambu Studio saved and writes a new file: another process or filament preset, a new
+A job with `patch = "file.3mf"` changes a project that Studio saved and writes a new file: another process or filament preset, a new
 colour, a setting (project, object or part), the plate type, a pause or a temperature change. The geometry is never touched and every
 other entry is copied byte for byte. The result is checked after writing. It can also add a filament slot, remove the last one if nothing uses it, and patch a sliced file (its G-code is dropped). The designer's credit stays; local ids and paths are removed. It can also change the printer to another one with the same bed (X1 Carbon, X1, X1E, P1S, P1P; A1 and P2S). See "Patch mode" in [references/job-format.md](references/job-format.md).
 
