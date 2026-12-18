@@ -15,7 +15,7 @@ NOT_IN_PATCH = {"studio": "the Studio version comes from the file", "title": "th
 FILAMENT_KEYS = {"slot", "preset", "color", "settings", "keep_changes", "remove"}
 OBJECT_KEYS = {"name", "plate", "filament", "settings", "part"}
 PART_KEYS = {"name", "filament", "settings"}
-GEOMETRY_KEYS = {"mesh", "position", "copies", "instances", "units", "type"}
+GEOMETRY_KEYS = {"mesh", "position", "copies", "instances", "units", "type", "rotate"}
 PLATE_JOB_KEYS = {"id", "plate_type"}
 LAYER_KEYS = {"plate", "z", "temperature", "pause", "gcode"}
 TOWER_KEYS = {"start", "step", "step_height", "first_z", "steps", "plate"}
@@ -49,7 +49,7 @@ def _unknown(table, allowed, where, chk, geometry=True):
         if k in allowed:
             continue
         if geometry and k in GEOMETRY_KEYS:
-            chk.err("%s.%s" % (where, k), "patch mode never changes geometry. Remove it (mesh, position, copies and part type are fixed by the file).")
+            chk.err("%s.%s" % (where, k), "patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).")
         else:
             near = _closest(k, allowed)
             chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else ""))

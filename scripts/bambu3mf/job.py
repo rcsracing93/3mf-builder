@@ -18,6 +18,7 @@ from . import calibration
 from . import calibjobs
 from . import ledger as _ledger
 from . import versions
+from . import orient
 
 try:
     import tomllib
@@ -30,7 +31,7 @@ TOP_KEYS = {"studio", "output", "title", "printer", "process", "plate_type", "se
             "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material"}
 BAD_NAME_CHARS = '<>:/\\?*"|'          # Studio drops such names (validator rule R31)
 FILAMENT_KEYS = {"preset", "color", "settings", "spool"}
-OBJECT_KEYS = {"name", "plate", "position", "settings", "part", "copies", "height_range"}
+OBJECT_KEYS = {"name", "plate", "position", "settings", "part", "copies", "height_range", "rotate"}
 RANGE_KEYS = {"min_z", "max_z", "layer_height", "filament", "settings"}
 PART_KEYS = {"name", "mesh", "filament", "type", "settings", "units"}
 PART_TYPES = ("normal_part", "modifier_part", "negative_part", "support_blocker", "support_enforcer")
@@ -644,6 +645,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     tw_raw = raw.get("temperature_tower")
     calib = isinstance(tw_raw, dict) and tw_raw.get("shape") == "calibration"
     cal_raw = raw.get("calibration")
+    if tw_raw is not None and isinstance(objs, list) and any(isinstance(o, dict) and "rotate" in o for o in objs):
+        chk.err("[[object]].rotate", "rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. "
+                "Remove rotate, or turn the model in your CAD tool")
     if cal_raw is not None:
         if objs:
             chk.err("object", "[calibration] makes its own objects. Remove the [[object]] tables.")
@@ -680,6 +684,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 ent["position"] = (float(pos[0]), float(pos[1]))
             else:
                 chk.err(w + ".position", "must be [x, y] in mm")
+        ent["rotate"] = orient.parse_rotate(o.get("rotate"), w + ".rotate", chk)
+        ent["rotate_given"] = "rotate" in o
         ent["settings"] = _settings_table(o.get("settings", {}), ("print",), by, ver, w + ".settings", chk,
                                           "[object.settings] (process settings only)")
         ent["height_ranges"] = _height_ranges(o.get("height_range"), by, ver, w, chk, ps, nfil)
@@ -692,7 +698,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if not isinstance(p, dict):
                 chk.err(pw, "must be a table"); continue
             for k in p:
-                if k not in PART_KEYS:
+                if k == "rotate":
+                    chk.err("%s.%s" % (pw, k), "rotate is an object key: put it on the [[object]] (all parts of an object turn together)")
+                elif k not in PART_KEYS:
                     chk.err("%s.%s" % (pw, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, PART_KEYS))) if _closest(k, PART_KEYS) else ""))
             if any(c in str(p.get("name") or "") for c in BAD_NAME_CHARS):
                 chk.err(pw + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (p.get("name"), " ".join(BAD_NAME_CHARS)))
