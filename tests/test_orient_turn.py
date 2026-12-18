@@ -87,8 +87,12 @@ if ok(r, "t5 bevel20 + inlay10 + modifier [0, 45, 0]"):
     check("t5 each part's first vertex = the source vertex turned about Y 45 (1e-6)",
           all(near(g, turn_y(f), 1e-6) for g, f in zip(got, first)), (got, [turn_y(f) for f in first]))
     dist = lambda a, b: math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))   # noqa: E731
-    check("t5 distances between vertices of different parts stay the same (1e-6)",
-          abs(dist(got[0], got[1]) - dist(first[0], first[1])) < 1e-6 and abs(dist(got[0], got[2]) - dist(first[0], first[2])) < 1e-6)
+    pts_src = [[tuple(m.v[k:k + 3]) for k in range(0, min(len(m.v), 24), 3)] for m in src]           # up to 8 vertices per part
+    pts_got = [[tuple(p.mesh.v[k:k + 3]) for k in range(0, min(len(p.mesh.v), 24), 3)] for p in ob.parts]
+    bad = [(i, j, a, b) for i in range(3) for j in range(i + 1, 3) for a in range(len(pts_src[i])) for b in range(len(pts_src[j]))
+           if abs(dist(pts_got[i][a], pts_got[j][b]) - dist(pts_src[i][a], pts_src[j][b])) >= 1e-6]
+    check("t5 distances between vertices of different parts stay the same (1e-6; up to 8 vertices per part, every pair)",
+          not bad and all(len(x) >= 3 for x in pts_got), bad[:4])
     root = zipfile.ZipFile(r["path"]).read("3D/3dmodel.model").decode()
     comps = [tuple(float(v) for v in t.split()[9:12]) for t in re.findall(r'<component [^>]*transform="([^"]+)"', root)]
     want = []
@@ -117,6 +121,7 @@ BAR255 = os.path.join(TD, "bar255.stl")
 r = run(fil(PLA) + obj(BAR255, None, name="bar"))
 check("t8 bar255 flat: no 'does not fit the printable volume' error", "does not fit the printable volume" not in r["text"], r["text"])
 print("info t8 bar255 flat: %s" % ("builds" if r["ok"] else "refused: " + r["text"][:300]))
+flat255 = r
 if r["ok"]:
     built.append(("t8 bar255 flat", r["path"]))
 r = run(fil(PLA) + obj(BAR255, "[0, 90, 0]", name="bar"))
@@ -138,6 +143,8 @@ check("t10 bevel20 [45, 0, 0], layer G-code z 25.0: refused (above the top of th
       not r["ok"] and "above the top of the model" in r["text"], r["text"])
 
 # ---- t11: R41 and R37 read the turned box ------------------------------------------------------------------------------------
+check("t11 bar255 flat (255 x 10 mm): no load-line stop, so the stop below comes from the turned box",
+      "load line" not in flat255["text"] and "R41" not in flat255["text"], flat255["text"])
 r = run(fil(PLA) + obj(BAR255, "[0, 0, 90]", name="bar"))
 check("t11 bar255 [0, 0, 90] (10 x 255 mm, reaches the front load line, no room to move): R41 stops",
       not r["ok"] and "load line" in r["text"], r["text"])

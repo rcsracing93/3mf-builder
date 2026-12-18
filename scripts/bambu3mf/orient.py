@@ -79,7 +79,7 @@ def turned_line(ob):
         return None
     boxes = [p.mesh.bbox0 for p in ob.parts if p.subtype == "normal_part"]
     was = [max(b[1][i] for b in boxes) - min(b[0][i] for b in boxes) for i in range(3)]
-    return "turned X %g, Y %g, Z %g deg (X, then Y, then Z); was %s x %s x %s mm" % (ob.src["rotate"] + tuple(_f(x) for x in was))
+    return "turned X %.9g, Y %.9g, Z %.9g deg (X, then Y, then Z); was %s x %s x %s mm" % (ob.src["rotate"] + tuple(_f(x) for x in was))
 
 
 HEIGHT = "Height ranges and layer G-code z values count from the plate after the turn."
@@ -109,7 +109,7 @@ def fea_block(ob, cfg):
         '[orientation."%s"]' % ob.name,
         "mesh = %s" % json.dumps(list(dict.fromkeys(os.path.basename(p.src["mesh"]) for p in ob.parts))),
         'units = "%s"' % ob.parts[0].src["units"],
-        "rotate_deg = [%g, %g, %g]" % ob.src["rotate"],
+        "rotate_deg = [%.9g, %.9g, %.9g]" % ob.src["rotate"],                  # after % 360: -90 shows as 270
         'order = "X, then Y, then Z, about the fixed plate axes (R = Rz Ry Rx)"',
         "matrix = [%s]" % ",  ".join(row(v) for v in r),
         "build_dir_in_mesh = [%s]" % row(r[2]),
@@ -144,6 +144,7 @@ def hint(job, objs, cfg):
     if turn is None:
         return None
     slot, ftype = _filament(ob, cfg)
+    ftype = ftype or "this filament"                          # no filament_type in the config: no row, the generic range
     row = DATA["types"].get(ftype) or {}
     fibre = row.get("fibre") or (not row and ftype.endswith(("-CF", "-GF")))
     use = row if row.get("maker_pct") else DATA["generic"]

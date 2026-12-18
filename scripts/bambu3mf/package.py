@@ -120,6 +120,8 @@ def load_geometry(job, bed, height):
         warns.append("the project has %s triangles in all parts together; load and slice will be slow" % format(total, ","))
     if not errs:
         for ob in objs:
+            # shortcut: the box counts normal parts only (as before 2.0.0-alpha.3), also after a turn. Limit: a modifier that reaches
+            #   below the body after the turn is not on the plate; upgrade when a modifier must stand on the plate (design 2.5)
             normal = [p for p in ob.parts if p.subtype == "normal_part"]
             if not normal:
                 errs.append("[[object]] #%d (%s) has no normal part; modifiers and negative parts need a body" % (ob.index, ob.name))

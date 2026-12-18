@@ -684,6 +684,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 ent["position"] = (float(pos[0]), float(pos[1]))
             else:
                 chk.err(w + ".position", "must be [x, y] in mm")
+        # shortcut: per object only (DECISIONS 150 Q3). Limit: one part of an assembly cannot be turned (turn it in CAD); upgrade with a
+        #   per-part rotate key (design 1.3)
         ent["rotate"] = orient.parse_rotate(o.get("rotate"), w + ".rotate", chk)
         ent["rotate_given"] = "rotate" in o
         ent["settings"] = _settings_table(o.get("settings", {}), ("print",), by, ver, w + ".settings", chk,

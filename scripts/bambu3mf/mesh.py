@@ -65,7 +65,7 @@ class Mesh:
         v = self.v
         for a, i, j in ((rx, 1, 2), (ry, 2, 0), (rz, 0, 1)):     # the step turns the pair (i, j): X (y, z), Y (z, x), Z (x, y)
             a = float(a) % 360.0
-            if a == 0.0:
+            if a == 0.0 or a == 360.0:                          # -1e-20 % 360.0 is 360.0 (design 1.2 step 2)
                 continue
             c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
             for k in range(0, len(v), 3):

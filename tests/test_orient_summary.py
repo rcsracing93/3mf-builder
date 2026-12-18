@@ -48,6 +48,13 @@ if r["ok"]:
     check("t16 summary.md: the FEA block of 6.2 for bevel20 [45, 0, 0]", FEA in ori, ori[:1200])
     check("t16 the flat object gets no block and no turned line", '[orientation."flat"]' not in md and con.count("turned X") == 1)
     check("t16 file names only, never full paths", os.path.dirname(BEVEL) not in md)
+SHELF = os.path.join(EX, "shelf.stl")
+r = run('recipe = "support-tree"\n' + fil(PLA) + obj(SHELF, "[0, 0, 90]", name="shelf"))
+check("t16 support job builds", r["ok"], r["text"])
+if r["ok"]:
+    md = summary.format_summary_md(r["job"], r["s"])
+    check("t16 summary.md with support lines: ## Support, then ## Orientation",
+          "## Support" in md and "## Orientation" in md and md.index("## Support") < md.index("## Orientation"), md)
 r = run(fil(PLA) + obj(CUBE, None, name="flat"))
 if r["ok"]:
     con = summary.format_summary(r["job"], r["s"])
