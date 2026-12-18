@@ -16,6 +16,7 @@ from . import config as cfgmod
 from . import mesh as meshmod
 from . import lint as lintmod
 from . import wipetower
+from . import orient
 from . import purgeline
 from . import ranges as rangesmod
 from .job import JobError
@@ -664,6 +665,8 @@ def build(job, out_path=None):
     cfg = res.config
     n = res.n
     warns.extend(lintmod.lint(job, cfg, objs, res))          # settings lint: warnings only, never blocks
+    warns.extend(orient.check(job, objs, cfg))               # O7, O8: turned objects only, warnings only
+    job.orient_lines = [h for h in [orient.hint(job, objs, cfg)] if h]
     if notes["shifted"]:
         # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)
         undone = undo_tower_shifts(objs, cfg, n, max_h, bed, notes["shifted"])

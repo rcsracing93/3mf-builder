@@ -99,6 +99,15 @@ def _on(v):
     return str(v).lower() in ("1", "true")
 
 
+def support_on(meta, cfg):
+    """Support is on for an object: enable_support, raft_layers > 0 or enforce_support_layers > 0, each the object's own setting
+    (meta) else the config value (the rule of the validator's R42/R43 loop, validate.py check_support). Used by O8 (orient.check)."""
+    def get(k):
+        v = meta.get(k, cfg.get(k, "0"))
+        return str((v[0] if v else "0") if isinstance(v, list) else v).strip() or "0"
+    return _on(get("enable_support")) or float(get("raft_layers")) > 0 or float(get("enforce_support_layers")) > 0
+
+
 def _int(v, default=0):
     try:
         return int(float(v))

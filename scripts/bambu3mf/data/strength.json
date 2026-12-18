@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "data_version": "2.0.0-alpha.3",
+  "measure": "strength across layers as a percent of in-plane: tensile bars [C1], hook load [C2]",
+  "sources": {
+    "C1": "https://www.cnckitchen.com/blog/the-influence-of-extrusion-temperature-on-layer-adhesion",
+    "C2": "https://cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament",
+    "T1": "https://cdn.shopify.com/s/files/1/0380/5149/files/Bambu_PLA_Basic_Technical_Data_Sheet.pdf",
+    "T2": "https://cdn.shopify.com/s/files/1/0380/5149/files/Bambu_PETG-CF_Technical_Data_Sheet.pdf",
+    "T3": "https://cdn.shopify.com/s/files/1/0380/5149/files/Bambu_PAHT-CF_Technical_Data_Sheet.pdf",
+    "T4": "https://polyalkemi.no/wp-content/uploads/2024/01/Bambu_ASA_Technical_Data_Sheet.pdf",
+    "T5": "https://cdn.shopify.com/s/files/1/0380/5149/files/Bambu_PLA-CF_Technical_Data_Sheet.pdf",
+    "T6": "https://www.lesimprimantes3d.fr/dl/Bambu_ABS-GF_Technical_Data_Sheet.pdf"
+  },
+  "generic": { "maker_pct": [29, 67], "sources": ["C1", "C2"], "basis": "all maker tests in the table" },
+  "types": {
+    "PLA":     { "maker_pct": [55, 67], "sources": ["C1", "C2"], "sheet_pct": 90, "sheet": "T1" },
+    "PETG":    { "maker_pct": [33, 58], "sources": ["C1", "C2"], "sheet_pct": null },
+    "ASA":     { "maker_pct": [29, 35], "sources": ["C2"],       "sheet_pct": 84, "sheet": "T4" },
+    "ABS":     { "maker_pct": null,     "sources": [],           "sheet_pct": null },
+    "PLA-CF":  { "maker_pct": null, "sources": [], "sheet_pct": 68, "sheet": "T5", "fibre": true },
+    "PETG-CF": { "maker_pct": null, "sources": [], "sheet_pct": 64, "sheet": "T2", "fibre": true },
+    "PA-CF":   { "maker_pct": null, "sources": [], "sheet_pct": 73, "sheet": "T3", "fibre": true, "note": "Bambu PAHT-CF sheet" },
+    "ABS-GF":  { "maker_pct": null, "sources": [], "sheet_pct": 81, "sheet": "T6", "fibre": true }
+  }
+}

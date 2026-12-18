@@ -106,6 +106,9 @@ def format_summary(job, s):
     if getattr(job, "support_lines", None):
         L.append("")
         L += job.support_lines
+    if getattr(job, "orient_lines", None):
+        L.append("")
+        L += job.orient_lines
     for w in s.warnings:
         L.append("")
         L.append("warning: " + w)
@@ -187,6 +190,8 @@ def format_summary_md(job, s, slice_info=None):
         L += ["- Validated, not print-tested.", ""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
+    if getattr(job, "orient_lines", None):
+        L += ["## Orientation", ""] + ["- " + x for x in job.orient_lines] + [""]
     L += ["## Layer G-code", ""]
     if job.layer_gcode:
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):

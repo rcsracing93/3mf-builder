@@ -2,7 +2,25 @@
 The builder turns the mesh (Mesh.turn); every transform in the file stays identity plus offset.
 shortcut: one small module (parse, checks, hint, summary text, data loader); the mesh measures stay in mesh.py. Limit: none.
 """
+import json
 import math
+import os
+
+from . import wipetower
+
+CONTACT_MIN = 20.0              # mm2 (O7) and mm2 (O8): head choices, no source (design 3; probes p3-p5 check them on real Studio)
+OVERHANG_MIN = 25.0
+STRENGTH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "strength.json")
+with open(STRENGTH, encoding="utf-8") as _f:
+    DATA = json.load(_f)
+
+
+def _one(v, default=None):
+    return (v[0] if v else default) if isinstance(v, list) else (default if v is None else v)
+
+
+def _f(x):
+    return ("%.1f" % x).rstrip("0").rstrip(".")
 
 
 def parse_rotate(value, where, chk):
@@ -18,3 +36,67 @@ def parse_rotate(value, where, chk):
         a = float(v) % 360.0
         rot.append(0.0 if a == 360.0 else a)            # -1e-20 % 360.0 is 360.0
     return tuple(rot) if any(rot) else None
+
+
+def check(job, objs, cfg):
+    """O7 (contact) and O8 (overhang) warning lines for each turned object (design 3.1-3.3). Never an error. Objects without a turn
+    are not checked (D7)."""
+    from .recipes import SUPPORT
+    band = float(_one(cfg.get("initial_layer_print_height"), 0.2))
+    recipe = any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))
+    out = []
+    for ob in objs:
+        if not ob.src.get("rotate"):
+            continue
+        normal = [p for p in ob.parts if p.subtype == "normal_part"]
+        z0 = ob.lo[2]
+        area = sum(p.mesh.contact_area(z0, band) for p in normal)
+        if area < CONTACT_MIN:
+            out.append('object "%s": after the turn it stands on an edge or a point: about %d mm2 lies on the plate (under %d mm2). Studio '
+                       'refuses the slice (empty first layer), or the part can tip. Use support, a brim, or a flat face (a bevel) in the model.'
+                       % (ob.name, round(area), CONTACT_MIN))
+        if recipe or wipetower.support_on(ob.src["settings"], cfg) or any(p.subtype == "support_enforcer" for p in ob.parts):
+            continue
+        # shortcut: support_threshold_angle 0 ("auto" in Studio) is read as 30. Limit: such a job can get a line Studio would not agree
+        #   with; upgrade when Studio's auto threshold is read from its source
+        angle = float(_one(ob.src["settings"].get("support_threshold_angle", cfg.get("support_threshold_angle")), 30)) or 30.0
+        over = sum(p.mesh.overhang_area(z0, band, angle) for p in normal)
+        if over >= OVERHANG_MIN:
+            out.append('object "%s": after the turn about %d mm2 of faces point down at less than %s deg, and support is off. '
+                       'Add recipe = "support-tree" or turn on support. Not applied.' % (ob.name, round(over), _f(angle)))
+    return out
+
+
+def hint(job, objs, cfg):
+    """One hint: line, or None (design 5.1): a tall thin object (h >= 20 mm and h >= 4 x the smaller base side) in a job with no rotate
+    key and no tower or calibration. The lay-down turn that gives the lower height and fits the bed; strength across layers from
+    strength.json for the filament of the object's tallest part. Never 45 deg (that needs the load case: the FEA offer).
+    shortcut: the hint reads the box, not the load. Limit: a tall part with no load gets the line too; the user silences it with
+    rotate = [0, 0, 0]. Upgrade with the FEA load case (2.0.0 item E).
+    shortcut: tension only. Limit: impact across layers is worse (12 to 52 % on the sheets) and the hint does not say so; upgrade when
+    impact data is in strength.json."""
+    if any(o.get("rotate_given") for o in job.objects) or getattr(job, "calibration", None) or getattr(job, "calib_job", None) \
+            or any(g.get("tower") for g in job.layer_gcode):
+        return None
+    tall = [ob for ob in objs if ob.h >= 20.0 and ob.h >= 4 * min(ob.w, ob.d)]
+    if not tall:
+        return None
+    ob = max(tall, key=lambda o: o.h / min(o.w, o.d))         # max() keeps the first of equals: a tie goes to the first in job order
+    from .package import bed_rect
+    b = bed_rect(cfg)
+    fits = lambda x, y: x <= b[2] - b[0] and y <= b[3] - b[1]   # noqa: E731
+    axes = [("[0, 90, 0]", (ob.h, ob.d)), ("[90, 0, 0]", (ob.w, ob.h))]
+    if ob.w > ob.d:
+        axes.reverse()
+    turn = next((t for t, box in axes if fits(*box)), None)
+    if turn is None:
+        return None
+    part = max((p for p in ob.parts if p.subtype == "normal_part"), key=lambda p: p.mesh.bbox()[1][2] - p.mesh.bbox()[0][2])
+    ftype = str(_one((cfg.get("filament_type") or [])[part.filament - 1:part.filament], ""))
+    row = DATA["types"].get(ftype) or {}
+    fibre = row.get("fibre") or (not row and ftype.endswith(("-CF", "-GF")))
+    use = row if row.get("maker_pct") else DATA["generic"]
+    return ('hint: object "%s" stands %s mm tall on a %s x %s mm base. A pull or bend along its length loads the layer bonds: across layers '
+            '%s keeps about %d to %d %% of its in-plane strength in maker tests [%s]%s.%s If it carries load, lay it down with rotate = %s. '
+            'Not applied.' % (ob.name, _f(ob.h), _f(ob.w), _f(ob.d), ftype, use["maker_pct"][0], use["maker_pct"][1], ", ".join(use["sources"]),
+                              "" if use is row else " (no maker data for %s)" % ftype, " Fibres do not help across layers." if fibre else "", turn))
