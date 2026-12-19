@@ -84,9 +84,10 @@ def _placements(f3mf):
     return out
 
 
-def faces(raw, root, f3mf, first_layer):
-    """[(object name, overhangs, upward faces)], each a list of (z, (x0, y0, x1, y1)) on the plate: horizontal mesh faces grouped by z.
-    Overhangs face down and sit above the first layer; upward faces sit above the plate.
+def faces(raw, root, f3mf, first_layer, offset=(0.0, 0.0)):
+    """[(object name, overhangs, upward faces)], each a list of (z, (x0, y0, x1, y1)): horizontal mesh faces grouped by z.
+    Overhangs face down and sit above the first layer; upward faces sit above the plate. The boxes are plate positions minus offset, the
+    printer's extruder_offset: Studio writes its G-code that way (B3: P1S 0x2, the part at plate y 128 prints at y 126).
     shortcut: horizontal faces only. Limit: G2 and G6 see no tilted overhang of a turned part, so a job turned by another angle with
     support fails T16 as NOT CHECKED; such jobs run in the RECORD step. Upgrade with tilted faces when a probe job turns by another
     angle under support."""
@@ -106,7 +107,7 @@ def faces(raw, root, f3mf, first_layer):
         zs = [c[2] for t in tri for c in t]
         xs = [c[0] for t in tri for c in t]
         ys = [c[1] for t in tri for c in t]
-        cx, cy, z0 = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, min(zs)
+        cx, cy, z0 = (min(xs) + max(xs)) / 2 + offset[0], (min(ys) + max(ys)) / 2 + offset[1], min(zs)
         down, up = {}, {}
         for a, b, c in tri:
             nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -207,7 +208,9 @@ def checks(raw, f3mf, gcodes, version=None, root=None):
     # G2, G6 per overhang
     g2, g6 = [], []
     root = root or HERE
-    for name, downs, ups in faces(raw, root, f3mf, _num(blk.get("initial_layer_print_height"), 0.2)):
+    # shortcut: the first nozzle's offset. Limit: one-nozzle printers; upgrade when a support job runs on a two-nozzle printer
+    offset = [float(v) for v in blk["extruder_offset"].split(",")[0].lower().split("x")]
+    for name, downs, ups in faces(raw, root, f3mf, _num(blk.get("initial_layer_print_height"), 0.2), offset):
         for zov, box in downs:
             below = [m for m in sup if _inside(m, box) and m[4] <= zov + TOL]
             g6.append((bool([m for m in below if m[0] in ("Support", "Support interface")]), "%s overhang z %.2f: %d support moves below" % (name, zov, len(below))))

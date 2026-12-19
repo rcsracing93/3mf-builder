@@ -164,11 +164,11 @@ Refusals (errors) and warnings:
 |---|---|---|
 | O1 | `rotate` is not 3 numbers from -360 to 360 | error: `[[object]] #1.rotate: must be [x, y, z] in degrees, each from -360 to 360 (X first, then Y, then Z, about the plate axes)` |
 | O2 | `rotate` on an `[[object.part]]` | error: `rotate is an object key: put it on the [[object]] (all parts of an object turn together)` |
-| O3 | `rotate` with `[temperature_tower]` | error: `rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. Remove rotate, or turn the model in your CAD tool` (`[calibration]` and the calibration tower take no `[[object]]` at all) |
+| O3 | `rotate` with `[temperature_tower]` | error: `rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. Remove rotate, or turn the model in your CAD tool` (the calibration tower takes no `[[object]]` at all) |
 | O4 | The turned object does not fit the printer | error: the size text, then `after rotate = [x, y, z]` |
 | O5 | `rotate` in a patch job | error: `patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).` |
 | O6 | A height range or a layer G-code z above the turned height | the existing errors (R40 and the layer G-code check): heights count from the plate after the turn |
-| O7 | A turned object touches the plate with under 20 mm2 | warning: `object "cube": after the turn it stands on an edge or a point: about 0 mm2 lies on the plate (under 20 mm2). Studio refuses the slice (empty first layer), or the part can tip. Use support, a brim, or a flat face (a bevel) in the model.` |
+| O7 | A turned object touches the plate with under 20 mm2 | warning: `object "cube": after the turn it stands on an edge or a point: about 0 mm2 lies on the plate (under 20 mm2). Almost no bed contact: the print will likely fail. Use support, a brim, or a flat face (a bevel) in the model.` |
 | O8 | A turned object has 25 mm2 or more of faces that point down at less than the support threshold angle, and support is off | warning: `object "ell": after the turn about 400 mm2 of faces point down at less than 30 deg, and support is off. Add recipe = "support-tree" or turn on support. Not applied.` |
 
 O7 and O8 never stop the build and check turned objects only. O8 is quiet when support is on (`enable_support`, `raft_layers` or
@@ -189,7 +189,7 @@ Summary: the console and `summary.md` show, under a turned object,
 `turned X 45, Y 0, Z 0 deg (X, then Y, then Z); was 20 x 20 x 20 mm`, and once per job:
 "Height ranges and layer G-code z values count from the plate after the turn."
 
-Orientation hint: in a job with no `rotate` key, no `[temperature_tower]` and no calibration, a part that stands 20 mm or taller and 4
+Orientation hint: in a job with no `rotate` key and no `[temperature_tower]`, a part that stands 20 mm or taller and 4
 or more times its smaller base side gets one line (one per job, the slimmest part), for example:
 
 `hint: object "arm" stands 80 mm tall on a 10 x 12 mm base. A pull or bend along its length loads the layer bonds: across layers PLA keeps about 55 to 67 % of its in-plane strength in maker tests [C1, C2]. If it carries load, lay it down with rotate = [0, 90, 0]. Not applied.`
@@ -332,145 +332,6 @@ For a tower that survives removal from the plate, use at least 3 walls and 15% i
 
 The body is one normal part; every number is a negative part. All parts are closed manifold meshes. The tower prints in about 25 minutes at 0.2 mm
 (layer-cooling slowdown is part of that; a temperature test needs it).
-
-## `[calibration]` (calibration prints: flow, pressure advance, max volumetric speed, tolerance)
-
-`[calibration]` with `type = "flow"`, `"pa"`, `"mvs"` or `"tolerance"` makes a calibration print. The builder makes the objects. The
-result is a normal Studio project: plain objects, per-object settings, height ranges and layer G-code. It builds for every supported
-Studio version.
-
-Rules for every type:
-
-- The job has one `[[filament]]` table and no `[[object]]` tables. `[calibration]` and `[temperature_tower]` cannot be in one job.
-- Each object carries its value as an engraved label: 0.5 mm deep marks on a flat top face (digits, `.` and `-`). A label never cuts
-  a load-bearing section: it leaves at least 1.0 mm of solid material under the cut. Under a face thicker than 2.7 mm the builder
-  leaves a small void, so the face is a 1.5 mm solid plate (shells only); with sparse infill under the thin bands around the marks,
-  Studio's floating-concentric fill there can lose pieces on the Linux build of Studio 2.9.2.
-- Placement: every object stays outside the printer's `bed_exclude_area` (on the P1S X 0-18, Y 0-28) and at least 15 mm from the
-  front edge, clear of the line the start G-code draws there. On a printer with a front line (R41: P1S, P1P, the X1 series, A1) a
-  brim or skirt set in the job moves the first row further back: the band plus the brim and skirt margin, when that is more than
-  15 mm (20.1 mm on the P1S with the 0.6 mm nozzle and a 5 mm brim).
-- Settings the type writes are checked like the settings you write (names, types, ranges).
-- `[settings]` and `[[filament]]` settings still apply; a key the type sets wins over the same key in `[settings]`.
-
-### `type = "flow"`
-
-A set of flat pads. Each pad has its own object flow ratio (Studio's `print_flow_ratio`) and an engraved label with that value. The
-pads are 28 x 28 x 1.6 mm (top and bottom shells only, no sparse infill). The label is on the front edge of the top face; the rest of the top face stays flat so you can see over- or
-under-extrusion. The test settings are 5 top layers and no ironing (ironing would hide the difference).
-
-| Key | Meaning | Default |
-|---|---|---|
-| `ratios` | List of 2 to 9 object flow ratios, 0.5 to 1.5, at most 3 decimals, no repeats. One pad per value, in this order. | `[0.90, 0.95, 1.00, 1.05, 1.10]` |
-
-What the label means: it is the per-object factor, not the final flow. Studio multiplies the extruded volume of every path in the
-object by `print_flow_ratio`. The filament's own `filament_flow_ratio` (for Bambu PLA Basic, 0.98) is already in the path flow, so
-the two multiply: effective flow = filament flow ratio x label. A pad labelled 1.05 prints 5% more than a pad labelled 1.00.
-(Studio source: `GCode.cpp`, `_mm3_per_mm = path.mm3_per_mm * print_flow_ratio`.) The first layer and top solid infill have their own
-extra ratios (`initial_layer_flow_ratio`, `top_solid_infill_flow_ratio`); they apply to every pad in the same way.
-
-To use the result: pick the pad with the best top surface. Its label is the factor to apply to your current filament flow ratio.
-New `filament_flow_ratio` = old value x label. Example: pad 0.95 looks best with a filament ratio of 0.98, so use 0.98 x 0.95 = 0.931.
-The file is validated, not print-tested.
-
-```toml
-[calibration]
-type = "flow"
-ratios = [0.95, 0.975, 1.00, 1.025, 1.05]
-```
-
-The type works for Studio 2.8.2, 2.9.1 and 2.9.2 (`print_flow_ratio` exists in all three). The example pins 2.9.2.
-
-### `type = "pa"`
-
-A pressure advance (K) tower. Example: `examples/calib_pa.toml`. At the start of each band the file has the custom G-code line
-`M900 K<value>`. You print the tower, then look at the corners of each band. The band with the sharpest corners and no bulge has
-the K to use.
-
-| Key | Meaning |
-|---|---|
-| `start`, `end`, `step` | K values, from the lower to the higher. Defaults 0, 0.06 and 0.01 (7 bands). `step` must divide the range into whole steps. |
-| `values` | A list of K values instead of `start`, `end` and `step` (2 to 12 values, any order). Do not give both. |
-| `band_height` | Height of one band in mm, 2 to 20. Default 5. |
-
-K must be from 0 to the `pressure_advance` maximum of the Studio options (2). Other values are refused. 2 to 12 bands.
-
-There are two objects: a hollow square tower (30 mm, 0.84 mm walls, open top, no infill) and, beside it, a stair with one step per
-band (normal infill). The flat top face of step *n* is at the top of band *n*. The K value is engraved in that face. The tower walls are never cut.
-Each band starts with a layer G-code step at the first layer of the band (at `i * band_height`, snapped up to a layer top, so the
-first band has it on layer 1).
-
-The type sets these settings (they win over `[settings]`):
-
-- `wall_loops = 2`, `sparse_infill_density = 0%`: the tube is two thin walls with nothing inside.
-- `outer_wall_speed = 200`, `inner_wall_speed = 200`: fast enough that the pressure at the corners shows.
-- filament `slow_down_for_layer_cooling = 0`: a 30 mm tube is a short layer, and the cooling slowdown would take the speed away.
-
-Why the custom `M900` works: for a Bambu printer, Studio (checked on 2.9.2.62) never writes `M900` from the filament settings
-(`enable_pressure_advance`, `pressure_advance` do nothing for these printers). Studio and the P1S start G-code write no other `M900`.
-The K of a band stays until the next `M900` line. `tests/calib_check_pa.py` checks this on a real slice: one `M900 K<value>` per band
-on its first layer, and no other `M900`. Validated, not print-tested.
-
-### `type = "mvs"`
-
-Maximum volumetric speed. One hollow tube (80 x 36 mm for 11 bands, 55 mm high) in bands. Each band prints its outer wall faster, so
-the flow in mm3/s goes up from band to band. Each band has a tab on the front wall. The tab top is a flat face with the band's flow
-engraved on it. The walls under test are never cut. Print it, find the first band where the wall gets rough, thin or gappy, and take
-the band below it. The job is validated, not print-tested.
-
-| Key | Default | Meaning |
-| :-- | :-- | :-- |
-| `start`, `end`, `step` | 10, 30, 2 | Flow of the first band, flow of the last band, and the step, in mm3/s. 2 to 14 bands. |
-| `flows` | none | A list of flows (increasing, 2 to 14 numbers, 2 decimals at most). Use it instead of `start`, `end` and `step`. |
-| `band_height` | 5 | Height of one band in mm (2 to 20). It must be a whole number of layers. |
-
-Speed for a flow:
-
-```
-speed (mm/s) = flow (mm3/s) / (layer_height * (outer_wall_line_width - layer_height * (1 - pi/4)))
-```
-
-The bracket is Studio's line cross-section for a rounded rectangle (`Flow::mm3_per_mm`, `libslic3r/Flow.cpp` line 235-246, Studio
-2.9.2.62). An outer wall line width of 0 means 1.125 x nozzle (`Flow.cpp` line 22-35). For 0.42 mm and 0.2 mm the area is 0.0754 mm2,
-so 10 mm3/s is 132.6 mm/s and 30 mm3/s is 397.8 mm/s. The G-code feed rate is 60 x speed. The builder refuses a flow that needs more
-than the printer's axis speed limit (500 mm/s on the P1S).
-
-What the type sets, so that nothing else changes the wall speed:
-
-- `filament_max_volumetric_speed` goes to the top flow + 2 mm3/s, or higher when the preset has more. Studio caps every path at this
-  value divided by its cross-section (`GCode.cpp` `get_path_speed`, line 6555-6560).
-- `slow_down_for_layer_cooling` is off (no layer-time slowdown).
-- `enable_overhang_speed` is off. The walls are vertical, so no overhang speed would apply anyway.
-- The tube is open at the top and each layer is one long loop, so no small-perimeter slowdown applies. The real G-code of the
-  example shows one feed rate per band.
-
-The first layer prints at `initial_layer_speed` (Studio does this for every first layer), so it is not a measured layer. The layer
-height and the first layer height must be equal. Check the real speeds with `tests/calib_check_mvs.py`: it reads the feed rate of
-every `; FEATURE: Outer wall` move per band from the G-code. Accuracy: the example matches to 0.3 mm/min (0.005 mm/s).
-
-Fast bands shake the printer. At 25000 mm/min and above the corners are limited by acceleration, not by flow. Read the walls on the
-long sides.
-
-### `type = "tolerance"`
-
-A peg and hole fit test. You find the clearance that fits your printer and filament. See `examples/calib_tolerance.toml`.
-
-| Key | Default | Range | Meaning |
-| :-- | :-- | :-- | :-- |
-| `clearances` | `[0.1, 0.15, 0.2, 0.25, 0.3]` | 1 to 8 numbers, each 0.02 to 1.0 mm, no repeats | The clearances to test |
-| `size` | `10` | 4 to 30 mm | Side of the square peg |
-| `depth` | `6` | 3 to 20 mm | Hole depth and peg height |
-
-For each clearance the builder makes two objects:
-
-- `Hole <c>`: a block `depth` thick with a square hole through it. The hole is real, not a negative part. The hole side is `size + 2 x c`.
-- `Peg <c>`: a flange 1.6 mm thick with a square peg of side `size` and height `depth`. It prints flange down. Push the peg into the hole of the same label.
-
-The clearance is the gap on each of the four sides between two flat faces: `(hole side - peg side) / 2`. A square has no vertices
-to round off, so the number is exact in the mesh. Each object has its clearance engraved in a 1.6 mm high face: a 6 mm ledge in front
-of the block, and the front band of the flange. Pegs and holes are separate objects, so you can pull them off the plate and test them.
-All meshes are closed. The file is validated, not print-tested. Slicers, printers and filaments change real clearances (flow, wall
-order, shrinkage), so the label is the designed gap, not a promise. Pick the smallest clearance that slides without force.
 
 ## Settings
 
@@ -738,29 +599,6 @@ Not lint rules:
 - **Bed temperature outside a range:** no filament preset has a bed range, so there is no rule.
 - **Enclosure needed on an open printer:** Studio's own warning reads the connected printer's chamber and door. The preset-side check is the chamber temperature rule above.
 
-## Orca lint (`--orca-lint`)
-
-OrcaSlicer can open a Bambu Studio 3MF. It does not read every key. `--orca-lint` lists the keys of your job that Orca drops or changes:
-
-```
-python3 scripts/build_bambu_3mf.py job.toml --orca-lint
-```
-
-It loads the job and prints the list. It writes nothing: no 3MF, no summary file. It does not build. It cannot be used with `--out`, `--slice-check` or `--studio-path`, and it does not lint a patch job. The exit code is 0 for any result. It is 1 if the job cannot be loaded.
-
-It checks every key you set in `[settings]`, `[filament.settings]`, `[object.settings]`, `[object.height_range.settings]` and `[object.part.settings]`. It skips a key that the builder adds by itself (`sparse_infill_pattern = "zig-zag"`) when your job does not set it.
-
-One line per finding. The line has the place, the key, the value, the kind and the source in the Orca code:
-
-| Kind | What Orca does | Source |
-|---|---|---|
-| dropped | The key is not an Orca option, or Orca clears it when it loads. Orca ignores it. | `PrintConfig.cpp` (`handle_legacy`, the option table), `Config.cpp` |
-| renamed | `handle_legacy` gives the key a new name. The value is kept, or changed as the line says. | `PrintConfig.cpp` line of the rename |
-| value | `handle_legacy` changes the value (for example `zig-zag` becomes `rectilinear`). | `PrintConfig.cpp` line of the change |
-| rejected | The key exists in Orca, but Orca has no such enum value. Orca uses the default of the option. | `PrintConfig.cpp` line of the option, `Config.cpp` |
-
-The last lines give the count (keys measured, findings by kind) and the Orca version. If the job sets no key, the result is `NOT CHECKED`, not a pass. The facts are for one Orca tag (now v2.5.2). They are in `scripts/bambu3mf/data/orca_keys.json`. `tests/gen_orca_keys.py <orca checkout> <tag> --commit SHA` writes the file from the Orca source, so you can rebuild it for a new tag. A key that the source does not show is not listed.
-
 ## Patch mode (`patch = "file.3mf"`)
 
 A job with `patch` changes an existing Bambu Studio project and writes a new file. The input is never touched. Geometry is never
@@ -920,4 +758,4 @@ mesh = "cube.stl"
 filament = 1
 ```
 
-More in `examples/` and `docs/examples.md`.
+More in `examples/`.

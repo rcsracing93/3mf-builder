@@ -31,7 +31,7 @@ CI runs both for each supported Studio version (`.github/workflows/studio.yml`).
 
 - A format rule needs evidence: a line in the Bambu Studio source (name the tag and file), or a real Studio save. A guess is not a rule.
 - A new rule gets a test that fails without it (see `tests/test_teeth.py`) and an entry in `references/rules.md`.
-- A new example goes in `examples/`, the support matrix and `docs/examples.md` are regenerated (`tests/make_matrix.py`, `tests/make_examples_doc.py`).
+- A new example goes in `examples/`, with a row in `docs/support-matrix.md` (edited by hand).
 - Test fixtures must be generated or sanitized. `tests/test_privacy.py` scans all of them.
 - Standard library only. The one vendored package is tomli (MIT) for Python below 3.11.
 - Do not copy code from other projects. Read, then write your own. Prior art is credited in `NOTICE`.
@@ -42,13 +42,13 @@ The builder already supports every printer that has a machine preset in the vend
 
 1. List the exact names: `python3 scripts/build_bambu_3mf.py --list printer --match NAME`, then `--list process` and `--list filament` with `--printer`.
 2. Copy `examples/single_p1s.toml`, change the three names and the filament preset, and save it as `examples/single_NAME.toml`.
-3. Add the name to `ORDER` and `ABOUT` in `tests/make_examples_doc.py`, then run `tests/make_examples_doc.py` and the real-slicer test for it.
+3. Run the real-slicer test for it.
 4. Multi-nozzle printers (H2D) also need the R36 checks and a two-color example that uses both nozzles.
 
 ## Adding a Studio version
 
 1. Add the tag and its profiles with `scripts/vendor_profiles.py`, generate the option table with `scripts/gen_bambu_options.py`.
-2. Read the diff of the format code between tags (`scripts/gen_version_diff.py` gives the option diff) and add what changed.
+2. Read the diff of the format code between tags and add what changed.
 3. Add the version to `STUDIO_VERSIONS` and the CI matrix, then run the real-slicer tests.
 
 ## License

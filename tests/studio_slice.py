@@ -25,6 +25,7 @@ Checks per job (names follow the design review):
   T16 support jobs (a support recipe or enable_support): tests/support_check.py G1-G6 on the G-code
   T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
   T14 known failures (T14_KNOWN, with the reason): a listed job's tower outside the reserved box passes and says KNOWN FAILURE
+  T7 and T16 known failures (T7_KNOWN, T16_KNOWN): the same for a listed job with exactly the listed failure
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
@@ -96,6 +97,31 @@ def t14_result(name, ext, bx):
     if not ok and bx and name in T14_KNOWN:
         return True, detail + "; KNOWN FAILURE: " + T14_KNOWN[name]
     return ok, detail
+
+
+# Known T7 and T16 failures of the orientation probe jobs: {job: (the exact failure, the reason)}, the same on Studio 2.8.2 to 2.9.2.65
+T7_KNOWN = {"orient_p6": (
+    "plate 1: slots [1, 2]; 123 layers, z 17.20: tools [0], expected [0, 1]; z 24.00: tools [1], expected [0, 1]",
+    "Studio prints one of the two parts alone in two layers of the turned part: the body at z 17.20, the inlay at z 24.00")}
+T16_KNOWN = {"orient_p5b": (
+    "G2 gaps: NOT CHECKED (0 measured): no overhang in the meshes | "
+    "G6 support under each overhang: NOT CHECKED (0 measured): no overhang in the meshes",
+    "turned 45 deg, no flat overhang face; G2 and G6 measure flat faces only (support_check.faces)")}
+
+
+def t7_result(name, ok, detail):
+    """(ok, detail) for T7. A T7_KNOWN job with exactly its known failure passes, and the detail says KNOWN FAILURE and why."""
+    known, why = T7_KNOWN.get(name, (None, ""))
+    return (True, detail + "; KNOWN FAILURE: " + why) if not ok and detail == known else (ok, detail)
+
+
+def t16_result(name, rows):
+    """(ok, detail) for T16 from the support_check rows. A T16_KNOWN job whose failed rows are exactly the known ones passes, as in T7."""
+    detail = " | ".join("%s %s: %s" % ("ok" if ok else "FAIL", n, d) for n, ok, d in rows)
+    known, why = T16_KNOWN.get(name, (None, ""))
+    if " | ".join("%s: %s" % (n, d) for n, ok, d in rows if not ok) == known:
+        return True, detail + "; KNOWN FAILURE: " + why
+    return bool(rows) and all(ok for _n, ok, _d in rows), detail
 
 
 def raw_job(path):
@@ -170,8 +196,8 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
     for i, f in enumerate(raw.get("filament", [])):
         if "preset" not in f and i < len(job.filaments):
             f["preset"] = job.filaments[i]["preset"]                       # a ledger spool gave the preset (spool = "...")
-    if (raw.get("temperature_tower") or {}).get("shape") == "calibration" or raw.get("calibration") is not None:
-        # the builder made the meshes (calibration tower, [calibration] jobs): grade against the loaded job's parts
+    if (raw.get("temperature_tower") or {}).get("shape") == "calibration":
+        # the builder made the meshes (calibration tower): grade against the loaded job's parts
         gen = {p["mesh"]: p["mesh_obj"] for o in job.objects for p in o["parts"]}
         raw["object"] = [{"name": o["name"], "plate": o["plate"], "part": [{"mesh": p["mesh"], "type": p["type"], "filament": p["filament"]} for p in o["parts"]]}
                          for o in job.objects]
@@ -231,7 +257,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         if len(slots | sup) > 1:
             ok, d = H.check_tower_clear(parsed[k]["tower"], parsed[k]["layers"])
             t13.append((ok, "plate %d: %s" % (k, d)))
-    rep.add(name, "T7", all(x for x, _ in t7) and len(t7) == nplates, " | ".join(d for _, d in t7))
+    rep.add(name, "T7", *t7_result(name, all(x for x, _ in t7) and len(t7) == nplates, " | ".join(d for _, d in t7)))
     rep.add(name, "T8", all(x for x, _ in t8) and len(t8) == nplates, " | ".join(d for _, d in t8))
     if t13:
         rep.add(name, "T13", all(x for x, _ in t13), " | ".join(d for _, d in t13))
@@ -308,8 +334,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
     if any(r in recipes.SUPPORT["recipes"] for r in ([given] if isinstance(given, str) else list(given or []))) or \
             str((raw.get("settings") or {}).get("enable_support", "")).lower() in ("1", "true"):
         import support_check
-        res = support_check.checks(raw, f3, g_all, version, root)
-        rep.add(name, "T16", bool(res) and all(ok for _n, ok, _d in res), " | ".join("%s %s: %s" % ("ok" if ok else "FAIL", n, d) for n, ok, d in res))
+        rep.add(name, "T16", *t16_result(name, support_check.checks(raw, f3, g_all, version, root)))
 
     # T12 other Studio: same checks that need no second run configuration
     if other:

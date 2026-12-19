@@ -19,15 +19,6 @@ def purge_table(cfg, n):
     return grams
 
 
-def _info(v):
-    """A calibration info value as short text (lists joined with ", ")."""
-    if isinstance(v, (list, tuple)):
-        return ", ".join(_info(x) for x in v)
-    if isinstance(v, float):
-        return ("%d" % v) if v == int(v) else ("%g" % v)
-    return str(v)
-
-
 def _tower_brim(job, cfg):
     """The brim of the calibration tower: object settings (the builder's), else the job or preset values."""
     so = job.objects[0]["settings"]
@@ -87,12 +78,6 @@ def format_summary(job, s):
             L.append("  Turned %d degrees (counter-clockwise seen from above): the numbers face the %s" % (
                 job.calibration["rotate"], {90: "right", 180: "back", 270: "left"}[job.calibration["rotate"]]))
         L.append("  " + _tower_brim(job, cfg))
-    cal = getattr(job, "calib_job", None)
-    if cal:
-        L.append("")
-        L.append("Calibration print: %s, %d object%s" % (cal["type"], len(cal["objects"]), "" if len(cal["objects"]) == 1 else "s"))
-        for k, v in sorted((cal.get("info") or {}).items()):
-            L.append("  %s: %s" % (k, _info(v)))
     if job.layer_gcode:
         L.append("")
         L.append("Layer G-code (%d steps)" % len(job.layer_gcode))
@@ -191,11 +176,6 @@ def format_summary_md(job, s, slice_info=None):
         t = job.calibration["temps"]
         L += ["## Calibration tower", "", "- %d bands of %g mm: %s C, bottom to top (the first band's temperature is also the first-layer temperature)" % (len(t), TOWER_BAND_H, ", ".join(str(x) for x in t)),
               "- " + _tower_brim(job, cfg), ""]
-    cal = getattr(job, "calib_job", None)
-    if cal:
-        L += ["## Calibration print", "", "- Type: %s (%d object%s)" % (cal["type"], len(cal["objects"]), "" if len(cal["objects"]) == 1 else "s")]
-        L += ["- %s: %s" % (k, _info(v)) for k, v in sorted((cal.get("info") or {}).items())]
-        L += ["- Validated, not print-tested.", ""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
     turned = [ob for ob in s.objects if orient.turned_line(ob)]

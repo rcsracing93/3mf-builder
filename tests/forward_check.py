@@ -16,7 +16,7 @@ Usage: python3 tests/forward_check.py [--studio-path PATH] [--report FILE] [--on
 --jobs (last on the line) adds job files outside examples/, for example the graded support probe jobs tests/jobs/support_t2.toml.
 -j N runs N examples at a time (default: the CPU count); the report keeps the example order.
 Exit 0 when every example passed and at least one was checked."""
-import glob, hashlib, importlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(H, ".."))
@@ -213,39 +213,6 @@ def content_checks(name, jobfile, gcodes, f3mf=None):
         import brim_check                                     # brim keys in the G-code; the PETG brim lint text in the summary file
         res = brim_check.checks(raw, f3mf, gcodes)
         out += [("brim: %s" % n, ok, d) for n, ok, d in res] or [("brim", False, "measured nothing (NOT CHECKED)")]
-    cal = raw.get("calibration")
-    if isinstance(cal, dict) and f3mf and gcodes:
-        # The Linux build of Studio 2.9.2 logged "ZFiller: encounter idx from clip" in the floating-concentric fill around engraved
-        # labels (CI run #17); the macOS build takes the same filler without the log line. Measurable here: no "Floating vertical
-        # shell" block in the label layers (from 1.5 mm under a label face to the face), see calibjobs LABEL_PLATE.
-        job = jobmod.load_job(jobfile)
-        bands = []
-        for o in job.objects:
-            for p in o["parts"]:
-                if p["type"] == "negative_part" and not p["name"].endswith(" void"):     # every other negative part is a label
-                    top = round(p["mesh_obj"].bbox()[1][2] - 0.3, 4)          # the cut reaches 0.3 mm above the face
-                    bands.append((top - 1.5 - 1e-6, top + 1e-6))
-        hits, zc = [], 0.0
-        for g in gcodes:
-            for line in open(g, encoding="utf-8", errors="replace"):
-                if line.startswith("; Z_HEIGHT:"):
-                    zc = float(line.split(":")[1])
-                elif line.startswith("; FEATURE: Floating vertical shell") and any(a <= zc <= b for a, b in bands):
-                    hits.append(round(zc, 2))
-        out.append(("label layers without floating-concentric fill", bool(bands) and not hits,
-                    "%d labels measured; floating blocks at label layers: %s" % (len(bands), sorted(set(hits)) or "none")))
-    if isinstance(cal, dict) and f3mf:
-        # [calibration] jobs: tests/calib_check_<type>.py checks(raw, f3mf, gcodes) -> [(name, ok, detail)]; a missing module is a FAIL
-        t = cal.get("type")
-        try:
-            mod = importlib.import_module("calib_check_%s" % t)
-        except ImportError as e:
-            out.append(("calibration %s" % t, False, "no check module tests/calib_check_%s.py (%s)" % (t, e)))
-        else:
-            res = mod.checks(raw, f3mf, gcodes)
-            out += [("%s: %s" % (t, n), ok, d) for n, ok, d in res]
-            if not res:
-                out.append(("calibration %s" % t, False, "the check module measured nothing (NOT CHECKED)"))
     tw = raw.get("temperature_tower")
     if tw and tw.get("shape") == "calibration":
         import tower_check                                    # M104 per band and the brim of the calibration tower

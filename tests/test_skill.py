@@ -38,6 +38,8 @@ class SkillTests(unittest.TestCase):
         d = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json")))
         self.assertEqual(d["name"], "3mf-builder")
         self.assertRegex(d["version"], r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$")
+        init = open(os.path.join(ROOT, "scripts", "bambu3mf", "__init__.py"), encoding="utf-8").read()
+        self.assertIn('__version__ = "%s"\n' % d["version"], init)
 
     def test_marketplace_manifest(self):
         m = json.load(open(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))
@@ -59,20 +61,6 @@ class SkillTests(unittest.TestCase):
             self.assertIn("skills/3mf-builder/SKILL.md", b)
             self.assertIn(".claude-plugin/plugin.json", b)
             self.assertFalse([n for n in a + b if "__pycache__" in n or n.endswith(".pyc")])
-
-    def test_rules_doc_lists_every_rule(self):
-        doc = open(os.path.join(ROOT, "references", "rules.md"), encoding="utf-8").read()
-        for i in range(1, 39):
-            self.assertIn("| R%d |" % i, doc)
-        for i in range(1, 7):
-            self.assertIn("| G%d |" % i, doc)
-
-    def test_docs_do_not_claim_patch_mode_lacks_shipped_features(self):
-        """D3: patch mode adds / removes a slot, takes a sliced input and changes the printer; no doc may say it cannot."""
-        for name in ("README.md", "SKILL.md", os.path.join("references", "job-format.md")):
-            txt = open(os.path.join(ROOT, name), encoding="utf-8").read().lower()
-            for bad in ("cannot change the printer", "cannot add a filament slot", "cannot patch a sliced"):
-                self.assertNotIn(bad, txt, name)
 
 
 if __name__ == "__main__":

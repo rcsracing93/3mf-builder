@@ -91,6 +91,45 @@ class JobTests(unittest.TestCase):
             load_job(self._job(settings='wals = 5\n'))
         self.assertIn("Closest", str(cm.exception))
 
+    def test_calibration_table_is_refused(self):
+        p = self._job()
+        with open(p, "w") as fh:
+            fh.write('studio = "2.9.2"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n[[filament]]\n'
+                     'preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#808080"\n[calibration]\ntype = "flow"\n')
+        with self.assertRaises(JobError) as cm:
+            load_job(p)
+        self.assertEqual(cm.exception.problems, [
+            '[calibration] was removed in 2.0. Use Bambu Studio: Calibration menu (flow rate, flow dynamics, max flowrate). '
+            'The builder still makes the temperature tower: [temperature_tower] shape = "calibration".'])
+
+    def test_custom_layer_gcode_is_written(self):
+        import re
+        import zipfile
+        from bambu3mf import package, summary, validate
+        p = self._job()
+        cube = os.path.join(HERE, "..", "examples", "data", "cube20.stl")
+        with open(p, "w") as fh:
+            fh.write('studio = "2.9.2"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n[[filament]]\n'
+                     'preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#808080"\n[[object]]\nname = "Cube"\n'
+                     '[[object.part]]\nmesh = "%s"\n[[layer_gcode]]\nz = 4.2\ngcode = "M900 K0.02\\nM117 \\"hi\\""\n' % cube)
+        j = load_job(p)
+        s = package.build(j, p[:-5] + ".3mf")
+        with zipfile.ZipFile(s.path) as z:
+            xml = z.read("Metadata/custom_gcode_per_layer.xml").decode()
+        want = "M900 K0.02&#10;M117 &quot;hi&quot;"
+        self.assertEqual(re.findall(r'<layer top_z="([^"]*)" type="(\d+)"[^>]* extra="([^"]*)" gcode="([^"]*)"', xml), [("4.2", "4", want, want)])
+        self.assertEqual(validate.validate(s.path, mode="strict").findings, [])
+        self.assertIn("custom G-code: 'M900 K0.02", summary.format_summary_md(j, s))
+
+    def test_unknown_option_builds_nothing(self):
+        import subprocess
+        p = self._job()
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "scripts", "build_bambu_3mf.py"), p, "--no-such-option"],
+                           capture_output=True, text=True, cwd=os.path.dirname(p))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("unknown option --no-such-option", r.stderr)
+        self.assertEqual(os.listdir(os.path.dirname(p)), ["a.toml"])
+
 
 if __name__ == "__main__":
     unittest.main()

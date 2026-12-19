@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.0.0-beta.1 (unreleased)
+
+Less code: what was not used is gone. Every example that stays builds byte-identical to 2.0.0-alpha.3. The tag v2.0.0-alpha.3 keeps the
+old code.
+
+### Removed
+- The calibration prints: `[calibration]` with `type = "flow"`, `"pa"`, `"mvs"` or `"tolerance"`, and their four examples. A job with
+  `[calibration]` now stops with one error that names Bambu Studio's Calibration menu. The temperature tower stays
+  (`[temperature_tower]`, also with `shape = "calibration"`).
+- `--orca-lint`.
+- The developer tools `scripts/gen_version_diff.py` and `scripts/check_options_vs_project.py`.
+- `docs/examples.md` and `docs/gallery/`, with the scripts that made them. `docs/support-matrix.md` stays and is edited by hand.
+
+### Changed
+- `build_bambu_3mf.py` refuses an option it does not know when it builds or patches (exit 2) and writes no file. Before, it ignored the
+  option and built the job.
+- The warning for a turned part that stands on an edge or a point now says "Almost no bed contact: the print will likely fail". The old
+  text said that Studio refuses the slice; real Studio slices such a part.
+
+### Tests and CI
+- Tests that only compared the wording of the docs are gone.
+- The support checks on sliced G-code look at the right place: they now use the printer's `extruder_offset` (2 mm in Y on the P1S).
+- Two orientation probe jobs have known T7 and T16 results in the real-Studio tests. Only the exact known failure passes. One known
+  Studio log line (ZFiller) is now ignored in every job.
+
 ## 2.0.0-alpha.3 (2026-12-18)
 
 An alpha: orientation. Built and checked by the tests; real Bambu Studio slices of turned parts run in CI. No turned part is

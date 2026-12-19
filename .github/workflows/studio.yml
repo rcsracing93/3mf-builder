@@ -18,7 +18,7 @@ jobs:
           - version: "2.9.2"
             tag: v02.09.02.62
             asset: BambuStudio_ubu24-v02.09.02.62-20261124164959.AppImage
-          - version: "2.9.2.65"         # slice checks only (no mutation, CLI, round trip): bottom support gap 0 means "no gap" from this build (support_t4, T16)
+          - version: "2.9.2.65"         # slice checks only (no mutation, CLI, round trip); bottom support gap 0 prints as the top gap here too (support_t4, T16)
             tag: v02.09.02.65
             asset: BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage
             slice_only: true
@@ -56,9 +56,6 @@ jobs:
         if: always() && steps.support.outcome != 'skipped'
         continue-on-error: true
         run: python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --build-version ${{ matrix.build || matrix.version }} --report slice-report-orient.json --work support-work --jobs tests/jobs/orient_p1.toml tests/jobs/orient_p5.toml tests/jobs/orient_p5b.toml tests/jobs/orient_p6.toml
-      - name: Pictures of what Studio sliced (top and front view per example)
-        if: ${{ !matrix.slice_only }}
-        run: python3 tests/make_gallery.py slice-work --out gallery
       - name: Mutation test - the harness must fail on 5 broken files and 3 broken loads of a good example
         if: ${{ !matrix.slice_only }}
         run: python3 tests/studio_mutation.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report mutation-report.json
@@ -87,7 +84,6 @@ jobs:
           path: |
             slice-report*.json
             mutation-report.json
-            gallery/*.svg
       - name: The G-code this Linux Studio sliced, one file per plate of every example (to compare with a local slice)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.slice.outcome != 'skipped'

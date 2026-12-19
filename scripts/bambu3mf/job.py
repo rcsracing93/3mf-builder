@@ -15,7 +15,6 @@ def _vt3(v):
 from .serialize import normalize
 from . import studio_detect
 from . import calibration
-from . import calibjobs
 from . import ledger as _ledger
 from . import versions
 from . import orient
@@ -644,16 +643,13 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     objs = raw.get("object")
     tw_raw = raw.get("temperature_tower")
     calib = isinstance(tw_raw, dict) and tw_raw.get("shape") == "calibration"
-    cal_raw = raw.get("calibration")
     o3 = [i for i, o in enumerate(objs, 1) if isinstance(o, dict) and "rotate" in o] if isinstance(objs, list) else []
     if tw_raw is not None and o3:
         chk.err("[[object]] #%d.rotate" % o3[0],"rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. "
                 "Remove rotate, or turn the model in your CAD tool")
-    if cal_raw is not None:
-        if objs:
-            chk.err("object", "[calibration] makes its own objects. Remove the [[object]] tables.")
-        if tw_raw is not None:
-            chk.err("temperature_tower", "[calibration] and [temperature_tower] cannot be in one job")
+    if "calibration" in raw:
+        chk.errors.append("[calibration] was removed in 2.0. Use Bambu Studio: Calibration menu (flow rate, flow dynamics, max flowrate). "
+                          "The builder still makes the temperature tower: [temperature_tower] shape = \"calibration\".")
         objs = []
     elif calib:
         if objs:
@@ -780,9 +776,6 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                     job.layer_gcode.append({"plate": int(tw.get("plate", 1)),
                                             "z": round(float(tw["first_z"]) + n * float(tw["step_height"]), 4),
                                             "kind": "temperature", "value": int(tw["start"]) + n * int(tw["step"]), "tower": True})
-    job.calib_job = None
-    if cal_raw is not None and tw_raw is None:
-        calibjobs.run(cal_raw, job, ps, by, chk, ver, _settings_table, nfil)
     for g in job.layer_gcode:
         if g["kind"] == "temperature":
             nt = by["nozzle_temperature"]

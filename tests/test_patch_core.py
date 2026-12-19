@@ -310,6 +310,15 @@ r = run_job(BASE, 'plate_type = "High Temp Plate"\n', "pt1")
 check("plate type, project: curr_bed_type set", cfg_of(r.path)["curr_bed_type"] == "High Temp Plate")
 msg = refused(BASE, 'plate_type = "Engineering Plate"\n', "pt1b")
 check("plate type the filaments cannot use (PLA on the Engineering Plate, bed temperature 0): refused, names slot and key", msg and "eng_plate_temp" in msg and "slot 1" in msg, msg)
+# the README row: the old filament (PLA, 0) cannot use the plate, only the new one can; the check must read the patched config
+PETG_CF = "Bambu PETG-CF @BBL X1C 0.4 nozzle"
+one = os.path.join(tmp, "one.3mf")
+package.build(load_job(os.path.join(H, "..", "examples", "single_p1s.toml")), one)
+r = run_job(one, 'plate_type = "Engineering Plate"\n[settings]\nwall_loops = 5\n[[filament]]\nslot = 1\npreset = "%s"\n' % PETG_CF, "pt1c")
+o, h_in, h_out, strict = cfg_of(r.path), entry_hashes(one), entry_hashes(r.path), vrep(r.path, "strict").findings
+check("PLA file to PETG-CF, 5 walls, Engineering Plate: patched, strict 0 findings, geometry byte-identical",
+      o["filament_settings_id"][0] == PETG_CF and o["wall_loops"] == "5" and o["curr_bed_type"] == "Engineering Plate"
+      and not strict and all(h_in[k] == h_out.get(k) for k in h_in if k.startswith("3D/")), [str(f)[:90] for f in strict])
 r = run_job(BASE, '[[plate]]\nid = 2\nplate_type = "Cool Plate"\n', "pt2")
 m = ms_of(r.path)
 plates = re.findall(r"<plate>.*?</plate>", m, re.S)

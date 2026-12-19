@@ -14,17 +14,16 @@ No painting, no clicking through settings, no more forgetting to switch away fro
 | What you ask Claude | What you get | Example or test |
 |---|---|---|
 | "Print keychain.stl in black with the logo.stl inlay in red on my P1S with AMS." | One object, two parts, each on its own AMS slot. It opens ready to slice, with no painting. | `examples/inlay_no_penetration.toml` |
-| "Take my bracket.3mf and change it to PETG-CF, 5 walls, Engineering Plate." | Your file back with only those changes. Everything else stays byte-identical (patch mode). | `tests/test_readme_examples.py` |
+| "Take my bracket.3mf and change it to PETG-CF, 5 walls, Engineering Plate." | Your file back with only those changes. Everything else stays byte-identical (patch mode). | `tests/test_patch_core.py` |
 | "Make a 4-color sign: base white, border black, text blue, icon orange. Here are the 4 STLs." | 4 parts on 4 AMS slots, with the purge volumes and the prime tower set. | `examples/colors_4.toml` |
 | "Put these 6 clips on one plate: 3 in PETG black, 3 in PETG white, 4 walls, gyroid 20%." | 6 objects, a color each, with the settings stored as changed settings so that Studio keeps them. | `examples/clips_two_colors.toml` |
-| "Make a flow, PA and max-speed calibration set for my new spool." | Real Studio projects: flow pads, a PA tower with `M900 K` per band, and a speed tower labelled in mm3/s. | `examples/calib_flow.toml`, `examples/calib_pa.toml`, `examples/calib_mvs.toml` |
 | "Design a phone holder for a 20 mm rail in OpenSCAD and make it print-ready for my P1S." | Claude writes the model, exports it as STL, then builds the project from it. | `examples/single_p1s.toml` |
 
 Also: pauses at a height, temperature towers, height ranges, modifier parts, multi-plate, recipes, your own saved presets. See Use.
 
 Works for the Bambu printers in Studio's profiles (P1S, P1P, X1C, A1 and others). Each build can test-slice in your Studio and report grams and print time.
 
-More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-claude.md). All examples with pictures: [docs/examples.md](docs/examples.md).
+More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-claude.md).
 
 ## Formats and slicers
 
@@ -33,14 +32,13 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 - Tested with Studio 2.8.2, 2.9.1 and 2.9.2 (table below).
 - OrcaSlicer 2.5.1 (command line, macOS): it refuses the file unless you add `--allow-newer-file`. With that flag, three examples sliced
   with the same layers, colors, tool changes and settings as Studio. The OrcaSlicer app is not tested yet. PrusaSlicer is not tested.
-- `--orca-lint` lists the settings of a job that OrcaSlicer drops or renames, with the place in the Orca source.
 
 ## What it does
 
 - Printer, process, filament presets and colors, per-object and per-part settings, modifiers and negative parts.
 - Height ranges (variable layer height): fine layers for a chamfer or a logo band, normal layers elsewhere, and other settings or a color per band.
 - Orientation: `rotate = [x, y, z]` turns an object before it is placed, with a warning for a part on an edge and for overhangs with support off.
-- Multi-color projects with Studio's purge volumes, several plates, pauses and temperature changes at a layer, temperature towers, calibration prints.
+- Multi-color projects with Studio's purge volumes, several plates, pauses and temperature changes at a layer, temperature towers.
 - Every setting is checked against the Studio option table (name, type, range, allowed values) before anything is written.
 - Python 3.8 or newer, standard library only. No network calls.
 
@@ -176,10 +174,8 @@ mesh = "cube.stl"
 filament = 1
 ```
 
-To see which keys of a job OrcaSlicer would drop or rename when it opens the file, run `python3 scripts/build_bambu_3mf.py job.toml --orca-lint`. It writes nothing ([Orca lint](references/job-format.md#orca-lint---orca-lint)).
-
-Every key is in [references/job-format.md](references/job-format.md). Twelve working jobs with a gallery are in
-[docs/examples.md](docs/examples.md). The validator rules are in [references/rules.md](references/rules.md).
+Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.
+The validator rules are in [references/rules.md](references/rules.md).
 
 ## Patch an existing project
 
@@ -288,11 +284,9 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 **1.3.0** (2026-11-27)
 - Bambu Studio 2.9.2 support.
 - A newer Studio no longer stops a build; you get a warning instead.
-- Calibration prints: flow, pressure advance, max volumetric speed and tolerance.
 - Calibration ledger: save your measured values per spool and reuse them.
 - Setting recipes: visible-face, strong and fast-draft.
 - Manual purge volumes, the 3D Effect Plate, and print time and filament use per plate.
-- OrcaSlicer check: lists the settings Orca would drop.
 
 **1.2.0** (2026-11-21)
 - Height ranges: a different layer height, settings or color for part of an object.

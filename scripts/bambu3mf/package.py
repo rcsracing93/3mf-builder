@@ -90,7 +90,7 @@ def load_geometry(job, bed, height):
         ob.parts = []
         for pj, p in enumerate(o["parts"], 1):
             where = "[[object]] #%d part #%d (%s)" % (oi, pj, os.path.basename(p["mesh"]))
-            key = (p["mesh"], p["units"], o.get("rotate"))      # o.get: the calibration objects have no rotate key
+            key = (p["mesh"], p["units"], o.get("rotate"))      # o.get: the calibration tower has no rotate key
             if key not in cache:
                 try:
                     m = p["mesh_obj"] if p.get("mesh_obj") is not None else meshmod.read_mesh(p["mesh"])

@@ -2,7 +2,8 @@
 tests/jobs/support_t7.toml (mesh examples/data/shelf.stl). G1-G6 pass on the sample; edited copies fail the right check (G2, G3, G5, G6).
 Also the T2 allow dict of tests/studio_slice.py (path z2), and the NOTE-P10 harness fixes: an interface line across the overhang box (z3),
 the probe jobs built for each Studio version (z4), support slots in T7 and T8 (z5);
-NOTE-P11/P12: the T14 known failures support_t2 and support_t6 only (z6); NOTE-P13: the G2 bottom gap and bottom 0 (z7). Run: python3 -I tests/test_support_check.py"""
+NOTE-P11/P12: the T14 known failures support_t2 and support_t6 only (z6); NOTE-P13: the G2 bottom gap and bottom 0 (z7);
+B3: the boxes follow the printer's extruder_offset (z8). Run: python3 -I tests/test_support_check.py"""
 import os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,6 +182,29 @@ try:
         check("(z7) bottom 0 uses the top gap on %s" % v, support_check._old_bottom(v) is True, support_check._old_bottom(v))
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z7) ran to the end", False, "%s: %s" % (type(e).__name__, e))
+
+try:
+    # (z8) B3: Studio writes G-code positions minus the printer's extruder_offset (P1S: 0x2), so the boxes of G2 and G6 must move with it.
+    # Real G-code: support_t4, CI, Studio 2.9.2.62
+    import support_check
+    jp = os.path.join(HERE, "jobs", "support_t4.toml")
+    g4 = os.path.join(HERE, "data", "support_t4_292.gcode")
+    f3 = os.path.join(tmp, "t4.3mf")
+    package.build(load_job(jp), f3)
+    seen, real = [], support_check.faces
+    support_check.faces = lambda *a: seen.append(real(*a)) or seen[-1]          # the boxes checks() works with
+    try:
+        res = support_check.checks(tomllib.load(open(jp, "rb")), f3, [g4], "2.9.2.62", os.path.dirname(jp))
+    finally:
+        support_check.faces = real
+    check("(z8) support_t4: G1 to G6 pass on the real G-code", res and all(ok for _n, ok, _d in res), res)
+    (zov, box), = seen[0][0][1]
+    ys = [y for m in support_check.parse(g4)["moves"] if m[0] in support_check.SUPPORT and m[4] <= zov for y in (m[3], m[7])]
+    mid, want = (min(ys) + max(ys)) / 2, (box[1] + box[3]) / 2
+    check("(z8) support_t4: the support below the overhang and the G2 box have the same Y centre (0.5 mm)", abs(mid - want) <= 0.5,
+          "support %.3f, box %.3f" % (mid, want))
+except Exception as e:                                  # noqa: BLE001  a crash is a failure
+    check("(z8) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 
 try:
     # (z5) NOTE-P10 3: T7 and T8 count the job's support slots as used (example support_interface: the interface slot 2)

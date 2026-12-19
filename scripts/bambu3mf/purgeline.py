@@ -199,8 +199,8 @@ def bands(cfg):
 
 
 def band(cfg):
-    """The front box (x0, y0, x1, y1), or None: the box the builder moves an automatic group behind and the calibration grids
-    start behind. The back-right boxes are checked (R41) but never moved away from."""
+    """The front box (x0, y0, x1, y1), or None: the box the builder moves an automatic group behind.
+    The back-right boxes are checked (R41) but never moved away from."""
     for box, where, _t in lines(cfg):
         if where == FRONT:
             return box

@@ -10,8 +10,8 @@ from orient_util import check, done, run, obj, part, fil, strict_clean, EX, PLA
 CUBE = os.path.join(EX, "cube20.stl")
 ELL = os.path.join(EX, "ell.stl")
 BEVEL = os.path.join(EX, "bevel20.stl")
-O7 = ('object "cube": after the turn it stands on an edge or a point: about 0 mm2 lies on the plate (under 20 mm2). Studio refuses the '
-      'slice (empty first layer), or the part can tip. Use support, a brim, or a flat face (a bevel) in the model.')
+O7 = ('object "cube": after the turn it stands on an edge or a point: about 0 mm2 lies on the plate (under 20 mm2). Almost no bed '
+      'contact: the print will likely fail. Use support, a brim, or a flat face (a bevel) in the model.')
 O8 = ('object "ell": after the turn about 400 mm2 of faces point down at less than 30 deg, and support is off. Add recipe = "support-tree" '
       'or turn on support. Not applied.')
 OFF = "[settings]\nenable_support = false\n"

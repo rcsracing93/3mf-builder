@@ -3,11 +3,9 @@
 the bed: X 18 to 240 at Y 1.0 and Y 1.5, with a turn up to Y 11 at X 240 (vendored machine_start_gcode, "nozzle load line"). A
 part that reaches into the band X 18..240, Y 1..11 is printed over that line. Checked: the band comes from the vendored start
 G-code of every P1S nozzle in every supported Studio version, and only for the P1S; the builder refuses a part at Y 7.6 and
-takes one at Y 11; automatic placement moves a crowded plate behind the band (and only when it has to); the calibration grid
-starts behind it; the validator reports R41 on a file with a part at Y 7.6, and not for another printer.
+takes one at Y 11; automatic placement moves a crowded plate behind the band (and only when it has to); the validator reports R41 on a file with a part at Y 7.6, and not for another printer.
 1.5.1: the brim and skirt count (per object and round the plate, object settings win, auto_brim warns only, builder and
-validator); the automatic move does not land on a positioned part or the prime tower; the calibration grids clear the
-band with their brim.
+validator); the automatic move does not land on a positioned part or the prime tower.
 1.5.2: the X1 Carbon, P1P and A1 have bands too (test_load_bands.py covers every printer); the checks here that said "no band"
 for them now expect the band (X1 Carbon 0.4: X 18..240, Y 1..12).
 Run: python3 -I tests/test_purge_band.py"""
@@ -104,15 +102,6 @@ check("X1 Carbon, 100 cubes (245 mm deep): no room behind Y 12 (12 + 245 > 256),
       "R41" in e2 and "does not fit" not in e2 and s2 is None, e2)
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube(copies=4), name="few"), "few.3mf")
 check("P1S, 4 cubes: centred as before (nothing to move)", s is not None and abs(sum(y for _x, y in s.objects[0].inst) / 4 - 128) < 1e-9)
-
-# ---- 4. the calibration grid starts behind the band ---------------------------------------------------------
-p = os.path.join(tmp, "flow.toml")
-with open(p, "w") as fh:
-    fh.write('studio = "2.9.2"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n[[filament]]\n'
-             'preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#808080"\n[calibration]\ntype = "flow"\n')
-s = package.build(load_job(p), os.path.join(tmp, "flow.3mf"))
-fronts = [y - ob.d / 2 for ob in s.objects for _x, y in ob.inst]
-check("calibration grid (flow, P1S): every object behind the band (lowest front edge %.2f)" % min(fronts), min(fronts) >= 11.0)
 
 # ---- 5. the validator ------------------------------------------------------------------------------------
 GOOD = os.path.join(tmp, "good.3mf")
@@ -622,46 +611,6 @@ e, s = build_errors(towerjob(10.0, "tw10"), "tw10.3mf")
 fr = [y - ob.d / 2 for ob in s.objects for _x, y in ob.inst] if s else []
 check("(f) the same grid with the tower 10 mm away (more than the 3 mm move): moved as before, front edge 11, builds",
       e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:2]))
-
-# ---- 10. 1.5.1 P3: the calibration grid keeps its brim off the load line ---------------------------------------------------------
-def calib(printer, ctype, settings=None, **kw):
-    _n[0] += 1
-    nm = "cal%d" % _n[0]
-    p = os.path.join(tmp, nm + ".toml")
-    if ctype == "mvs" and "0.6" in printer:                      # mvs needs the first layer as thick as the others
-        settings = dict(settings or {}, initial_layer_print_height="0.24")
-    with open(p, "w") as fh:
-        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\n' % (printer, kw.get("process", "0.20mm Standard @BBL X1C")))
-        if settings:
-            fh.write("[settings]\n" + "".join("%s = %s\n" % kv for kv in sorted(settings.items())))
-        fh.write('[[filament]]\npreset = "%s"\ncolor = "#808080"\n[calibration]\ntype = "%s"\n'
-                 % (kw.get("filament", "Bambu PLA Basic @BBL P1S 0.4 nozzle"), ctype))
-        if ctype == "mvs" and "0.6" in printer:
-            fh.write("band_height = 4.8\n")                      # a whole number of 0.24 mm layers
-    e, s = build_errors(p, nm + ".3mf")
-    return e, (min(y - ob.d / 2 for ob in s.objects for _x, y in ob.inst) if s else None)
-
-
-P06 = "Bambu Lab P1S 0.6 nozzle"
-for ct in ("flow", "pa", "mvs", "tolerance"):
-    e, f = calib(P06, ct, OUTER, **N06)
-    check("(e) calibration %s, P1S 0.6 nozzle, 5 mm outer brim: builds, front edge - 5.1 on or behind y 15 (front %r)" % (ct, f),
-          e == "" and f is not None and f - 5.1 >= 15.0 - 1e-6, e)
-e, f = calib(P, "flow", OUTER)
-check("(e) calibration flow, P1S 0.4 nozzle, outer brim: front edge - 5.1 on or behind y 11 (front %r)" % f,
-      e == "" and f is not None and f - 5.1 >= 11.0 - 1e-6, e)
-e, f = calib(P06, "flow", **N06)
-check("calibration flow, P1S 0.6 nozzle, no brim: front edge 16 as before (%r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
-e, f = calib(P, "flow")
-check("calibration flow, P1S 0.4 nozzle, no brim: front edge 16 as before (%r)" % f, e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
-e, f = calib(P06, "flow", {"brim_type": '"outer_only"', "brim_width": "5", "brim_object_gap": "0.1", "skirt_loops": "0"}, **N06)
-check("calibration flow, 0.6 nozzle, brim: the front margin is 20.1 (+1 clearance): front %r" % f, e == "" and f is not None and abs(f - 21.1) < 1e-6, e)
-e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", OUTER, filament="Bambu PLA Basic @BBL X1C")
-check("calibration flow, X1 Carbon, outer brim: front margin 12 + 5.1 = 17.1 (+1 clearance): front %r (1.5.2; 1.5.1: 16)" % f,
-      e == "" and f is not None and abs(f - 18.1) < 1e-6, e)
-e, f = calib("Bambu Lab X1 Carbon 0.4 nozzle", "flow", filament="Bambu PLA Basic @BBL X1C")
-check("calibration flow, X1 Carbon, no brim: front margin stays 15 (front 16; the band ends at 12): %r" % f,
-      e == "" and f is not None and abs(f - 16.0) < 1e-6, e)
 
 # ---- 11. 1.5.2 P2 (g): the skirt's first layer line width is the larger of the object and the process value -------------------------
 # Process skirt (per object): 2 loops, 3 mm, process initial_layer_line_width 0.5 -> 4 mm, front edge 15 or more. An object that sets a

@@ -3,7 +3,6 @@ Not a test file (run_all.py runs test_*.py only). Every build stubs studio_detec
 import os
 import sys
 import tempfile
-import zipfile
 
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
@@ -72,16 +71,6 @@ def run(text, name=None, head=HEAD):
         r["problems"] = ["%s: %s" % (type(e).__name__, e)]
     r["text"] = " | ".join(r["problems"] + r["warnings"])
     return r
-
-
-def content_sha(path):
-    """sha256 over the member names and uncompressed bytes (zlib versions differ between the pythons; the content does not)."""
-    import hashlib
-    h = hashlib.sha256()
-    with zipfile.ZipFile(path) as z:
-        for n in sorted(z.namelist()):
-            h.update(n.encode() + b"\0" + z.read(n) + b"\0")
-    return h.hexdigest()
 
 
 def strict_clean(path):

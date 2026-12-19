@@ -52,8 +52,8 @@ def check(job, objs, cfg):
         z0 = ob.lo[2]
         area = sum(p.mesh.contact_area(z0, band) for p in normal)
         if area < CONTACT_MIN:
-            out.append('object "%s": after the turn it stands on an edge or a point: about %d mm2 lies on the plate (under %d mm2). Studio '
-                       'refuses the slice (empty first layer), or the part can tip. Use support, a brim, or a flat face (a bevel) in the model.'
+            out.append('object "%s": after the turn it stands on an edge or a point: about %d mm2 lies on the plate (under %d mm2). Almost '
+                       'no bed contact: the print will likely fail. Use support, a brim, or a flat face (a bevel) in the model.'
                        % (ob.name, round(area), CONTACT_MIN))
         if recipe or wipetower.support_on(ob.src["settings"], cfg) or any(p.subtype == "support_enforcer" for p in ob.parts):
             continue
@@ -121,13 +121,13 @@ def fea_block(ob, cfg):
 
 def hint(job, objs, cfg):
     """One hint: line, or None (design 5.1): a tall thin object (h >= 20 mm and h >= 4 x the smaller base side) in a job with no rotate
-    key and no tower or calibration. The lay-down turn that gives the lower height and fits the bed; strength across layers from
+    key and no tower. The lay-down turn that gives the lower height and fits the bed; strength across layers from
     strength.json for the filament of the object's tallest part. Never 45 deg (that needs the load case: the FEA offer).
     shortcut: the hint reads the box, not the load. Limit: a tall part with no load gets the line too; the user silences it with
     rotate = [0, 0, 0]. Upgrade with the FEA load case (2.0.0 item E).
     shortcut: tension only. Limit: impact across layers is worse (12 to 52 % on the sheets) and the hint does not say so; upgrade when
     impact data is in strength.json."""
-    if any(o.get("rotate_given") for o in job.objects) or getattr(job, "calibration", None) or getattr(job, "calib_job", None) \
+    if any(o.get("rotate_given") for o in job.objects) or getattr(job, "calibration", None) \
             or any(g.get("tower") for g in job.layer_gcode):
         return None
     tall = [ob for ob in objs if ob.h >= 20.0 and ob.h >= 4 * min(ob.w, ob.d)]

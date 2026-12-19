@@ -123,7 +123,7 @@ def lint(job, cfg, objs, res):
                            ob.name, slot, job.filaments[slot - 1]["preset"], ftype, gap, btype,
                            ", so this applies if Studio adds a brim" if auto else ""))
 
-    # Rule 7. Support gap texts that depend on the Studio that slices (design 3.2, 3.3).
+    # Rule 7. Support gaps that Studio prints in another way than the setting reads (design 3.2, 3.3).
     # Bottom gap 0 with a top gap above 0 prints as the top gap on every Studio 2.8.2 to 2.9.2.65 (DECISIONS 155: the real G-code of
     # all four versions, 2.9.2.65 too, beats the Slicing.cpp [S10] reading), so the line does not depend on the installed Studio. A negative
     # bottom gap gets no line. Versions are written "2.9.2 build 65": four numbers in a row read as an IP address to the privacy scan
