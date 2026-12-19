@@ -51,6 +51,33 @@ horizontal, a bridge that runs from 30 mm at the front to 15 mm at the back, and
 "alternate extra wall" for the tower, and adds a 5 mm outer brim for warping materials (ASA, ABS, PC, PA, the CF and GF types). Your
 `[settings]` win. The new geometry is validated and test-sliced, not print-tested. Details in [references/job-format.md](references/job-format.md).
 
+### Calibrate a filament
+
+The builder makes the temperature tower. Studio does the rest: its Calibration tab (printer connected) has Flow Dynamics, Flow Rate and
+Max Volumetric Speed. The Calibration menu has more tests (retraction, VFA); for a Bambu printer Studio shows it only with Developer mode
+on in Preferences. Save your values in a user filament preset in Studio, then `--calib-status` shows what the preset changed against its
+system parent, and the next step:
+
+```
+$ python3 scripts/build_bambu_3mf.py --calib-status "My PLA"
+Calibration status of "My PLA" (user preset)
+File: user/<id>/filament/My PLA.json
+Parent: Bambu PLA Basic @BBL P1S 0.4 nozzle (system, Studio 2.9.2.62 profiles)
+Slot: Direct Drive Standard
+
+  Temperature        nozzle_temperature                215    parent 220    CHANGED
+                     nozzle_temperature_initial_layer  220    parent 220    same as system
+  Flow rate          filament_flow_ratio               0.965  parent 0.98   CHANGED
+  Max vol. speed     filament_max_volumetric_speed     21     parent 21     same as system
+  Retraction         filament_retraction_length        nil (printer value) parent nil (printer value) same as system
+  Flow Dynamics (K)  stored on the printer, not in a preset. Studio: Calibration tab > Flow Dynamics > Manage Result.
+
+Next: Max Volumetric Speed, only for fast prints or big nozzles: Calibration tab > Max Volumetric Speed.
+```
+
+`--high-flow` reads the values for the high-flow nozzle. The command reads that one preset file and never the printer. Use the preset by
+name in a job. The older calibration ledger (`spool = "name"`) is deprecated.
+
 Built for Bambu Studio **2.8.2**, **2.9.1** and **2.9.2**. The builder picks the one installed on your computer, or the newest if none is found. A newer Studio release does not stop it: the file is built for the newest supported version with a warning, and Studio opens it with all settings. Not made by or affiliated with Bambu Lab.
 
 | Studio version | Build | Validate | Patch mode | Real-slicer tests |

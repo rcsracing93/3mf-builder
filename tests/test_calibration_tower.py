@@ -9,7 +9,7 @@ ROOT = os.path.dirname(H)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
 from bambu3mf.job import load_job, JobError
-from bambu3mf import package, calibration as cal, validate
+from bambu3mf import package, calibration as cal, summary, validate
 
 fails = []
 def check(name, cond, extra=""):
@@ -161,6 +161,11 @@ check("a 4-digit number does not fit the number box and is refused", "too wide" 
 out = os.path.join(tmp, "cal.3mf")
 j = load_job(job_from('shape = "calibration"\n'))
 s = package.build(j, out)
+for what, text in (("console summary", summary.format_summary(j, s)), ("summary file", summary.format_summary_md(j, s))):
+    lines = [l.strip(" -") for l in text.splitlines()]
+    at = [i for i, l in enumerate(lines) if l.startswith("Tower brim:")]
+    check("%s: the two next-step lines follow the tower lines" % what, len(at) == 1 and lines[at[0] + 1:at[0] + 3] == [
+        "Pick the best band. In Studio set Nozzle temperature on the filament and Save As a user preset.", "Check with --calib-status."], text)
 ob = s.objects[0]
 check("object height = 5 bands of 10 mm, no base plate", abs(ob.h - 5 * 10) < 1e-9, ob.h)
 bed = package.bed_rect(j.profiles.resolve("machine", j.printer)[0])

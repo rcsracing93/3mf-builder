@@ -23,10 +23,6 @@ BENIGN_LOG = [
     r"tree support default to organic support",
     r"the parent path .* is not there, create it",
     r"can not get (printer|print)_extruder_variant or (printer|print)_extruder_id from new config",   # printed by --uptodate for real Studio saves too (2.8.2 and 2.9.1)
-    # tests/jobs/orient_p6.toml on Studio 2.8.2 (no [file:line] part), 2.9.1, 2.9.2 and 2.9.2.65: Studio's own filler, the slice succeeds.
-    # shortcut: every job may print this line. Limit: FillFloatingConcentric.cpp can drop a piece of a narrow fill there, and no test sees
-    # it; upgrade to a per-job list when another job prints it
-    r"\[error\]\s+(\[FillFloatingConcentric\.cpp:\d+ detect_floating_line\] )?ZFiller: encounter idx from clip: 7\s*$",
 ]
 FATAL_STRINGS = ["could not found extruder_type", "No valid nozzle", "Flush volumes matrix do not match", "unprintable area",
                  "invalid config", "Invalid configuration", "load geometry data only", "Segmentation fault", "std::exception"]

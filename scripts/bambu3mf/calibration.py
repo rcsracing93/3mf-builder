@@ -90,8 +90,6 @@ class _Shells:
         self.seen = set()
         self.n = 0
 
-    # _add, box, prism and cylinder are unchanged since 1.4.0: the flow, PA, MVS and tolerance jobs build with them, and
-    # their files stay byte for byte the same.
     def _add(self, pts, tris):
         keys = [tuple(p) for p in pts]
         clash = [k for k in keys if k in self.seen]

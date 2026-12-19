@@ -47,6 +47,8 @@ Slots are numbered 1, 2, 3 in file order. A slot no part uses stays in the proje
 
 ### Calibration ledger
 
+**Deprecated.** The ledger still works in this release and every use prints a warning. Save the values in a user filament preset in Studio instead, name that preset in the job, and check it with `python3 scripts/build_bambu_3mf.py --calib-status "My PLA"`.
+
 A ledger is a TOML file that holds the values you measured for each spool. A job names a spool, and the builder applies those values.
 Ledger values are filament settings. The builder writes them and lists them in `different_settings_to_system`, the same as `[filament.settings]`.
 
@@ -79,7 +81,7 @@ Rules for `spool = "name"`:
 
 - The spool's `preset` must equal the slot's `preset`. If the slot has no `preset`, the builder uses the spool's.
 - A value in `[filament.settings]` wins over the ledger value for the same Studio key. The builder prints a warning when both are set.
-- `pa` sets `pressure_advance` and also sets `enable_pressure_advance` to true (it is a true/false setting). If the job sets `enable_pressure_advance` itself, the job value wins.
+- `pa` sets `pressure_advance` and also sets `enable_pressure_advance` to true (it is a true/false setting). If the job sets `enable_pressure_advance` itself, the job value wins. `pa` has no effect on Bambu printers (Studio ignores the key there; the Flow Dynamics K is stored on the printer), so the builder prints a warning.
 - `bed_temp` and `bed_temp_first_layer` set the bed temperature key of the job's `plate_type` (for example `textured_plate_temp`). If the job has no `plate_type` and the spool has a bed temperature, the builder refuses and says so. It does not guess a plate.
 - Each value must be in the range Studio allows for that setting in the job's Studio version. Otherwise the builder names the spool and the key.
 - Errors: an unknown spool (the message names the ledger file and the closest spool names), a missing ledger file, a duplicate spool name, a wrong key, a value that is not a number, a bad date.

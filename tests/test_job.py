@@ -130,6 +130,16 @@ class JobTests(unittest.TestCase):
         self.assertIn("unknown option --no-such-option", r.stderr)
         self.assertEqual(os.listdir(os.path.dirname(p)), ["a.toml"])
 
+    def test_help_anywhere_prints_help_and_builds_nothing(self):
+        import subprocess
+        p = self._job()
+        for args in (["--help"], ["-h"], [p, "--help"], [p, "-h"]):
+            r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "scripts", "build_bambu_3mf.py")] + args,
+                               capture_output=True, text=True, cwd=os.path.dirname(p))
+            self.assertEqual((r.returncode, r.stderr), (0, ""), args)
+            self.assertIn("Usage: build_bambu_3mf.py", r.stdout)
+        self.assertEqual(os.listdir(os.path.dirname(p)), ["a.toml"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,9 @@ from . import ranges as rangesmod
 from .calibration import BAND_H as TOWER_BAND_H
 
 
+TOWER_NEXT = ("Pick the best band. In Studio set Nozzle temperature on the filament and Save As a user preset.", "Check with --calib-status.")
+
+
 def _f(x):
     return ("%.1f" % x).rstrip("0").rstrip(".") if x != int(x) else "%d" % x
 
@@ -78,6 +81,7 @@ def format_summary(job, s):
             L.append("  Turned %d degrees (counter-clockwise seen from above): the numbers face the %s" % (
                 job.calibration["rotate"], {90: "right", 180: "back", 270: "left"}[job.calibration["rotate"]]))
         L.append("  " + _tower_brim(job, cfg))
+        L += ["  " + x for x in TOWER_NEXT]
     if job.layer_gcode:
         L.append("")
         L.append("Layer G-code (%d steps)" % len(job.layer_gcode))
@@ -175,7 +179,7 @@ def format_summary_md(job, s, slice_info=None):
     if getattr(job, "calibration", None):
         t = job.calibration["temps"]
         L += ["## Calibration tower", "", "- %d bands of %g mm: %s C, bottom to top (the first band's temperature is also the first-layer temperature)" % (len(t), TOWER_BAND_H, ", ".join(str(x) for x in t)),
-              "- " + _tower_brim(job, cfg), ""]
+              "- " + _tower_brim(job, cfg)] + ["- " + x for x in TOWER_NEXT] + [""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
     turned = [ob for ob in s.objects if orient.turned_line(ob)]

@@ -132,7 +132,10 @@ def open_for_job(raw, job_dir, filaments, chk):
             chk.err("[[filament]].spool", "no calibration ledger found. Looked for: %s. Add ledger = \"calibration.toml\" to the job, put %s next to the job file, or set %s." % (
                 "; ".join(how), LEDGER_FILE, ENV_VAR))
             return None
-        return Ledger(path, how, load_ledger(path))
+        led = Ledger(path, how, load_ledger(path))
+        chk.warn("ledger", "the calibration ledger is deprecated and will be removed in a later release. Save the values in a user filament preset "
+                 "in Studio, name that preset in the job, and check it with --calib-status.")
+        return led
     except LedgerError as e:
         for line in str(e).split("\n"):
             chk.err("ledger", line)
@@ -181,7 +184,8 @@ def apply(led, sp, entry, by, ver, plate_type, w, chk):
         else:
             key = FIELD_KEY[field]
         todo.append((field, key, sp[field]))
-    if "pa" in sp:
+    if "pa" in sp:                                    # every printer the builder knows is a Bambu printer
+        chk.warn(w + ".spool", "spool %r in %s sets pa: pa has no effect on Bambu printers; Flow Dynamics K is stored on the printer" % (sp["name"], led.name))
         todo.append(("pa", "enable_pressure_advance", True))
     applied = []
     for field, key, val in todo:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The known results of the orientation probe jobs in tests/studio_slice.py and tests/harness.py (no Studio needed): T16 of orient_p5b,
 T7 and the ZFiller log line (T9) of orient_p6. The texts are from real Studio runs (2.8.2, 2.9.1, 2.9.2, 2.9.2.65). A known T7 or T16
-result covers one job and one exact failure; the ZFiller line is benign in every job. Every other failure still fails. Run: python3 -I tests/test_known_expectations.py"""
+result covers one job and one exact failure; the ZFiller line is ignored in orient_p6 only. Every other failure still fails. Run: python3 -I tests/test_known_expectations.py"""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))         # python3 -I leaves the script's folder out of sys.path
@@ -48,8 +48,18 @@ try:
 except AttributeError as e:
     check("T7 known results", False, e)
 
-for line in ZF:
-    check("T9 the ZFiller line is benign: %s" % line, harness.scan_log(line) == [], harness.scan_log(line))
 other = "[error]   [FillFloatingConcentric.cpp:512 detect_floating_line] something else"
+try:
+    for line in ZF:
+        ok, d = studio_slice.t9_result("orient_p6", harness.scan_log(line))
+        check("T9 orient_p6, the ZFiller line: passes as a known failure: %s" % line, ok and "KNOWN FAILURE: " in d, d)
+        ok, d = studio_slice.t9_result("colors_2", harness.scan_log(line))
+        check("T9 the same line in another job fails: %s" % line, not ok and "KNOWN" not in d, d)
+    ok, d = studio_slice.t9_result("orient_p6", harness.scan_log(ZF[0] + "\n" + other))
+    check("T9 orient_p6 with another error line fails and shows that line", not ok and "something else" in d, d)
+    ok, d = studio_slice.t9_result("orient_p6", [])
+    check("T9 a clean log passes, no KNOWN text", ok and "KNOWN" not in d, d)
+except AttributeError as e:
+    check("T9 known results", False, e)
 check("T9 another error line of the same file is reported", harness.scan_log(other) == [other], harness.scan_log(other))
 done()

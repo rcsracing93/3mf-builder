@@ -2,6 +2,7 @@
 """Build a Bambu Studio project 3MF from a job file.
 Usage: build_bambu_3mf.py job.toml [--out file.3mf] [--slice-check [--studio-path PATH]] [--no-summary] [--user-presets DIR] [--strict-version]
        build_bambu_3mf.py --list printer|process|filament [--studio 2.9.2] [--printer "Bambu Lab P1S 0.4 nozzle"] [--match text]
+       build_bambu_3mf.py --calib-status "My PLA" [--printer "Bambu Lab P1S 0.4 nozzle"] [--high-flow] [--user-presets DIR]
 --slice-check slices the built file in your installed Bambu Studio and says whether it worked. The program is found in the usual
 install places; --studio-path (a program, an app or an install folder) or the BAMBU_STUDIO_PATH variable override that.
 A summary file <name>.summary.md is written next to the 3MF (settings, overrides, warnings; with --slice-check also Studio's time and
@@ -13,7 +14,9 @@ With studio = "auto" and an installed Studio newer than the newest supported ver
 version with a warning (a newer major version also runs the slice check by itself). --strict-version (or strict_version = true in the
 job) stops instead.
 A job with patch = "file.3mf" changes an existing Studio project and writes a new file (see references/job-format.md, Patch mode).
---list prints selectable Studio preset names, one per line. process and filament need --printer to show only the ones made for it."""
+--list prints selectable Studio preset names, one per line. process and filament need --printer to show only the ones made for it.
+--calib-status shows which calibration values (temperature, flow ratio, max volumetric speed, retraction) one of your own filament
+presets changed against its system parent, and the next calibration step. --high-flow reads the values for the high-flow nozzle."""
 import os
 import sys
 
@@ -60,6 +63,22 @@ def list_presets(argv):
     return 0
 
 
+def calib_status(argv):
+    high_flow = "--high-flow" in argv
+    argv = [a for a in argv if a != "--high-flow"]
+    val = {}
+    for k in ("--calib-status", "--printer", "--user-presets"):
+        val[k] = _opt(argv, k)
+        if k in argv:
+            i = argv.index(k)
+            argv = argv[:i] + argv[i + 2:]
+    if argv:
+        print("--calib-status does not take %s (--help lists the options)" % argv[0], file=sys.stderr)
+        return 2
+    from bambu3mf import calibstatus
+    return calibstatus.run(val["--calib-status"], val["--printer"], val["--user-presets"], high_flow)
+
+
 def main_patch(job_path, out, do_check, studio_path, write_md):
     """A job with patch = "file.3mf": change an existing Bambu Studio project (patch mode)."""
     try:
@@ -95,11 +114,13 @@ def main_patch(job_path, out, do_check, studio_path, write_md):
 
 
 def main(argv):
-    if not argv or argv[0] in ("-h", "--help"):
+    if not argv or "-h" in argv or "--help" in argv:
         print(__doc__.strip())
         return 0 if argv else 2
     if argv[0] == "--list":
         return list_presets(argv[1:])
+    if "--calib-status" in argv:
+        return calib_status(argv)
     do_check = "--slice-check" in argv
     argv = [a for a in argv if a != "--slice-check"]
     write_md = "--no-summary" not in argv

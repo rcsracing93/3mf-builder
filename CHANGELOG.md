@@ -5,6 +5,17 @@
 Less code: what was not used is gone. Every example that stays builds byte-identical to 2.0.0-alpha.3. The tag v2.0.0-alpha.3 keeps the
 old code.
 
+### Added
+- `--calib-status "<preset>"`: shows which calibration values (nozzle temperature, flow ratio, max volumetric speed, retraction) one of your
+  own Studio filament presets changed against its system parent, and the next calibration step. `--high-flow` reads the values for the
+  high-flow nozzle, `--printer` also checks that the preset is made for that printer. The Flow Dynamics K is stored on the printer, so it
+  is never shown.
+- The calibration tower summary says what to do with the result (two lines, on the console and in the summary file).
+
+### Deprecated
+- The calibration ledger (`spool = "name"`). It works in this release, with a warning. Save the values in a user filament preset in Studio.
+- A ledger that sets `pa` gets a warning: it never had an effect on a Bambu printer.
+
 ### Removed
 - The calibration prints: `[calibration]` with `type = "flow"`, `"pa"`, `"mvs"` or `"tolerance"`, and their four examples. A job with
   `[calibration]` now stops with one error that names Bambu Studio's Calibration menu. The temperature tower stays
@@ -16,6 +27,7 @@ old code.
 ### Changed
 - `build_bambu_3mf.py` refuses an option it does not know when it builds or patches (exit 2) and writes no file. Before, it ignored the
   option and built the job.
+- `--help` and `-h` work anywhere on the `build_bambu_3mf.py` command line: they print the help and build nothing.
 - The warning for a turned part that stands on an edge or a point now says "Almost no bed contact: the print will likely fail". The old
   text said that Studio refuses the slice; real Studio slices such a part.
 
@@ -23,7 +35,7 @@ old code.
 - Tests that only compared the wording of the docs are gone.
 - The support checks on sliced G-code look at the right place: they now use the printer's `extruder_offset` (2 mm in Y on the P1S).
 - Two orientation probe jobs have known T7 and T16 results in the real-Studio tests. Only the exact known failure passes. One known
-  Studio log line (ZFiller) is now ignored in every job.
+  Studio log line (ZFiller) is ignored in `orient_p6` only.
 
 ## 2.0.0-alpha.3 (2026-12-18)
 

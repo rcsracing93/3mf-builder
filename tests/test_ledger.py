@@ -183,7 +183,17 @@ p = os.path.join(d, "n.toml")
 open(p, "w").write(head() + 'ledger = "nothere.toml"\n[[filament]]\npreset = "%s"\ncolor = "#C12E1F"\n' % PRESET + BODY)
 check("a job with no spool does not read the ledger (a missing file is no error)", errors(p) == "", errors(p))
 
-# ---- 10. the shipped example --------------------------------------------------------------------------------------------------
+check("a job with no spool gets no ledger warning", not [w for w in load_job(p).warnings if "ledger" in w], load_job(p).warnings)
+
+# ---- 9b. the ledger is deprecated, and pa never had an effect on a Bambu printer ----------------------------------------
+for name, pa in (("Test red", 1), ("Test white", 0)):
+    j = load_job(job(fil(name)))
+    dep = [w for w in j.warnings if "deprecated" in w]
+    check("%s: one deprecation warning that points to --calib-status" % name, len(dep) == 1 and "--calib-status" in dep[0], j.warnings)
+    paw = [w for w in j.warnings if "pa has no effect on Bambu printers; Flow Dynamics K is stored on the printer" in w]
+    check("%s: %d warning(s) that pa has no effect" % (name, pa), len(paw) == pa and all("Test red" in w for w in paw), j.warnings)
+
+# ---- 10. the shipped example--------------------------------------------------------------------------------------------------
 ex = os.path.join(ROOT, "examples", "ledger_spool.toml")
 jx = load_job(ex)
 out = os.path.join(tmp, "example.3mf")

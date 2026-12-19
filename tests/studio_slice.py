@@ -26,6 +26,7 @@ Checks per job (names follow the design review):
   T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
   T14 known failures (T14_KNOWN, with the reason): a listed job's tower outside the reserved box passes and says KNOWN FAILURE
   T7 and T16 known failures (T7_KNOWN, T16_KNOWN): the same for a listed job with exactly the listed failure
+  T9 known log line (T9_KNOWN): the ZFiller line is ignored in orient_p6 only
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
@@ -113,6 +114,20 @@ def t7_result(name, ok, detail):
     """(ok, detail) for T7. A T7_KNOWN job with exactly its known failure passes, and the detail says KNOWN FAILURE and why."""
     known, why = T7_KNOWN.get(name, (None, ""))
     return (True, detail + "; KNOWN FAILURE: " + why) if not ok and detail == known else (ok, detail)
+
+
+# Known T9 log line: {job: (pattern, the reason)}. Studio 2.8.2 prints it without the [file:line] part.
+T9_KNOWN = {"orient_p6": (
+    r"\[error\]\s+(\[FillFloatingConcentric\.cpp:\d+ detect_floating_line\] )?ZFiller: encounter idx from clip: 7\s*$",
+    "Studio's own filler prints the ZFiller line and the slice succeeds; it can drop a piece of a narrow fill there")}
+
+
+def t9_result(name, noisy):
+    """(ok, detail) for T9 from the scan_log lines. A T9_KNOWN job may print its known line; every other line fails."""
+    known, why = T9_KNOWN.get(name, (None, ""))
+    left = [l for l in noisy if not (known and re.search(known, l))]
+    detail = "%d unexpected log lines%s" % (len(left), (": " + left[0][-110:]) if left else "")
+    return not left, detail + ("; KNOWN FAILURE: " + why if len(left) < len(noisy) else "")
 
 
 def t16_result(name, rows):
@@ -222,7 +237,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
     rep.add(name, "T4", ok2, "rc=%s result=%s gcode=%d %.0fs" % (rc2, res2 and res2.get("error_string"), len(g_all2), s2))
     # T9 first: a log problem is worth knowing even when the slice failed
     noisy = H.scan_log(log1) + H.scan_log(log2)
-    rep.add(name, "T9", not noisy, "%d unexpected log lines%s" % (len(noisy), (": " + noisy[0][-110:]) if noisy else ""))
+    rep.add(name, "T9", *t9_result(name, noisy))
     if not ok1:
         return
 
