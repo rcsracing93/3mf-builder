@@ -25,7 +25,7 @@ python3 tests/studio_slice.py --studio-dir PATH/squashfs-root --version 2.9.2
 python3 tests/studio_roundtrip.py --studio-dir PATH/squashfs-root
 ```
 
-CI runs both for each supported Studio version (`.github/workflows/studio.yml`).
+CI slices in Studio 2.9.2 and 2.9.1 and runs the round trip in 2.9.2 (`.github/workflows/studio.yml`).
 
 ## Rules for changes
 

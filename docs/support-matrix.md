@@ -3,7 +3,7 @@
 Every example in `examples/` is built, sliced in a real headless Bambu Studio (plain and `--uptodate`), and graded.
 A cell shows **ok** with the number of checks that passed, or **FAIL** with the number that failed; a blank cell means no check applies.
 CI-verified means the G-code was produced and checked by Studio; it does not mean the print was tested on a machine.
-Last full pass: 2026-11-16, with 1.x builds for Studio 2.8.2 and 2.9.1. Since 2.0.0 every file is built for 2.9.2 and CI slices it in Studio 2.9.2 and 2.9.1 (reports produced by `tests/studio_slice.py`; the `real Bambu Studio` workflow produces the same reports for each Studio version).
+Last full pass: 2026-11-16, with 1.x builds for Studio 2.8.2 and 2.9.1. Since 2.0.0 every file is built for 2.9.2 and CI slices it in Studio 2.9.2 and 2.9.1, except four examples that 2.9.1 cannot slice: effect_plate, inlay_no_penetration, purge_matrix and seam_headroom (reports produced by `tests/studio_slice.py`; the `real Bambu Studio` workflow produces the same reports for each Studio version).
 
 | Example | Studio 2.8.2, file built for 2.8.2 | Studio 2.9.1, file built for 2.8.2 | Studio 2.9.1, file built for 2.9.1 |
 |---|---|---|---|

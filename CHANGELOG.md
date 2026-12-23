@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-beta.1 (unreleased)
+## 2.0.0 (unreleased)
 
 Less code: what was not used is gone. Every example that stays builds byte-identical to 2.0.0-alpha.3. The tag v2.0.0-alpha.3 keeps the
 old code.
@@ -15,6 +15,9 @@ old code.
   another folder, for building, `--list`, `--calib-status`, patch mode and the validator. The Windows and Linux folders are tested with
   fake folders only.
 - The calibration tower summary says what to do with the result (two lines, on the console and in the summary file).
+
+- `3mf-builder-skill-slim.zip` in the release, for claude.ai: under 200 files, with all presets, the references and the examples they name. It has no docs, changelog
+  or developer scripts.
 
 ### Deprecated
 - The calibration ledger (`spool = "name"`). It works in this release, with a warning. Save the values in a user filament preset in Studio.
@@ -50,7 +53,7 @@ old code.
   plate moves back 2 mm more. So the deepest grid is 2 mm shorter: 243 mm on that printer, 245 mm before. Files for other printers do not change.
 - The validator now warns (R21) when the objects of the model and of `model_settings.config` do not match, when a component is not an object,
   and when an object has no components.
-- `--list` always lists the bundled version; `--studio` is ignored there.
+- `--list` lists the presets that a build would use; `--studio` is ignored there.
 - `build_bambu_3mf.py` refuses an option it does not know when it builds or patches (exit 2) and writes no file. Before, it ignored the
   option and built the job.
 - `--help` and `-h` work anywhere on the `build_bambu_3mf.py` command line: they print the help and build nothing.
@@ -59,6 +62,8 @@ old code.
 
 ### Tests and CI
 - Tests that only compared the wording of the docs are gone.
+- CI runs Python 3.9 and the newest Python (before: 3.8 to 3.12). The real-Studio check runs 2.9.2.62 and 2.9.1.70, both on files built for 2.9.2. New: one PLA
+  job each for the P2S, H2C, H3C, P3C and H2D. The mutation check runs only when the workflow is started by hand.
 - The support checks on sliced G-code look at the right place: they now use the printer's `extruder_offset` (2 mm in Y on the P1S).
 - Two orientation probe jobs have known T7 and T16 results in the real-Studio tests. Only the exact known failure passes. One known
   Studio log line (ZFiller) is ignored in `orient_p6` only.

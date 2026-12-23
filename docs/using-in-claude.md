@@ -90,9 +90,7 @@ two models with different bands on one multi-color plate (put them on separate p
 Attach the 3MF, for example a file from MakerWorld, a file from a friend, or a project you saved earlier. Then say what to change.
 The result is always a new file. The original file is not changed.
 
-> Change this project to my P1S.
-
-This works only between printers with the same bed and nozzle size (see the table below). Claude tells you when a change is not possible.
+Claude does not change the printer of an existing project: do that in Bambu Studio first.
 
 > Change filament 2 to Bambu PETG Basic in white, and set the plate to Textured PEI.
 
@@ -144,12 +142,13 @@ together with a model you want ready to print. "Use the 3MF builder" always work
 
 - It does not slice to G-code, send to the printer, or start a print.
 - It does not change the shape of a model (no scaling, cutting or repair).
-- It does not rotate or auto-orient a model. Export the model in the orientation you want to print.
+- It does not pick the orientation. It turns a model in a new project by the angles you give; else export it the way you want to print it.
 - It does not paint colors on a model. Each color must be a separate model file, exported from the same CAD file so the parts line up.
 - In a project you already have, it does not add, remove or move objects. It changes settings, presets, colors, filament slots, plate type and layer actions only.
 - It changes projects saved by Bambu Studio 2.9.2 (and a newer 2.x, with a warning) for one-nozzle printers. Save an older project in Studio 2.9.2 first. A two-nozzle project (H2D, X2D) cannot be changed.
-- It makes no flow or pressure advance calibration.
-- It does not work with Orca Slicer, PrusaSlicer or Cura projects.
+- It makes no flow or pressure advance calibration: use the Calibration tab in Bambu Studio. It can tell you what your own filament preset changed
+  and which step comes next.
+- It does not work with Orca Slicer, PrusaSlicer or Cura projects, or with printers of other brands.
 - It does not arrange objects to fit the plate like Studio's auto-arrange; it places them in a grid or where you say.
 - When Claude runs in the cloud (the Claude app on the web or a phone), it cannot reach your installed Bambu Studio: no test slice
   and no user presets. Claude Code on the computer that has Studio can do both.

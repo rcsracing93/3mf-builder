@@ -29,7 +29,7 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 
 - 3MF is an open standard (3MF Consortium; ISO/IEC 25422:2025). The builder writes a Studio *project* 3MF: core 3MF geometry plus
   Studio's project settings.
-- Tested with Studio 2.8.2, 2.9.1 and 2.9.2 (table below).
+- Files are built for Studio 2.9.2 and sliced in Studio 2.9.2 and 2.9.1 in CI (table below).
 - OrcaSlicer 2.5.1 (command line, macOS): it refuses the file unless you add `--allow-newer-file`. With that flag, three examples sliced
   with the same layers, colors, tool changes and settings as Studio. The OrcaSlicer app is not tested yet. PrusaSlicer is not tested.
 
@@ -40,6 +40,8 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 - Orientation: `rotate = [x, y, z]` turns an object before it is placed, with a warning for a part on an edge and for overhangs with support off.
 - Multi-color projects with Studio's purge volumes, several plates, pauses and temperature changes at a layer, temperature towers.
 - Every setting is checked against the Studio option table (name, type, range, allowed values) before anything is written.
+- System presets come from your installed Studio (its data folder, then the app), else from the copy in the skill. So a new Bambu preset works
+  without a builder update.
 - Python 3.8 or newer, standard library only. No network calls.
 
 ### The calibration temperature tower
@@ -62,7 +64,8 @@ system parent, and the next step:
 $ python3 scripts/build_bambu_3mf.py --calib-status "My PLA"
 Calibration status of "My PLA" (user preset)
 File: user/<id>/filament/My PLA.json
-Parent: Bambu PLA Basic @BBL P1S 0.4 nozzle (system, Studio 2.9.2.62 profiles)
+Parent: Bambu PLA Basic @BBL P1S 0.4 nozzle (system)
+Profiles 02.09.02.62 from the Studio data folder
 Slot: Direct Drive Standard
 
   Temperature        nozzle_temperature                215    parent 220    CHANGED
@@ -77,19 +80,19 @@ Next: Max Volumetric Speed, only for fast prints or big nozzles: Calibration tab
 
 `--high-flow` reads the values for the high-flow nozzle. Of your own presets the command reads only the one you name, and it never
 reads the printer. Other settings that the preset changed are listed by name ("Other changed keys"). Use the preset by name in a job. The older calibration ledger (`spool = "name"`) is deprecated.
+The K value, the flow ratio and the max volumetric speed tests are Studio's own: the builder does not make them.
 
-Built for Bambu Studio **2.8.2**, **2.9.1** and **2.9.2**. The builder picks the one installed on your computer, or the newest if none is found. A newer Studio release does not stop it: the file is built for the newest supported version with a warning, and Studio opens it with all settings. Not made by or affiliated with Bambu Lab.
+Built for Bambu Studio **2.9.2**. Not made by or affiliated with Bambu Lab.
 
-| Studio version | Build | Validate | Patch mode | Real-slicer tests |
+| Your Studio | Build | Check a file it saved | Patch a file it saved | Real-slicer tests |
 |---|---|---|---|---|
-| 2.8.2.61 | yes | yes | yes | Linux CI |
-| 2.9.1.70 | yes | yes | yes | Linux CI, macOS |
-| 2.9.2.62 | yes | yes | yes | Linux CI, macOS |
-| newer 2.x | yes, for 2.9.2.62, with a warning | yes, with the 2.9.2.62 rules (unknown settings are warnings) | yes, with a warning | - |
-| newer major (3.x) | yes, for 2.9.2.62, with a stronger warning and an automatic slice check | tables skipped, with a warning | refused | - |
+| 2.8.2, 2.9.1 | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (what only the version explains is a warning) | no: open and save it in 2.9.2 first | 2.9.1.70: Linux CI slices the 2.9.2 files |
+| 2.9.2 | yes | yes | yes | 2.9.2.62: Linux CI |
+| newer 2.x | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (unknown settings are warnings) | yes, with a warning | - |
+| newer major (3.x) | yes, for 2.9.2, with a stronger warning and an automatic slice check | tables skipped, with a warning | no | - |
 
 Studio opens a project from an older 2.x release with all its settings; only a file from a higher MAJOR version opens as geometry only.
-`strict_version = true` (or `--strict-version`) stops instead of building for an older version.
+`strict_version = true` (or `--strict-version`) stops instead of building for another version.
 
 ## Use it in Claude
 
@@ -100,18 +103,19 @@ Other things you can ask:
 - "Make a Studio project for bracket.stl on my P1S in Bambu PETG Basic black, 4 walls, 20% infill."
 - "Make a temperature tower for Bambu PLA Silk+, 235 down to 215."
 - "Print cap.stl at 0.24 mm, but use 0.12 mm layers for the bottom 1.5 mm chamfer and 0.08 mm for the logo in the top 3 mm."
-- "Change this 3MF to my P1S and swap filament 2 to white PETG Basic."
+- "Swap filament 2 in this 3MF to white PETG Basic and use 4 walls."
 - "Check this 3MF. Is anything personal in it before I share it?"
 
 Scenarios, what to give Claude, and everything you can ask for: [docs/using-in-claude.md](docs/using-in-claude.md).
 
 ## What "tested" means here
 
-Every example in `examples/` is built, then sliced by a real headless Studio of both versions, and the result is graded
+Every example in `examples/` is built for Studio 2.9.2, then sliced by a real headless Studio 2.9.2 and 2.9.1 (four examples of functions new in 2.9.2
+only by 2.9.2), and the result is graded
 (settings reach the G-code, tool changes and prime tower are right, pauses and temperatures sit on the requested layers, height ranges give the requested layer heights, a Studio
 re-save still slices). See [docs/support-matrix.md](docs/support-matrix.md).
 
-With Studio installed, `--slice-check` slices the file you just built and tells you whether Studio accepted it: `python3 scripts/build_bambu_3mf.py job.toml --slice-check`. The program is found in the usual install places; `--studio-path PATH` (the program, the app or the install folder) or the `BAMBU_STUDIO_PATH` variable overrides that. Tested with Studio 2.8.2 and 2.9.1 on Linux and Studio 2.9.1 and 2.9.2 on macOS (Apple silicon); the Linux CI also runs Studio 2.9.2. Not yet run on a Windows install.
+With Studio installed, `--slice-check` slices the file you just built and tells you whether Studio accepted it: `python3 scripts/build_bambu_3mf.py job.toml --slice-check`. The program is found in the usual install places; `--studio-path PATH` (the program, the app or the install folder) or the `BAMBU_STUDIO_PATH` variable overrides that. Tested on Linux (CI) and macOS (Apple silicon). Not yet run on a Windows install.
 
 A job may name one of your own saved Studio presets (process or filament) instead of a system preset. The builder reads that one file from your Studio data folder at run time (`--user-presets DIR` or `BAMBU_STUDIO_USER_DIR` to point elsewhere). The preset needs a parent system preset. The 3MF carries the parent and the changed values and the build warns that on a computer without your preset the file opens as a project preset. Details in [references/job-format.md](references/job-format.md).
 
@@ -122,45 +126,43 @@ look at the preview, and slice it yourself.
 
 ## Install
 
-Read this first:
+Needs Python 3.8 or newer (CI runs 3.9 and the newest). Nothing else to install. Pick one of three ways.
 
-- This skill is not in Anthropic's plugin directory. A search in Claude finds nothing.
-- The marketplace commands work only in Claude Code (terminal or IDE). They do not work in the Claude app.
-- In the Claude app (web, desktop, mobile), upload the skill zip (way 2 below).
-- Tested with Claude Code 2.1.332. If `/plugin` is unknown, update Claude Code.
+**1. Claude Code** (terminal or IDE; update Claude Code if `/plugin` is unknown)
 
-Three ways. Pick one.
+In a Claude Code session:
 
-**1. Claude Code**
+```
+/plugin marketplace add rcsracing93/3mf-builder
+/plugin install 3mf-builder@3mf-builder
+```
 
-Inside a Claude Code session:
-
-1. Run `/plugin marketplace add rcsracing93/3mf-builder`.
-2. Then run `/plugin install 3mf-builder@3mf-builder`.
-
-Or from a terminal:
+Or in a terminal:
 
 ```
 claude plugin marketplace add rcsracing93/3mf-builder
 claude plugin install 3mf-builder@3mf-builder
 ```
 
-`claude plugin details 3mf-builder` then lists the skill.
+**2. claude.ai (web, desktop, mobile)**
 
-**2. Claude app (web, desktop, mobile)**
+The marketplace commands do not work there, and the skill is not in Anthropic's plugin directory. Upload the slim skill:
 
-1. Download `3mf-builder-skill.zip` from the release [v2.0.0-alpha.3](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0-alpha.3).
-2. In Claude, open Customize, then Skills.
-3. Click "+", then "+ Create skill".
-4. Choose "Upload a skill" and pick the zip.
-5. Code execution must be on, or the skill cannot run its scripts.
+1. Download `3mf-builder-skill-slim.zip` from the release [v2.0.0](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0). Do not
+   unpack it. (`3mf-builder-skill.zip` has more files and is not needed there.)
+2. In Claude, open Customize, then Skills. Click "+", then "+ Create skill", then "Upload a skill", and pick the zip.
+3. Turn on code execution. Without it the skill cannot run its scripts.
 
-**3. Without Claude**
+There Claude cannot reach your computer: no installed Studio, no test slice, no presets of your own. It uses the presets in the skill.
 
-1. Clone the repository.
-2. Run `python3 scripts/build_bambu_3mf.py job.toml` (Python 3.8 or newer; nothing else to install).
+**3. Plain command line, without Claude**
 
-The release zips are under 10 MB unpacked (`tests/test_release_size.py` enforces it). `3mf-builder-plugin.zip` is the same content packed as a plugin.
+```
+git clone --branch v2.0.0 https://github.com/rcsracing93/3mf-builder
+cd 3mf-builder
+python3 scripts/build_bambu_3mf.py examples/single_p1s.toml --out cube.3mf
+python3 scripts/validate_bambu_3mf.py cube.3mf
+```
 
 ## Upgrade from 1.x
 
@@ -173,7 +175,7 @@ redirects to the new one.
   /plugin marketplace add rcsracing93/3mf-builder
   /plugin install 3mf-builder@3mf-builder
   ```
-- Claude app: delete the skill bambu-3mf-builder (Customize, Skills), then upload `3mf-builder-skill.zip` (way 2 above).
+- Claude app: delete the skill bambu-3mf-builder (Customize, Skills), then upload `3mf-builder-skill-slim.zip` (way 2 above).
 - The old slash name `/bambu-3mf-builder:bambu-3mf-builder` stops working. Use `/3mf-builder:3mf-builder`.
 
 ## Use
@@ -227,14 +229,17 @@ for colors, purge cost, the prime tower and the pause.
 
 ## Limits
 
+- Bambu Lab printers only. The presets, the option rules, the AMS slots, the prime tower, the load-line check, `--calib-status` and patch mode are all
+  for them, and Studio drops the project settings of a file for another brand. For
+  another brand only the geometry in the 3MF is of use.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2D) build and validate, with fewer real-slicer tests than single-nozzle printers.
-- Multi-color jobs: the real prime tower is bigger than the box the builder keeps free (about 2 mm lower in Y, about 3 mm wider per side in the first 6 layers, up to 3 mm deeper with supports). Keep parts about 6 mm clear of the tower until the next release.
-- Not supported yet, coming in 2.1:
+- Multi-color jobs: the real prime tower is bigger than the box the builder keeps free (about 2 mm lower in Y, about 3 mm wider per side in the first 6 layers, up to 3 mm deeper with supports). Keep parts about 6 mm clear of the tower.
+- Not supported yet:
   - patch mode for printers with more than one nozzle;
   - per-nozzle (per-extruder variant) overrides of print settings.
-- Patch mode does not change the printer. Do that in Bambu Studio.
+- Patch mode does not change the printer. Do that in Bambu Studio. It needs a project saved by Studio 2.9.2 or newer.
 - Objects are placed in a grid or at the `position` you give. There is no nesting.
 
 ## Privacy
@@ -274,6 +279,14 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
 ## Changelog
+
+**2.0.0** (unreleased)
+- System presets from your installed Studio, so a new Bambu preset works without an update.
+- `--calib-status` shows what your own filament preset changed, and the next calibration step.
+- A slim skill zip for claude.ai.
+- The load-line check is right for the P1 and X1 printers: parts start 2 mm further back.
+- One Studio version (2.9.2) and less code. Gone: the calibration prints other than the temperature tower, the printer change in patch mode, `--strict`,
+  `--orca-lint`.
 
 **2.0.0-alpha.3** (2026-12-18)
 - Orientation: `rotate = [x, y, z]` per object; the builder turns the mesh. Warnings for a part on an edge and for overhangs with support off.
