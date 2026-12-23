@@ -25,9 +25,10 @@ def check(name, cond, extra=""):
 
 VERSIONS = ("2.9.2.62",)
 NOZZLES = ("0.2", "0.4", "0.6", "0.8")
-P1 = {"0.2": (18.0, 1.0, 240.0, 11.0), "0.4": (18.0, 1.0, 240.0, 11.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 15.0)}
-X1 = {"0.2": (18.0, 1.0, 240.0, 12.0), "0.4": (18.0, 1.0, 240.0, 12.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 12.0)}
-L = [(128.0, 252.5, 253.0, 253.0), (252.5, 128.0, 253.0, 253.0)]        # X1E 0.2, 0.6, 0.8: the back-right L
+# plate coordinates: the G-code boxes plus the printer's extruder_offset (0x2 on the P1 and X1 printers, 0x0 on the A1)
+P1 = {"0.2": (18.0, 3.0, 240.0, 13.0), "0.4": (18.0, 3.0, 240.0, 13.0), "0.6": (18.0, 3.0, 240.0, 17.0), "0.8": (18.0, 2.5, 240.0, 17.0)}
+X1 = {"0.2": (18.0, 3.0, 240.0, 14.0), "0.4": (18.0, 3.0, 240.0, 14.0), "0.6": (18.0, 3.0, 240.0, 17.0), "0.8": (18.0, 2.5, 240.0, 14.0)}
+L = [(128.0, 254.5, 253.0, 255.0), (252.5, 130.0, 253.0, 255.0)]        # X1E 0.2, 0.6, 0.8: the back-right L
 A1 = (108.0, 0.0, 158.0, 3.0)                                            # centre Y 1, 4 mm wide (REVIEW-P0 D1), cut at y 0;
                                                                          # to X 158 with the wipe after the last leg (NOTE-P6 item 1)
 TABLE = {
@@ -112,7 +113,7 @@ check("(e) X1 Carbon 0.4, an arc (G2) in the calibration block: no calibration b
       changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357",
               "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G2 X200 Y30 I5 J5 E1") == [X1["0.4"]])
 dot = changed("Bambu Lab X1 Carbon 0.4 nozzle", "G0 F1200.0 X220 Y8    Z0.2", "G0 F1200.0 X220 Y.5    Z0.2")
-check("(e) X1 Carbon 0.4, a calibration move to Y.5 (no leading 0): the front box reaches Y 0.5", dot[:1] == [(18.0, 0.5, 240.0, 12.0)], dot)
+check("(e) X1 Carbon 0.4, a calibration move to Y.5 (no leading 0): the front box reaches G-code Y 0.5, plate y 2.5", dot[:1] == [(18.0, 2.5, 240.0, 14.0)], dot)
 # NOTE-P6 item 2: the 1.5.1 forms of the P1S load line still give the band (an edited comment, no "G0 E.. F300" line)
 check("(e) P1S 0.4, the start move's comment edited: the band as before",
       changed("Bambu Lab P1S 0.4 nozzle", "F18000;Move to start position\n", "F18000 ; start of the load line\n") == [P1["0.4"]])
@@ -131,6 +132,12 @@ cfg = dict(ps.resolve("machine", "Bambu Lab X1 Carbon 0.4 nozzle")[0])
 cfg["machine_start_gcode"] = "G28\nG1 X18 Y1 Z0.3 F3000\nG1 X200 E20\n"
 check("(e) a start G-code with no anchor (a plain line): no band", bands(cfg) == [] and purgeline.band(cfg) is None)
 check("(e) a config without a start G-code: no band", bands({"printer_model": "Bambu Lab X1 Carbon"}) == [])
+
+# ---- the offset: the first nozzle's entry, "XxY"; a value that is not one counts as 0x0
+p1s = ps.resolve("machine", "Bambu Lab P1S 0.4 nozzle")[0]
+for off, want in ((["0x2"], (18.0, 3.0, 240.0, 13.0)), ("0X0", (18.0, 1.0, 240.0, 11.0)), (["-1.5x0.5", "9x9"], (16.5, 1.5, 238.5, 11.5)),
+                  (["abc"], (18.0, 1.0, 240.0, 11.0)), ([], (18.0, 1.0, 240.0, 11.0)), (None, (18.0, 1.0, 240.0, 11.0)), ([5], (18.0, 1.0, 240.0, 11.0))):
+    check("extruder_offset %r: the P1S line at %s" % (off, want), bands(dict(p1s, extruder_offset=off)) == [want], bands(dict(p1s, extruder_offset=off)))
 
 # ---- (f) the conditional lines are inside the boxes ---------------------------------------------------------------------
 x1 = ps.resolve("machine", "Bambu Lab X1 Carbon 0.4 nozzle")[0]["machine_start_gcode"]
@@ -205,12 +212,12 @@ for model, by in sorted(TABLE.items()):
         e, s, _o = run(printer, cube(cx, b[3]))
         check("(a-c,j) %s: front edge at y %g (touching the band): builds" % (printer, b[3]), e == "", e)
 
-e, s, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", cube(128.0, 11.5))
-check("(j) X1 Carbon 0.4: front edge at y 11.5 (behind the load line, on the final purge line): R41", "R41" in e and "y 12 or more" in e, e)
-e, s, _o = run("Bambu Lab P1S 0.4 nozzle", cube(128.0, 11.0))
-check("(a) P1S 0.4: front edge at y 11 builds as in 1.5.1", e == "", e)
-e, s, _o = run("Bambu Lab P1S 0.8 nozzle", cube(128.0, 11.0))
-check("(c) P1S 0.8: front edge at y 11 is in the 0.8 band (Y 0.5..15; 1.5.1 gave none): R41, y 15", "R41" in e and "y 15 or more" in e, e)
+e, s, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", cube(128.0, 13.5))
+check("(j) X1 Carbon 0.4: front edge at y 13.5 (behind the load line, on the final purge line): R41", "R41" in e and "y 14 or more" in e, e)
+e, s, _o = run("Bambu Lab P1S 0.4 nozzle", cube(128.0, 13.0))
+check("(a) P1S 0.4: front edge at y 13 builds", e == "", e)
+e, s, _o = run("Bambu Lab P1S 0.8 nozzle", cube(128.0, 13.0))
+check("(c) P1S 0.8: front edge at y 13 is in the 0.8 band (y 2.5..17): R41, y 17", "R41" in e and "y 17 or more" in e, e)
 e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(128.0, 2.0))
 check("(f) A1 0.4: front edge at y 2 over the flow calibration line: R41 naming it", "R41" in e and "flow-calibration line" in e and "A1" in e, e)
 e, s, _o = run("Bambu Lab A1 0.4 nozzle", cube(170.0, 0.0))
@@ -233,15 +240,15 @@ for model in sorted(NO_BAND):
 # (i) the X1E back-right line
 for nz in ("0.2", "0.6", "0.8"):
     printer = "Bambu Lab X1E %s nozzle" % nz
-    e, s, _o = run(printer, cube(200.0, 235.0))
-    check("(i) %s: a part reaching y 255 at x 190..210: R41 naming the back-right line, back edge y 252.5 or less" % printer,
-          "R41" in e and "back-right line" in e and "X1E" in e and "back edge is at y 252.5 or less" in e, e)
+    e, s, _o = run(printer, cube(200.0, 235.5))
+    check("(i) %s: a part reaching y 255.5 at x 190..210: R41 naming the back-right line, back edge y 254.5 or less" % printer,
+          "R41" in e and "back-right line" in e and "X1E" in e and "back edge is at y 254.5 or less" in e, e)
     e, s, _o = run(printer, cube(244.0, 128.0))
     check("(i) %s: a part at x 234..254, y 128..148: R41 on the right strip, right edge x 252.5 or less" % printer,
           "R41" in e and "back-right line" in e and "right edge is at x 252.5 or less" in e, e)
-    e, s, _o = run(printer, cube(200.0, 232.5))
-    check("(i) %s: back edge at y 252.5 (touching): builds" % printer, e == "", e)
-e, s, _o = run("Bambu Lab X1E 0.4 nozzle", cube(200.0, 235.0))
+    e, s, _o = run(printer, cube(200.0, 234.5))
+    check("(i) %s: back edge at y 254.5 (touching): builds" % printer, e == "", e)
+e, s, _o = run("Bambu Lab X1E 0.4 nozzle", cube(200.0, 235.5))
 check("(i) X1E 0.4 (no back-right line): the same part builds", e == "", e)
 BIG = os.path.join(tmp, "big.stl")
 with open(BIG, "w") as fh:                                     # a 100 x 200 mm box, 2 mm high
@@ -252,11 +259,11 @@ with open(BIG, "w") as fh:                                     # a 100 x 200 mm 
         for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
             fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[k] for k in t) + "  endloop\n endfacet\n")
     fh.write("endsolid b\n")
-e, s, _o = run("Bambu Lab X1E 0.2 nozzle", '[[object]]\nname = "Big"\nposition = [200.0, 154.0]\n[[object.part]]\nmesh = "%s"\n' % BIG)
-check("(i) X1E 0.2: a 100 x 200 mm part at x 150..250, y 54..254 (on the bed, over the back-right line): R41, not moved",
+e, s, _o = run("Bambu Lab X1E 0.2 nozzle", '[[object]]\nname = "Big"\nposition = [200.0, 155.0]\n[[object.part]]\nmesh = "%s"\n' % BIG)
+check("(i) X1E 0.2: a 100 x 200 mm part at x 150..250, y 55..255 (on the bed, over the back-right line): R41, not moved",
       "R41" in e and "back-right" in e and "does not fit" not in e, e)
-# PRE-1.5.2 finding 3: an automatic part 241 mm deep starts centred in the front band (y 7.5); the move behind Y 12 would put
-# its back edge at y 253, on the back-right line. The move is not made: R41 names the front line, not a line the user never touched.
+# PRE-1.5.2 finding 3: an automatic part 241 mm deep starts centred in the front band (y 7.5); the move behind y 14 would put
+# its back edge at y 255, on the back-right line. The move is not made: R41 names the front line, not a line the user never touched.
 DEEP = os.path.join(tmp, "deep.stl")
 with open(DEEP, "w") as fh:                                    # a 100 x 241 mm box, 2 mm high
     w, d, h = 100.0, 241.0, 2.0
@@ -267,8 +274,8 @@ with open(DEEP, "w") as fh:                                    # a 100 x 241 mm 
             fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[k] for k in t) + "  endloop\n endfacet\n")
     fh.write("endsolid d\n")
 e, s, _o = run("Bambu Lab X1E 0.2 nozzle", '[[object]]\nname = "Deep"\n[[object.part]]\nmesh = "%s"\n' % DEEP)
-check("(i) X1E 0.2: an automatic part 241 mm deep is not moved onto the back-right line: R41 names the front line (y 12)",
-      "R41" in e and "nozzle load line" in e and "y 12 or more" in e and "back-right" not in e, e)
+check("(i) X1E 0.2: an automatic part 241 mm deep is not moved onto the back-right line: R41 names the front line (y 14)",
+      "R41" in e and "nozzle load line" in e and "y 14 or more" in e and "back-right" not in e, e)
 AUTO4 = '[[object]]\nname = "Auto"\ncopies = 4\n[[object.part]]\nmesh = "%s"\n' % CUBE
 e, s, _o = run("Bambu Lab X1E 0.2 nozzle", AUTO4)
 e4, s4, _o = run("Bambu Lab X1E 0.4 nozzle", AUTO4)
@@ -276,12 +283,12 @@ check("(i) X1E 0.2: 4 automatic cubes away from both lines: placed as on the X1E
       e == "" and e4 == "" and s.objects[0].inst == s4.objects[0].inst, (e, e4))
 
 # a skirt round the plate on the back-right line names the back-most part
-e, s, _o = run("Bambu Lab X1E 0.2 nozzle", cube(200.0, 230.0, "Back") + cube(100.0, 100.0, "Front"),
+e, s, _o = run("Bambu Lab X1E 0.2 nozzle", cube(200.0, 232.0, "Back") + cube(100.0, 100.0, "Front"),
                {"brim_type": '"no_brim"', "skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "0", "initial_layer_line_width": "0.5"})
-check("(i) X1E 0.2, a skirt round the plate (4 mm) reaching the back-right line: R41 naming the back-most part and y 248.5",
-      "R41" in e and "back-most is [[object]] #1 (Back)" in e and "back edge is at y 248.5 or less" in e, e)
+check("(i) X1E 0.2, a skirt round the plate (4 mm) reaching the back-right line: R41 naming the back-most part and y 250.5",
+      "R41" in e and "back-most is [[object]] #1 (Back)" in e and "back edge is at y 250.5 or less" in e, e)
 # F-P1-1 (REVIEW-P1): the skirt reaches the strip along Y (x 252.5..253): name the right-most part, not the back-most one.
-# A: x 230..250, y 130..150 (clear itself; its skirt reaches x 254). B: x 90..110, y 220..240 (back-most; skirt to y 244, clear of y 252.5).
+# A: x 230..250, y 130..150 (clear itself; its skirt reaches x 254). B: x 90..110, y 220..240 (back-most; skirt to y 244, clear of y 254.5).
 SKIRT4 = {"brim_type": '"no_brim"', "skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "0", "initial_layer_line_width": "0.5"}
 e, s, _o = run("Bambu Lab X1E 0.2 nozzle", cube(240.0, 130.0, "A") + cube(100.0, 220.0, "B"), SKIRT4)
 check("(i) F-P1-1 X1E 0.2, a skirt round the plate reaching the back-right strip along Y: R41 naming the right-most part (A), x 248.5",
@@ -326,11 +333,11 @@ def r41(path):
     return [str(f) for f in validate.validate(path).problems if f.rule == "R41"]
 
 
-for printer, bad, okp, word in (("Bambu Lab P1P 0.4 nozzle", (128.0, 15.0), (128.0, 21.0), "P1P"),
-                                ("Bambu Lab X1 Carbon 0.4 nozzle", (128.0, 21.5), (128.0, 22.0), "X1 Carbon"),
+for printer, bad, okp, word in (("Bambu Lab P1P 0.4 nozzle", (128.0, 21.0), (128.0, 23.0), "P1P"),
+                                ("Bambu Lab X1 Carbon 0.4 nozzle", (128.0, 23.5), (128.0, 24.0), "X1 Carbon"),
                                 ("Bambu Lab A1 0.4 nozzle", (128.0, 12.0), (128.0, 13.0), "A1"),
-                                ("Bambu Lab X1E 0.6 nozzle", (200.0, 245.0), (200.0, 242.5), "back-right line"),
-                                ("Bambu Lab P1S 0.8 nozzle", (128.0, 20.0), (128.0, 25.0), "P1S")):
+                                ("Bambu Lab X1E 0.6 nozzle", (200.0, 246.0), (200.0, 244.5), "back-right line"),
+                                ("Bambu Lab P1S 0.8 nozzle", (128.0, 26.5), (128.0, 27.0), "P1S")):
     e, s, good = run(printer, cube(128.0, 118.0))
     check("validator %s: the centred file builds" % printer, e == "" and good, e)
     if not good:

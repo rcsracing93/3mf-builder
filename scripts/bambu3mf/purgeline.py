@@ -17,7 +17,10 @@ expressions are not evaluated; the numbers come from the moves):
   ACALI  A1, drawn only when flow calibration runs: a line along Y 1 from X 108 to X 153 at Z 0.3, then a wipe on the plate to
          X 158 (G91, G1 X1 Z-0.300, G1 X4, G1 Z1, G90); box height: A1_HALF_WIDTH.
 
-Front boxes (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
+The moves are G-code coordinates. Studio writes a part at plate position p as p minus the printer's extruder_offset (P1 and X1 printers:
+0x2), so lines() returns the boxes plus that offset: plate coordinates, like the part positions (2.0.0).
+
+Front boxes in the G-code (centre lines, as 1.5.1): P1S and P1P X 18..240 by Y 1..11 (0.2, 0.4), 1..15 (0.6), 0.5..15 (0.8); X1, X1 Carbon
 and X1E Y 1..12 (0.2, 0.4), 1..15 (0.6), 0.5..12 (0.8); A1 X 108..158 by Y 0..3. The other Bambu printers (A1 mini, A2L, H2C,
 H2D, H2D Pro, H2S, H3C, P2S, P3C, X2D) draw their line off the plate (Y 0 or less) or in a firmware macro (G130): no box.
 A line whose anchor is present but whose moves are not as above gives no box (never a guess): a line that goes on after its last
@@ -102,8 +105,24 @@ def _union(a, b):
     return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
 
 
+def _offset(cfg):
+    """(x, y) of the first nozzle's extruder_offset ("0x2"); (0, 0) when it is missing or not a pair."""
+    # shortcut: the first nozzle's offset only; every bundled printer with two nozzles has 0x0 and draws no line on the plate
+    m = re.fullmatch(r"(-?\d+(?:\.\d+)?)[xX](-?\d+(?:\.\d+)?)", str(_one(cfg.get("extruder_offset"))).strip())
+    return (float(m.group(1)), float(m.group(2))) if m else (0.0, 0.0)
+
+
 def lines(cfg, skipped=None):
-    """[(box, where, what)] for this machine config, front box first: box (x0, y0, x1, y1) in bed coordinates, where FRONT or
+    """[(box, where, what)] as _gcode_lines(), with the boxes in plate coordinates."""
+    found = _gcode_lines(cfg, skipped)
+    if not found:
+        return []
+    dx, dy = _offset(cfg)
+    return [((b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy), where, what) for b, where, what in found]
+
+
+def _gcode_lines(cfg, skipped=None):
+    """[(box, where, what)] for this machine config, front box first: box (x0, y0, x1, y1) in G-code coordinates, where FRONT or
     BACK_RIGHT, what the line's name for messages. [] when the start G-code draws no line on the plate. A line whose moves cannot
     be read gives no box; the others keep theirs, and its name is appended to the list `skipped` when one is given."""
     skipped = [] if skipped is None else skipped

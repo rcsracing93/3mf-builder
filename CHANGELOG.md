@@ -45,6 +45,9 @@ old code.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. An older project is refused: open it in Studio 2.9.2, save it and patch that file.
 - Patch mode checks less after writing: no byte comparison of the entries it copied and no strict comparison with the input. It still
   checks that only what you asked for changed and that the file has no error, and now also that Studio keeps the settings you asked for.
+- The load-line check (R41) uses the printer's nozzle offset. On the P1 and X1 printers the line lies 2 mm further back on the plate than the
+  check assumed: on a P1S with the 0.4 mm nozzle a part must now start at y 13, not y 11, and a crowded
+  plate moves back 2 mm more. So the deepest grid is 2 mm shorter: 243 mm on that printer, 245 mm before. Files for other printers do not change.
 - The validator now warns (R21) when the objects of the model and of `model_settings.config` do not match, when a component is not an object,
   and when an object has no components.
 - `--list` always lists the bundled version; `--studio` is ignored there.

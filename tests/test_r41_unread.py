@@ -22,9 +22,9 @@ def check(name, cond, extra=""):
     if not cond: fails.append(name)
 
 ps = ProfileSet("2.9.2.62", os.path.join(ROOT, "studio"))
-X1_04 = (18.0, 1.0, 240.0, 12.0)
-X1E_02 = (18.0, 1.0, 240.0, 12.0)
-L = [(128.0, 252.5, 253.0, 253.0), (252.5, 128.0, 253.0, 253.0)]
+X1_04 = (18.0, 3.0, 240.0, 14.0)
+X1E_02 = (18.0, 3.0, 240.0, 14.0)
+L = [(128.0, 254.5, 253.0, 255.0), (252.5, 130.0, 253.0, 255.0)]
 BACK_GOES_ON = ("\nG0 X128 E6.4", "\nG0 X128 E6.4\nG0 Y200 E3")             # the back-right line goes on after its last move
 CALI_G91 = ("G0 F1200.0 X210 Y1.5  Z0.2 E0.357", "G0 F1200.0 X210 Y1.5  Z0.2 E0.357\n    G91\n    G0 X-5 Y-3 E0.2\n    G90")
 
@@ -58,7 +58,7 @@ got, sk = changed("Bambu Lab X1E 0.2 nozzle", *BACK_GOES_ON)
 check("(c) X1E 0.2, the back-right line goes on after its last move: the front box stays, the back-right line is named",
       got == [X1E_02] and sk == ["back-right line"], (got, sk))
 got, sk = changed("Bambu Lab X1 Carbon 0.4 nozzle", *CALI_G91)
-check("(c) X1 Carbon 0.4, a relative (G91) move in the calibration block: the load and purge lines stay (y 1..12), the calibration lines are named",
+check("(c) X1 Carbon 0.4, a relative (G91) move in the calibration block: the load and purge lines stay (y 3..14), the calibration lines are named",
       got == [X1_04] and sk == ["calibration lines"], (got, sk))
 got, sk = changed("Bambu Lab X1 Carbon 0.4 nozzle", "M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}\nG1 Z0.2\nG0 X239",
                   "M109 S{nozzle_temperature_initial_layer[initial_no_support_extruder]}\nG1 Z0.3\nG0 X239")
@@ -66,7 +66,7 @@ check("(c) X1 Carbon 0.4, the final purge line's moves changed: the load line an
       got == [X1_04] and sk == ["final purge line"], (got, sk))
 got, sk = changed("Bambu Lab X1E 0.2 nozzle", "\nG0 Y11 E0.700", "\n")
 check("(c) X1E 0.2, the load line's turn removed: the calibration lines and the back-right L stay, the load line is named",
-      len(got) == 3 and got[1:] == L and got[0][1] >= 1.0 and got[0][3] == 12.0 and sk == ["nozzle load line"], (got, sk))
+      len(got) == 3 and got[1:] == L and got[0][1] >= 3.0 and got[0][3] == 14.0 and sk == ["nozzle load line"], (got, sk))
 cfg = dict(ps.resolve("machine", "Bambu Lab X1E 0.2 nozzle")[0])
 sk = []
 check("(c) X1E 0.2 as vendored: every line read, none named", [b for b, _w, _t in lines(cfg, sk)] == [X1E_02] + L and sk == [], sk)
@@ -126,17 +126,17 @@ def run(printer, cx, cy, swap):
 
 
 e, w, _o = run("Bambu Lab X1E 0.2 nozzle", 128.0, 15.0, BACK_GOES_ON)
-check("(c) builder X1E 0.2, back-right line unread: a part with its front edge at y 5 is still R41 (the load line, y 12)",
-      "R41" in e and "nozzle load line" in e and "y 12 or more" in e, e)
+check("(c) builder X1E 0.2, back-right line unread: a part with its front edge at y 5 is still R41 (the load line, y 14)",
+      "R41" in e and "nozzle load line" in e and "y 14 or more" in e, e)
 check("(c) builder X1E 0.2, the job stops: its error still carries the warning that the back-right line was not read (Fable 1.5.3 item 6)",
       ("warning: R41 " + WARN) in e, e)
 e, w, good = run("Bambu Lab X1E 0.2 nozzle", 200.0, 245.0, BACK_GOES_ON)
 check("(c) builder X1E 0.2, back-right line unread: a part on it (x 190..210, y 235..255) builds", e == "" and good, e)
 check("(c) builder X1E 0.2: the warning names the back-right line and the X1E: %r" % ("R41 " + WARN),
       ("R41 " + WARN) in w, w)
-e, w, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", 128.0, 21.5, CALI_G91)
-check("(c) builder X1 Carbon 0.4, calibration block unread: a part with its front edge at y 11.5 is still R41 (the purge line, y 12)",
-      "R41" in e and "y 12 or more" in e, e)
+e, w, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", 128.0, 23.5, CALI_G91)
+check("(c) builder X1 Carbon 0.4, calibration block unread: a part with its front edge at y 13.5 is still R41 (the purge line, y 14)",
+      "R41" in e and "y 14 or more" in e, e)
 e, w, _o = run("Bambu Lab X1 Carbon 0.4 nozzle", 128.0, 60.0, CALI_G91)
 check("(c) builder X1 Carbon 0.4, calibration block unread: a clear part builds with the warning naming the calibration lines",
       e == "" and any(x.startswith("R41 not checked for the calibration lines on the X1 Carbon") for x in w), (e, w))

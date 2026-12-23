@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """R41 (1.5.0): the nozzle load line of the P1S. Before the first layer, the P1S start G-code draws a load line along the front of
 the bed: X 18 to 240 at Y 1.0 and Y 1.5, with a turn up to Y 11 at X 240 (vendored machine_start_gcode, "nozzle load line"). A
-part that reaches into the band X 18..240, Y 1..11 is printed over that line. Checked: the band comes from the vendored start
+part that reaches into the band X 18..240, Y 3..13 is printed over that line. Checked: the band comes from the vendored start
 G-code of every P1S nozzle in every supported Studio version, and only for the P1S; the builder refuses a part at Y 7.6 and
-takes one at Y 11; automatic placement moves a crowded plate behind the band (and only when it has to); the validator reports R41 on a file with a part at Y 7.6, and not for another printer.
+takes one at Y 13; automatic placement moves a crowded plate behind the band (and only when it has to); the validator reports R41 on a file with a part at Y 7.6, and not for another printer.
 1.5.1: the brim and skirt count (per object and round the plate, object settings win, auto_brim warns only, builder and
 validator); the automatic move does not land on a positioned part or the prime tower.
 1.5.2: the X1 Carbon, P1P and A1 have bands too (test_load_bands.py covers every printer); the checks here that said "no band"
-for them now expect the band (X1 Carbon 0.4: X 18..240, Y 1..12).
+for them now expect the band (X1 Carbon 0.4: X 18..240, Y 3..14).
 Run: python3 -I tests/test_purge_band.py"""
 import os, re, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +24,7 @@ def check(name, cond, extra=""):
 
 CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
 tmp = tempfile.mkdtemp()
-BAND = (18.0, 1.0, 240.0, 11.0)                                   # written out from the start G-code, not taken from the module
+BAND = (18.0, 3.0, 240.0, 13.0)                                   # the start G-code's Y 1..11 plus the printer's extruder_offset 0x2
 
 
 def job(printer, objects, version="2.9.2", name="j", filament="Bambu PLA Basic @BBL P1S 0.4 nozzle", process="0.20mm Standard @BBL X1C"):
@@ -58,15 +58,15 @@ for version in ("2.9.2",):
     for nozzle in ("0.2", "0.4", "0.6"):
         mcfg = j.profiles.resolve("machine", "Bambu Lab P1S %s nozzle" % nozzle)[0]
         start = mcfg["machine_start_gcode"]
-        if nozzle == "0.6":                                         # a longer line, up to Y 15 at X 240
-            moves, want = ["G1 X18.0 Y1.0 Z0.8", "G0 X240 E25", "G0 Y15 E1.166", "G0 Y1.5 E1.166", "G0 X18 E25"], (18.0, 1.0, 240.0, 15.0)
+        if nozzle == "0.6":                                         # a longer line, up to Y 17 at X 240
+            moves, want = ["G1 X18.0 Y1.0 Z0.8", "G0 X240 E25", "G0 Y15 E1.166", "G0 Y1.5 E1.166", "G0 X18 E25"], (18.0, 3.0, 240.0, 17.0)
         else:
             moves, want = ["G1 X18.0 Y1.0 Z0.8", "G0 X240 E15", "G0 Y11 E0.700", "G0 Y1.5 E0.700", "G0 X18 E15"], BAND
         pos = [start.find(m) for m in moves]
-        check("%s P1S %s: the start G-code draws the load line X 18-240, Y 1.0-%g (moves in order)" % (version, nozzle, want[3]),
+        check("%s P1S %s: the start G-code draws the load line X 18-240, Y 1.0-%g (moves in order)" % (version, nozzle, want[3] - 2),
               all(p >= 0 for p in pos) and pos == sorted(pos), pos)
-        check("%s P1S %s: band x 18..240, y 1..%g" % (version, nozzle, want[3]), purgeline.band(mcfg) == want, purgeline.band(mcfg))
-    for other, want in (("Bambu Lab X1 Carbon 0.4 nozzle", (18.0, 1.0, 240.0, 12.0)), ("Bambu Lab P1P 0.4 nozzle", BAND),
+        check("%s P1S %s: band x 18..240, y 3..%g" % (version, nozzle, want[3]), purgeline.band(mcfg) == want, purgeline.band(mcfg))
+    for other, want in (("Bambu Lab X1 Carbon 0.4 nozzle", (18.0, 3.0, 240.0, 14.0)), ("Bambu Lab P1P 0.4 nozzle", BAND),
                         ("Bambu Lab A1 0.4 nozzle", (108.0, 0.0, 158.0, 3.0))):     # with the wipe to X 158 (NOTE-P6 item 1)
         mcfg = j.profiles.resolve("machine", other)[0]
         check("%s %s: band %r (1.5.2; 1.5.1 had none)" % (version, other, want), purgeline.band(mcfg) == want, purgeline.band(mcfg))
@@ -76,29 +76,61 @@ for version in ("2.9.2",):
 
 check("band overlap: a box right of x 240 does not touch it", not purgeline.hits((241.0, 2.0, 250.0, 9.0), BAND))
 check("band overlap: a box left of x 18 does not touch it", not purgeline.hits((5.0, 2.0, 17.9, 9.0), BAND))
-check("band overlap: a box from y 11 does not touch it", not purgeline.hits((100.0, 11.0, 120.0, 31.0), BAND))
+check("band overlap: a box from y 13 does not touch it", not purgeline.hits((100.0, 13.0, 120.0, 33.0), BAND))
 check("band overlap: a box from y 7.6 does", purgeline.hits((100.0, 7.6, 120.0, 27.6), BAND))
 
 # ---- 2. the builder: a part at Y 7.6 is refused on the P1S ----------------------------------------------------
 e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 17.6)), name="y76"))
 check("P1S, a part at Y 7.6 (front edge): R41 error naming the band and the fix",
-      "R41" in e and "load line" in e and "y 11" in e and "position" in e, e)
-e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 21.0)), name="y11"))
-check("P1S, a part with its front edge at Y 11: builds", e == "", e)
+      "R41" in e and "load line" in e and "y 13" in e and "position" in e, e)
+e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 23.0)), name="y13"))
+check("P1S, a part with its front edge at Y 13: builds", e == "", e)
+# 2.0.0: Studio writes the part at plate y 11 as G-code y 9 (extruder_offset 0x2), so it lies on the line, which ends at G-code y 11
+e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((128, 21.0)), name="off11"))
+check("P1S, a part with its front edge at plate y 11 (G-code y 9): R41", "R41" in e and "load line" in e and "y 13 or more" in e, e)
 e, _s = build_errors(job("Bambu Lab X1 Carbon 0.4 nozzle", cube((128, 17.6)), name="x1c76",
                          filament="Bambu PLA Basic @BBL X1C"))
-check("X1 Carbon, the same part at Y 7.6: R41 naming the X1 Carbon and y 12 (1.5.2; 1.5.1: no R41)",
-      "R41" in e and "X1 Carbon start G-code" in e and "y 12 or more" in e, e)
+check("X1 Carbon, the same part at Y 7.6: R41 naming the X1 Carbon and y 14 (1.5.2; 1.5.1: no R41)",
+      "R41" in e and "X1 Carbon start G-code" in e and "y 14 or more" in e, e)
+
+def box_stl(w, d, h, name):
+    """A closed w x d x h box (ASCII STL), centred at x/y 0, z from 0."""
+    p = os.path.join(tmp, name)
+    v = [(x, y, z) for z in (0.0, h) for y in (-d / 2, d / 2) for x in (-w / 2, w / 2)]
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    with open(p, "w") as fh:
+        fh.write("solid b\n")
+        for a, b, c, dd in quads:
+            for t in ((a, b, c), (a, c, dd)):
+                fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[i] for i in t)
+                         + "  endloop\n endfacet\n")
+        fh.write("endsolid b\n")
+    return p
+
+
+def obj(mesh, position=None, copies=1, plate=1):
+    s = "[[object]]\nname = \"Box\"\n"
+    if plate != 1:
+        s += "plate = %d\n" % plate
+    if position:
+        s += "position = [%r, %r]\n" % position
+    if copies != 1:
+        s += "copies = %d\n" % copies
+    return s + "[[object.part]]\nmesh = \"%s\"\n" % mesh
+
+
+# 100 of these fill 240 mm: behind the line they still fit on the bed (100 cubes, 245 mm, do not)
+B195 = box_stl(20.0, 19.5, 5.0, "b195.stl")
 
 # ---- 3. automatic placement: a full plate moves behind the band ----------------------------------------------
-e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube(copies=100), name="full"), "full.3mf")
+e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B195, copies=100), name="full"), "full.3mf")
 fronts = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
-check("P1S, 100 cubes (10 rows, 245 mm deep): built, every front edge at Y 11 or more (lowest %.2f)" % (min(fronts) if fronts else -1),
-      e == "" and fronts and min(fronts) >= 11.0 - 1e-9, e)
-check("P1S, 100 cubes: the back row still on the bed", s is not None and max(y + s.objects[0].d / 2 for _x, y in s.objects[0].inst) <= 256 + 1e-9)
+check("P1S, 100 boxes (10 rows, 240 mm deep): built, every front edge at Y 13 or more (lowest %.2f)" % (min(fronts) if fronts else -1),
+      e == "" and fronts and min(fronts) >= 13.0 - 1e-9, e)
+check("P1S, 100 boxes: the back row still on the bed", s is not None and max(y + s.objects[0].d / 2 for _x, y in s.objects[0].inst) <= 256 + 1e-9)
 e2, s2 = build_errors(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(copies=100), name="fullx", filament="Bambu PLA Basic @BBL X1C"), "fullx.3mf")
 fronts2 = [y - s2.objects[0].d / 2 for _x, y in s2.objects[0].inst] if s2 else []
-check("X1 Carbon, 100 cubes (245 mm deep): no room behind Y 12 (12 + 245 > 256), R41, not moved off the bed (1.5.2; 1.5.1: centred, front 5.5)",
+check("X1 Carbon, 100 cubes (245 mm deep): no room behind Y 14 (14 + 245 > 256), R41, not moved off the bed (1.5.2; 1.5.1: centred, front 5.5)",
       "R41" in e2 and "does not fit" not in e2 and s2 is None, e2)
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube(copies=4), name="few"), "few.3mf")
 check("P1S, 4 cubes: centred as before (nothing to move)", s is not None and abs(sum(y for _x, y in s.objects[0].inst) / 4 - 128) < 1e-9)
@@ -127,8 +159,10 @@ check("validator: the good P1S file has no R41", not [f for f in rep.problems if
 rep = validate.validate(moved(GOOD, 17.6, "bad.3mf"))
 r41 = [str(f) for f in rep.problems if f.rule == "R41"]
 check("validator: a part at Y 7.6 on the P1S is an R41 error", len(r41) == 1 and "load line" in r41[0], r41 or [str(f) for f in rep.problems][:3])
-rep = validate.validate(moved(GOOD, 21.0, "ok11.3mf"))
-check("validator: a part at Y 11 is fine", not [f for f in rep.problems if f.rule == "R41"])
+rep = validate.validate(moved(GOOD, 21, "off11.3mf"))
+check("validator: a part at plate y 11 (G-code y 9) on the P1S is an R41 error", [f.level for f in rep.problems if f.rule == "R41"] == ["error"])
+rep = validate.validate(moved(GOOD, 23.0, "ok13.3mf"))
+check("validator: a part at Y 13 is fine", not [f for f in rep.problems if f.rule == "R41"])
 GOODX = os.path.join(tmp, "goodx.3mf")
 package.build(load_job(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(), name="goodx", filament="Bambu PLA Basic @BBL X1C")), GOODX)
 rep = validate.validate(moved(GOODX, 17.6, "badx.3mf"))
@@ -137,43 +171,17 @@ check("validator: the same move on an X1 Carbon file is R41 naming the X1 Carbon
       len(r41x) == 1 and "X1 Carbon" in r41x[0], r41x)
 
 # ---- 6. review PRE-1.5: rounding, later plates, the 0.6 mm band, a group too deep to move, mixed placement ----------
-def box_stl(w, d, h, name):
-    """A closed w x d x h box (ASCII STL), centred at x/y 0, z from 0."""
-    p = os.path.join(tmp, name)
-    v = [(x, y, z) for z in (0.0, h) for y in (-d / 2, d / 2) for x in (-w / 2, w / 2)]
-    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
-    with open(p, "w") as fh:
-        fh.write("solid b\n")
-        for a, b, c, dd in quads:
-            for t in ((a, b, c), (a, c, dd)):
-                fh.write(" facet normal 0 0 0\n  outer loop\n" + "".join("   vertex %r %r %r\n" % v[i] for i in t)
-                         + "  endloop\n endfacet\n")
-        fh.write("endsolid b\n")
-    return p
-
-
-def obj(mesh, position=None, copies=1, plate=1):
-    s = "[[object]]\nname = \"Box\"\n"
-    if plate != 1:
-        s += "plate = %d\n" % plate
-    if position:
-        s += "position = [%r, %r]\n" % position
-    if copies != 1:
-        s += "copies = %d\n" % copies
-    return s + "[[object.part]]\nmesh = \"%s\"\n" % mesh
-
-
-check("band overlap: a box whose front edge is at y 11 up to rounding (11 - 1e-14) does not touch it",
-      not purgeline.hits((100.0, 11.0 - 1e-14, 120.0, 30.0), BAND))
+check("band overlap: a box whose front edge is at y 13 up to rounding (13 - 1e-14) does not touch it",
+      not purgeline.hits((100.0, 13.0 - 1e-14, 120.0, 30.0), BAND))
 check("band overlap: a box that ends at x 18 up to rounding does not touch it", not purgeline.hits((5.0, 2.0, 18.0 + 1e-14, 9.0), BAND))
 
 B173 = box_stl(17.3, 17.3, 5.0, "b173.stl")
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B173, copies=121), name="r173"), "r173.3mf")
 fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
 check("P1S, 121 boxes of 17.3 mm (11 rows of 11, 240.3 mm deep): the builder moves them behind the band and builds (lowest front %r)"
-      % (min(fr) if fr else None), e == "" and fr and min(fr) >= 11.0 - 1e-6, e)
-e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B173, position=(128.0, 11.0 + 17.3 / 2)), name="adv"), "adv.3mf")
-check("P1S, a 17.3 mm box placed as the error advises (front edge at y 11): builds", e == "", e)
+      % (min(fr) if fr else None), e == "" and fr and min(fr) >= 13.0 - 1e-6, e)
+e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B173, position=(128.0, 13.0 + 17.3 / 2)), name="adv"), "adv.3mf")
+check("P1S, a 17.3 mm box placed as the error advises (front edge at y 13): builds", e == "", e)
 
 B21 = box_stl(20.0, 21.0, 5.0, "b21.stl")
 e, _s = build_errors(job("Bambu Lab P1S 0.4 nozzle", obj(B21, copies=100), name="deep"), "deep.3mf")
@@ -216,30 +224,30 @@ check("validator: the part on plate 2 moved to Y 7.6: one R41, on plate 2", len(
 
 G173 = os.path.join(tmp, "g173.3mf")
 package.build(load_job(job("Bambu Lab P1S 0.4 nozzle", obj(B173, (128.0, 128.0)), name="g173")), G173)
-for dy in (11.0 + 17.3 / 2 - 128.0, 11.0 + 17.3 / 2 - 128.0 + 1e-13):
+for dy in (13.0 + 17.3 / 2 - 128.0, 13.0 + 17.3 / 2 - 128.0 + 1e-13):
     rep = validate.validate(moved_item(G173, 1, dy, "v173.3mf"))
-    check("validator: a 17.3 mm box with its front edge at y 11 (item y %r): no R41" % (128.0 + dy),
+    check("validator: a 17.3 mm box with its front edge at y 13 (item y %r): no R41" % (128.0 + dy),
           not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:2])
 
 N06 = dict(filament="Bambu PLA Basic @BBL P1S 0.6 nozzle", process="0.24mm Standard @BBL X1C 0.6 nozzle")
-e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 23.0)), name="n06", **N06), "n06.3mf")
-check("P1S 0.6 nozzle, a part with its front edge at Y 13: R41 (the band reaches Y 15)", "R41" in e and "y 15" in e, e)
-e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 25.0)), name="n06ok", **N06), "n06ok.3mf")
-check("P1S 0.6 nozzle, front edge at Y 15: builds", e == "", e)
+e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 25.0)), name="n06", **N06), "n06.3mf")
+check("P1S 0.6 nozzle, a part with its front edge at Y 15: R41 (the band reaches Y 17)", "R41" in e and "y 17" in e, e)
+e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 27.0)), name="n06ok", **N06), "n06ok.3mf")
+check("P1S 0.6 nozzle, front edge at Y 17: builds", e == "", e)
 G06 = os.path.join(tmp, "g06.3mf")
 package.build(load_job(job("Bambu Lab P1S 0.6 nozzle", cube((128, 128)), name="g06", **N06)), G06)
-rep = validate.validate(moved_item(G06, 1, 23.0 - 128, "g06bad.3mf"))
-check("validator: P1S 0.6 nozzle, a part at Y 13: R41", [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
-rep = validate.validate(moved_item(G06, 1, 25.0 - 128, "g06ok.3mf"))
-check("validator: P1S 0.6 nozzle, a part at Y 15: no R41", not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved_item(G06, 1, 25.0 - 128, "g06bad.3mf"))
+check("validator: P1S 0.6 nozzle, a part at Y 15: R41", [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved_item(G06, 1, 27.0 - 128, "g06ok.3mf"))
+check("validator: P1S 0.6 nozzle, a part at Y 17: no R41", not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
 
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((30, 200)) + cube(copies=4), name="mixed"), "mixed.3mf")
 check("P1S, one positioned part and 4 automatic ones: builds, the positioned part where it was",
       e == "" and s.objects[0].inst == [[30, 200]], e)
 
 # ---- 7. 1.5.1: the brim and the skirt count (R41) ------------------------------------------------------------------
-# The band is X 18..240, Y 1..11 (0.4 nozzle). A part with a 5 mm outer brim and the 0.1 mm gap prints from 5.1 mm in front of
-# its edge, so its front edge must be at y 16.1 or more. Touching is fine. Front edges below are written as the front edge; the
+# The band is X 18..240, Y 3..13 (0.4 nozzle). A part with a 5 mm outer brim and the 0.1 mm gap prints from 5.1 mm in front of
+# its edge, so its front edge must be at y 18.1 or more. Touching is fine. Front edges below are written as the front edge; the
 # position is the centre of the 20 mm cube, so y = front + 10.
 def jobs(printer, objects, settings=None, **kw):
     """Like job(), with a [settings] table (a dict of key -> toml text)."""
@@ -275,120 +283,120 @@ def run(printer, objects, settings=None, **kw):
     return build_errors(jobs(printer, objects, settings, **kw), "br%d.3mf" % _n[0])
 
 
-e, s = run(P, cubeo(11.0), OUTER)
-check("(a) P1S, a 5 mm outer brim, front edge at y 11: R41 names the brim and says y 16.1",
-      "R41" in e and "load line" in e and "brim" in e and "y 16.1 or more" in e and "position" in e, e)
-e, s = run(P, cubeo(16.1), OUTER)
-check("(b) the same part with its front edge at y 16.1 (11 + 5 + 0.1): builds, touching is clear", e == "", e)
-e, s = run(P, cubeo(16.1 - 0.05), OUTER)
-check("(b) front edge at y 16.05: R41", "R41" in e and "y 16.1 or more" in e, e)
-e, s = run(P, cubeo(16.1 - 1e-12), OUTER)
+e, s = run(P, cubeo(13.0), OUTER)
+check("(a) P1S, a 5 mm outer brim, front edge at y 13: R41 names the brim and says y 18.1",
+      "R41" in e and "load line" in e and "brim" in e and "y 18.1 or more" in e and "position" in e, e)
+e, s = run(P, cubeo(18.1), OUTER)
+check("(b) the same part with its front edge at y 18.1 (13 + 5 + 0.1): builds, touching is clear", e == "", e)
+e, s = run(P, cubeo(18.1 - 0.05), OUTER)
+check("(b) front edge at y 18.05: R41", "R41" in e and "y 18.1 or more" in e, e)
+e, s = run(P, cubeo(18.1 - 1e-12), OUTER)
 check("(float) a grown front edge at 16.1 - 1e-12: no R41", e == "", e)
-e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), OUTER, filament="Bambu PLA Basic @BBL X1C")
-check("(g) X1 Carbon, the same brim at y 11: R41 naming the brim and y 17.1 (12 + 5.1; 1.5.2, 1.5.1: none)",
-      "R41" in e and "brim" in e and "y 17.1 or more" in e, e)
-e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(17.1), OUTER, filament="Bambu PLA Basic @BBL X1C")
-check("(g) X1 Carbon, the brim with the front edge at y 17.1: builds", e == "", e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(13.0), OUTER, filament="Bambu PLA Basic @BBL X1C")
+check("(g) X1 Carbon, the same brim at y 13: R41 naming the brim and y 19.1 (14 + 5.1; 1.5.2, 1.5.1: none)",
+      "R41" in e and "brim" in e and "y 19.1 or more" in e, e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(19.1), OUTER, filament="Bambu PLA Basic @BBL X1C")
+check("(g) X1 Carbon, the brim with the front edge at y 19.1: builds", e == "", e)
 
 # each brim type
 for kind, margin5 in (("outer_only", True), ("outer_and_inner", True), ("brim_ears", True), ("inner_only", False), ("no_brim", False)):
-    e, s = run(P, cubeo(11.0), dict(OUTER, brim_type='"%s"' % kind))
-    check("brim_type %s, front edge at y 11: %s" % (kind, "R41 naming the brim" if margin5 else "builds (no brim outside the part)"),
-          ("R41" in e and "brim" in e and "y 16.1 or more" in e) if margin5 else e == "", e)
-e, s = run(P, cubeo(11.0), dict(OUTER, brim_width="0"))
+    e, s = run(P, cubeo(13.0), dict(OUTER, brim_type='"%s"' % kind))
+    check("brim_type %s, front edge at y 13: %s" % (kind, "R41 naming the brim" if margin5 else "builds (no brim outside the part)"),
+          ("R41" in e and "brim" in e and "y 18.1 or more" in e) if margin5 else e == "", e)
+e, s = run(P, cubeo(13.0), dict(OUTER, brim_width="0"))
 check("outer_only with brim_width 0: no margin, builds", e == "", e)
 
 # automatic placement with a brim
 B19 = box_stl(20.0, 19.0, 5.0, "b19.stl")
 e, s = run(P, obj(B19, copies=100), OUTER)
 fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
-check("(c) P1S, 100 boxes 20 x 19 mm (235 mm deep) with an outer brim: moved behind y 16.1 (lowest front %r)" % (min(fr) if fr else None),
-      e == "" and fr and min(fr) >= 16.1 - 1e-6 and min(fr) < 16.1 + 1e-6, e)
+check("(c) P1S, 100 boxes 20 x 19 mm (235 mm deep) with an outer brim: moved behind y 18.1 (lowest front %r)" % (min(fr) if fr else None),
+      e == "" and fr and min(fr) >= 18.1 - 1e-6 and min(fr) < 18.1 + 1e-6, e)
 check("(c) ... and the back row is on the bed", s is not None and max(y + s.objects[0].d / 2 for _x, y in s.objects[0].inst) <= 256 + 1e-9)
 e, s = run(P, obj(B19, copies=100), {"brim_type": '"no_brim"'})
 fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
-check("(c) the same grid without a brim: front edge at y 11 as before", e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:1]))
-e, s = run(P, obj(CUBE, copies=100), OUTER)
-check("(c) P1S, 100 cubes (245 mm deep) with an outer brim: no room behind the band, R41 (not moved off the bed)",
+check("(c) the same grid without a brim: front edge at y 13 as before", e == "" and fr and abs(min(fr) - 13.0) < 1e-6, (e, fr[:1]))
+e, s = run(P, obj(B195, copies=100), OUTER)
+check("(c) P1S, 100 boxes (240 mm deep) with an outer brim: no room behind the band, R41 (not moved off the bed)",
       "R41" in e and "does not fit" not in e and "brim" in e, e)
-e, s = run(P, obj(CUBE, copies=100), {"brim_type": '"no_brim"'})
-check("(c) the same 100 cubes without a brim: still builds (front edge 11)", e == "", e)
+e, s = run(P, obj(B195, copies=100), {"brim_type": '"no_brim"'})
+check("(c) the same 100 boxes without a brim: still builds (front edge 13)", e == "", e)
 
 # skirt
 SK = {"skirt_loops": "2", "skirt_distance": "3", "skirt_per_object": "1"}
-e, s = run(P, cubeo(11.0), SK)
-check("skirt, per object (2 loops, 3 mm, 0.5 mm line = 4 mm), front edge 11: R41 naming the skirt and y 15",
-      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
-e, s = run(P, cubeo(15.0), SK)
-check("skirt, per object, front edge at y 15: builds", e == "", e)
-e, s = run(P, cubeo(11.0), dict(SK, skirt_loops="0"))
+e, s = run(P, cubeo(13.0), SK)
+check("skirt, per object (2 loops, 3 mm, 0.5 mm line = 4 mm), front edge 13: R41 naming the skirt and y 17",
+      "R41" in e and "skirt" in e and "y 17 or more" in e, e)
+e, s = run(P, cubeo(17.0), SK)
+check("skirt, per object, front edge at y 17: builds", e == "", e)
+e, s = run(P, cubeo(13.0), dict(SK, skirt_loops="0"))
 check("skirt_loops 0: no margin", e == "", e)
 SKC = dict(SK, skirt_per_object="0")
-e, s = run(P, cubeo(50.0, name="Back") + cubeo(12.0, name="Front"), SKC)
-check("skirt, combined: the front part decides (R41, names Front and y 15)", "R41" in e and "skirt" in e and "Front" in e and "y 15 or more" in e, e)
-e, s = run(P, cubeo(50.0, name="Back") + cubeo(15.0, name="Front"), SKC)
-check("skirt, combined: the front part at y 15: builds", e == "", e)
+e, s = run(P, cubeo(50.0, name="Back") + cubeo(14.0, name="Front"), SKC)
+check("skirt, combined: the front part decides (R41, names Front and y 17)", "R41" in e and "skirt" in e and "Front" in e and "y 17 or more" in e, e)
+e, s = run(P, cubeo(50.0, name="Back") + cubeo(17.0, name="Front"), SKC)
+check("skirt, combined: the front part at y 17: builds", e == "", e)
 e, s = run(P, obj(B19, copies=100), SKC)
 fr = [y - s.objects[0].d / 2 for _x, y in s.objects[0].inst] if s else []
-check("skirt, combined, automatic grid 235 mm deep: moved behind y 15 (lowest front %r)" % (min(fr) if fr else None),
-      e == "" and fr and abs(min(fr) - 15.0) < 1e-6, e)
+check("skirt, combined, automatic grid 235 mm deep: moved behind y 17 (lowest front %r)" % (min(fr) if fr else None),
+      e == "" and fr and abs(min(fr) - 17.0) < 1e-6, e)
 
 # an object's own setting wins
-e, s = run(P, cubeo(11.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
+e, s = run(P, cubeo(13.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
 check("override: process no_brim, object outer_only: R41", "R41" in e and "brim" in e, e)
-e, s = run(P, cubeo(11.0, {"brim_type": '"no_brim"'}), OUTER)
+e, s = run(P, cubeo(13.0, {"brim_type": '"no_brim"'}), OUTER)
 check("override: process outer_only, object no_brim: builds", e == "", e)
 
 # an object that says skirt_per_object = 0 under a per-object process keeps its skirt in R41 (PRE-1.5.1 finding 1)
-e, s = run(P, cubeo(11.0, {"skirt_per_object": "0"}), SK)
-check("skirt, process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt (y 15)",
-      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
+e, s = run(P, cubeo(13.0, {"skirt_per_object": "0"}), SK)
+check("skirt, process per object, object skirt_per_object 0, front edge 13: R41 still counts the skirt (y 17)",
+      "R41" in e and "skirt" in e and "y 17 or more" in e, e)
 # an object cannot lower its own skirt below the process skirt (NOTE-P5 item 1)
-e, s = run(P, cubeo(11.0, {"skirt_loops": "0"}), SK)
-check("skirt, object skirt_loops 0 under a process skirt, front edge 11: R41 keeps the process skirt (y 15)",
-      "R41" in e and "skirt" in e and "y 15 or more" in e, e)
-e, s = run(P, cubeo(11.0, {"skirt_distance": "0"}), SK)
-check("skirt, object skirt_distance 0 under a process skirt of 3 mm: R41 keeps the process distance (y 15)",
-      "R41" in e and "y 15 or more" in e, e)
-e, s = run(P, cubeo(11.0, {"skirt_loops": "4"}), SK)
-check("skirt, object skirt_loops 4 over a process 2: the larger margin (y 16)", "R41" in e and "y 16 or more" in e, e)
+e, s = run(P, cubeo(13.0, {"skirt_loops": "0"}), SK)
+check("skirt, object skirt_loops 0 under a process skirt, front edge 13: R41 keeps the process skirt (y 17)",
+      "R41" in e and "skirt" in e and "y 17 or more" in e, e)
+e, s = run(P, cubeo(13.0, {"skirt_distance": "0"}), SK)
+check("skirt, object skirt_distance 0 under a process skirt of 3 mm: R41 keeps the process distance (y 17)",
+      "R41" in e and "y 17 or more" in e, e)
+e, s = run(P, cubeo(13.0, {"skirt_loops": "4"}), SK)
+check("skirt, object skirt_loops 4 over a process 2: the larger margin (y 18)", "R41" in e and "y 18 or more" in e, e)
 
 # coverage (Fable finding 6): the 0.6 nozzle line width, and both skirts when only the object says per object
-e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(19.2), SK, **N06)
-check("P1S 0.6 nozzle, per-object skirt (0.62 mm line = 4.24 mm), front edge 19.2: R41, y 19.24", "R41" in e and "y 19.24 or more" in e, e)
-e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(19.24), SK, **N06)
-check("P1S 0.6 nozzle, per-object skirt, front edge 19.24: builds", e == "", e)
-e, s = run(P, cubeo(18.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
-check("process skirt_per_object 0, object 1, front edge 18: both skirts count (y 19)", "R41" in e and "y 19 or more" in e, e)
-e, s = run(P, cubeo(19.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
-check("process skirt_per_object 0, object 1, front edge 19: builds", e == "", e)
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(21.2), SK, **N06)
+check("P1S 0.6 nozzle, per-object skirt (0.62 mm line = 4.24 mm), front edge 21.2: R41, y 21.24", "R41" in e and "y 21.24 or more" in e, e)
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(21.24), SK, **N06)
+check("P1S 0.6 nozzle, per-object skirt, front edge 21.24: builds", e == "", e)
+e, s = run(P, cubeo(20.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
+check("process skirt_per_object 0, object 1, front edge 20: both skirts count (y 21)", "R41" in e and "y 21 or more" in e, e)
+e, s = run(P, cubeo(21.0, {"skirt_per_object": "1"}), dict(SK, skirt_per_object="0"))
+check("process skirt_per_object 0, object 1, front edge 21: builds", e == "", e)
 
-# 0.6 nozzle: the band reaches y 15
-e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.1), OUTER, **N06)
-check("P1S 0.6 nozzle with a brim, front edge 20.1 (15 + 5.1): builds", e == "", e)
-e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(20.0), OUTER, **N06)
-check("P1S 0.6 nozzle with a brim, front edge 20.0: R41, y 20.1", "R41" in e and "y 20.1 or more" in e, e)
+# 0.6 nozzle: the band reaches y 17
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(22.1), OUTER, **N06)
+check("P1S 0.6 nozzle with a brim, front edge 22.1 (17 + 5.1): builds", e == "", e)
+e, s = run("Bambu Lab P1S 0.6 nozzle", cubeo(22.0), OUTER, **N06)
+check("P1S 0.6 nozzle with a brim, front edge 22: R41, y 22.1", "R41" in e and "y 22.1 or more" in e, e)
 
 # auto_brim (the Studio default): a warning, never an error
-e, s = run(P, cubeo(11.0))
+e, s = run(P, cubeo(13.0))
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("(h) auto_brim (default), front edge at y 11: builds with one warning naming 5.1 mm and the plate",
+check("(h) auto_brim (default), front edge at y 13: builds with one warning naming 5.1 mm and the plate",
       e == "" and len(ws) == 1 and "5.1" in ws[0] and "plate 1" in ws[0] and "auto_brim" in ws[0] and "no_brim" in ws[0], (e, ws))
-e, s = run(P, cubeo(16.1))
+e, s = run(P, cubeo(18.1))
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("(h) auto_brim, front edge at y 16.1: no warning", e == "" and not ws, (e, ws))
-e, s = run(P, cubeo(11.0), {"brim_type": '"no_brim"'})
+check("(h) auto_brim, front edge at y 18.1: no warning", e == "" and not ws, (e, ws))
+e, s = run(P, cubeo(13.0), {"brim_type": '"no_brim"'})
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("(h) no_brim, front edge at y 11: no warning", e == "" and not ws, (e, ws))
-e, s = run(P, cubeo(11.0, {"brim_type": '"auto_brim"'}) + cubeo(60.0, name="Far"), {"brim_type": '"no_brim"'})
+check("(h) no_brim, front edge at y 13: no warning", e == "" and not ws, (e, ws))
+e, s = run(P, cubeo(13.0, {"brim_type": '"auto_brim"'}) + cubeo(60.0, name="Far"), {"brim_type": '"no_brim"'})
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("(h) object auto_brim at y 11 over a no_brim process: one warning, for that object only", e == "" and len(ws) == 1 and "Cube" in ws[0], (e, ws))
-e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(11.0), filament="Bambu PLA Basic @BBL X1C")
-check("(h) X1 Carbon, auto_brim, front edge at y 11: R41 (inside Y 1..12; 1.5.2, 1.5.1: builds without a warning)", "R41" in e, e)
-e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(12.0), filament="Bambu PLA Basic @BBL X1C")
+check("(h) object auto_brim at y 13 over a no_brim process: one warning, for that object only", e == "" and len(ws) == 1 and "Cube" in ws[0], (e, ws))
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(13.0), filament="Bambu PLA Basic @BBL X1C")
+check("(h) X1 Carbon, auto_brim, front edge at y 13: R41 (inside Y 3..14; 1.5.2, 1.5.1: builds without a warning)", "R41" in e, e)
+e, s = run("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(14.0), filament="Bambu PLA Basic @BBL X1C")
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("(h) X1 Carbon, auto_brim, front edge at y 12: builds with one warning naming the X1 Carbon and y 17.1",
-      e == "" and len(ws) == 1 and "X1 Carbon" in ws[0] and "y 17.1 or more" in ws[0], (e, ws))
+check("(h) X1 Carbon, auto_brim, front edge at y 14: builds with one warning naming the X1 Carbon and y 19.1",
+      e == "" and len(ws) == 1 and "X1 Carbon" in ws[0] and "y 19.1 or more" in ws[0], (e, ws))
 
 # the validator
 def r41(rep):
@@ -406,74 +414,74 @@ def built(name, objects, settings=None, **kw):
 
 
 GB = built("vbrim", cubeo(40.0), OUTER)
-rep = validate.validate(moved(GB, 23.0, "vb13.3mf"))
-check("(d) validator: outer brim, part with its front edge at y 13: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep) or [str(f) for f in rep.findings][:3])
-rep = validate.validate(moved(GB, 26.1, "vb161.3mf"))
-check("(d) validator: the same part at y 16.1: no R41", not r41(rep) and not r41w(rep), r41(rep) + r41w(rep))
-rep = validate.validate(moved(GB, 26.05, "vb1605.3mf"))
-check("(d) validator: the same part at y 16.05: R41", len(r41(rep)) == 1, r41(rep))
+rep = validate.validate(moved(GB, 25.0, "vb13.3mf"))
+check("(d) validator: outer brim, part with its front edge at y 15: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep) or [str(f) for f in rep.findings][:3])
+rep = validate.validate(moved(GB, 28.1, "vb161.3mf"))
+check("(d) validator: the same part at y 18.1: no R41", not r41(rep) and not r41w(rep), r41(rep) + r41w(rep))
+rep = validate.validate(moved(GB, 28.05, "vb1605.3mf"))
+check("(d) validator: the same part at y 18.05: R41", len(r41(rep)) == 1, r41(rep))
 GBX = os.path.join(tmp, "vbrimx.3mf")
 package.build(load_job(jobs("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(40.0), OUTER, name="vbrimx", filament="Bambu PLA Basic @BBL X1C")), GBX)
-rep = validate.validate(moved(GBX, 21.0, "vbx.3mf"))
-check("(g) validator: X1 Carbon with a brim at y 11: R41 naming the brim (1.5.2; 1.5.1: none)",
+rep = validate.validate(moved(GBX, 23.0, "vbx.3mf"))
+check("(g) validator: X1 Carbon with a brim at y 13: R41 naming the brim (1.5.2; 1.5.1: none)",
       len(r41(rep)) == 1 and "brim" in r41(rep)[0] and "X1 Carbon" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GBX, 27.1, "vbx171.3mf"))
-check("(g) validator: X1 Carbon with a brim at y 17.1: no R41", not r41(rep) and not r41w(rep), r41(rep))
+rep = validate.validate(moved(GBX, 29.1, "vbx171.3mf"))
+check("(g) validator: X1 Carbon with a brim at y 19.1: no R41", not r41(rep) and not r41w(rep), r41(rep))
 GO = built("vover1", cubeo(40.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
-rep = validate.validate(moved(GO, 21.0, "vo1.3mf"))
+rep = validate.validate(moved(GO, 23.0, "vo1.3mf"))
 check("validator override: project no_brim, object outer_only: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 GO2 = built("vover2", cubeo(40.0, {"brim_type": '"no_brim"'}), OUTER)
-rep = validate.validate(moved(GO2, 21.0, "vo2.3mf"))
+rep = validate.validate(moved(GO2, 23.0, "vo2.3mf"))
 check("validator override: project outer_only, object no_brim: no R41", not r41(rep) and not r41w(rep), r41(rep))
 GS = built("vskirt", cubeo(40.0), SK)
-rep = validate.validate(moved(GS, 21.0, "vs11.3mf"))
-check("validator: a skirt (4 mm), front edge at y 11: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GS, 25.0, "vs15.3mf"))
-check("validator: a skirt, front edge at y 15: no R41", not r41(rep), r41(rep))
+rep = validate.validate(moved(GS, 23.0, "vs11.3mf"))
+check("validator: a skirt (4 mm), front edge at y 13: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GS, 27.0, "vs15.3mf"))
+check("validator: a skirt, front edge at y 17: no R41", not r41(rep), r41(rep))
 GA = built("vauto", cubeo(40.0))
-rep = validate.validate(moved(GA, 21.0, "va11.3mf"))
-check("validator, strict: auto_brim (default), front edge at y 11: no R41 finding at all (the builder warns, the validator does not)",
+rep = validate.validate(moved(GA, 23.0, "va11.3mf"))
+check("validator, strict: auto_brim (default), front edge at y 13: no R41 finding at all (the builder warns, the validator does not)",
       not [f for f in rep.findings if f.rule == "R41"], [str(f) for f in rep.findings if f.rule == "R41"])
-rep = validate.validate(moved(GA, 26.1, "va161.3mf"))
-check("validator, strict: auto_brim, front edge at y 16.1: no R41 finding", not [f for f in rep.findings if f.rule == "R41"])
+rep = validate.validate(moved(GA, 28.1, "va161.3mf"))
+check("validator, strict: auto_brim, front edge at y 18.1: no R41 finding", not [f for f in rep.findings if f.rule == "R41"])
 
 # ---- 8. review round 2: a skirt round the plate lies outside each object's brim -----------------------------------
 # brim 5 + gap 0.1 and a skirt of 1 loop at 2 mm (2 + 0.5 = 2.5): the skirt prints 7.6 mm in front of the part, so the front edge is
-# at y 18.6 or more.
+# at y 20.6 or more.
 BRSK = dict(OUTER, skirt_loops="1", skirt_distance="2", skirt_per_object="0")
-e, s = run(P, cubeo(16.2), BRSK)
-check("combined skirt + brim, front edge 16.2 (skirt at about 8.6): R41 naming the skirt and y 18.6",
-      "R41" in e and "skirt" in e and "y 18.6 or more" in e and "Move the front-most part" in e, e)
-e, s = run(P, cubeo(18.6), BRSK)
-check("combined skirt + brim, front edge 18.6 (11 + 5.1 + 2.5): builds", e == "", e)
+e, s = run(P, cubeo(18.2), BRSK)
+check("combined skirt + brim, front edge 18.2 (skirt at about 8.6): R41 naming the skirt and y 20.6",
+      "R41" in e and "skirt" in e and "y 20.6 or more" in e and "Move the front-most part" in e, e)
+e, s = run(P, cubeo(20.6), BRSK)
+check("combined skirt + brim, front edge 20.6 (13 + 5.1 + 2.5): builds", e == "", e)
 GBS = built("vbrimsk", cubeo(40.0), BRSK)
-rep = validate.validate(moved(GBS, 26.2, "vbs162.3mf"))
-check("validator: combined skirt + brim, front edge 16.2: R41 naming the skirt and y 18.6",
-      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 18.6 or more" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GBS, 28.6, "vbs186.3mf"))
-check("validator: combined skirt + brim, front edge 18.6: no R41", not r41(rep), r41(rep))
-e, s = run(P, cubeo(16.0), SKC)
+rep = validate.validate(moved(GBS, 28.2, "vbs162.3mf"))
+check("validator: combined skirt + brim, front edge 18.2: R41 naming the skirt and y 20.6",
+      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 20.6 or more" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GBS, 30.6, "vbs186.3mf"))
+check("validator: combined skirt + brim, front edge 20.6: no R41", not r41(rep), r41(rep))
+e, s = run(P, cubeo(18.0), SKC)
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
-check("auto_brim warning counts the plate skirt: front edge 16 clears the 4 mm skirt, but skirt + 5.1 mm possible brim warns, suggesting y 20.1",
-      e == "" and len(ws) == 1 and "y 20.1 or more" in ws[0], (e, ws))
+check("auto_brim warning counts the plate skirt: front edge 18 clears the 4 mm skirt, but skirt + 5.1 mm possible brim warns, suggesting y 22.1",
+      e == "" and len(ws) == 1 and "y 22.1 or more" in ws[0], (e, ws))
 
 # validator, skirt_per_object = 0 (two parts: the front one decides)
 GC = built("vskc", cubeo(40.0, name="Front") + cubeo(70.0, name="Back"), SKC)
-rep = validate.validate(moved(GC, 22.0, "vc12.3mf"))
-check("validator: combined skirt (4 mm), front part at y 12: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GC, 25.0, "vc15.3mf"))
-check("validator: combined skirt (4 mm), front part at y 15: no R41", not r41(rep), r41(rep))
+rep = validate.validate(moved(GC, 24.0, "vc12.3mf"))
+check("validator: combined skirt (4 mm), front part at y 14: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GC, 27.0, "vc15.3mf"))
+check("validator: combined skirt (4 mm), front part at y 17: no R41", not r41(rep), r41(rep))
 
 GOS = built("vskobj", cubeo(40.0, {"skirt_per_object": "0"}), SK)
-rep = validate.validate(moved(GOS, 21.0, "vso11.3mf"))
-check("validator: process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GOS, 23.0, "vso11.3mf"))
+check("validator: process per object, object skirt_per_object 0, front edge 13: R41 still counts the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
 
 GOL = built("vskobj0", cubeo(40.0, {"skirt_loops": "0"}), SK)
-rep = validate.validate(moved(GOL, 21.0, "vsl11.3mf"))
-check("validator: object skirt_loops 0 under a process skirt, front edge 11: R41 keeps the process skirt (y 15)",
-      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 15 or more" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GOL, 23.0, "vsl11.3mf"))
+check("validator: object skirt_loops 0 under a process skirt, front edge 13: R41 keeps the process skirt (y 17)",
+      len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 17 or more" in r41(rep)[0], r41(rep))
 
-# a two-row automatic grid: row 1 has a big brim of its own, row 0 none; the group moves until row 1's grown front edge is at y 11
+# a two-row automatic grid: row 1 has a big brim of its own, row 0 none; the group moves until row 1's grown front edge is at y 13
 BIGA, BIGB = box_stl(250.0, 20.0, 5.0, "bigA.stl"), box_stl(250.0, 200.0, 5.0, "bigB.stl")
 
 
@@ -488,8 +496,8 @@ if s:
     fb = s.objects[1].inst[0][1] - s.objects[1].d / 2
 else:
     fa = fb = None
-check("two rows, row 1 with a 40 mm brim: row 1's grown front edge lands on y 11 (row 1 front %r, row 0 front %r)" % (fb, fa),
-      e == "" and s is not None and abs(fb - 40.1 - 11.0) < 1e-6 and abs(fa - (11.0 + 40.1 - 25.0)) < 1e-6, e)
+check("two rows, row 1 with a 40 mm brim: row 1's grown front edge lands on y 13 (row 1 front %r, row 0 front %r)" % (fb, fa),
+      e == "" and s is not None and abs(fb - 40.1 - 13.0) < 1e-6 and abs(fa - (13.0 + 40.1 - 25.0)) < 1e-6, e)
 
 # the validator on a file without model_settings.config: the project brim still counts, no extra R25
 def without(src, member, name):
@@ -502,7 +510,7 @@ def without(src, member, name):
 
 
 MS = "Metadata/model_settings.config"
-rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"))
+rep = validate.validate(without(moved(GB, 25.0, "nm13.3mf"), MS, "nm13b.3mf"))
 # the same file with the load-line check switched off (the validator reads purgeline.lines from 1.5.2, purgeline.band before)
 _entry, _off = ("lines", lambda mcfg, skipped=None: []) if hasattr(purgeline, "lines") else ("band", lambda mcfg: None)
 _saved = getattr(purgeline, _entry)
@@ -541,11 +549,11 @@ else:
     check("purgeline.margin: brim and skirt add up (5.1 + 2.5)", abs(m - 7.6) < 1e-9, (m, label))
 
 # ---- 9. 1.5.1 P2: the move behind the load line does not run into a positioned part or the prime tower ---------------------------
-# 100 cubes of 20 mm: centred they fill y 5.5..250.5 (10 rows, 5 mm apart) and reach into the band; moved back they fill y 11..256.
+# 100 boxes of 20 x 19.5 mm: centred they fill y 8..248 (10 rows, 5 mm apart) and reach into the band; moved back they fill y 13..253.
 # A small part positioned in the strip y 251.5..255.5 is clear of the centred grid, but the moved grid would lie on it. The builder
 # then keeps the grid centred and says why R41 stays; it must not report an overlap that its own move caused.
 PIN = box_stl(4.0, 4.0, 5.0, "pin4.stl")
-PINJOB = lambda pos, name: job(P, obj(PIN, position=pos) + cube(copies=100), name=name)
+PINJOB = lambda pos, name: job(P, obj(PIN, position=pos) + obj(B195, copies=100), name=name)
 e, s = build_errors(PINJOB((15.5, 253.5), "pin1"), "pin1.3mf")
 check("(f) positioned part in the strip the move would cover: R41 that names it (the move is not made)",
       "R41 plate 1" in e and "moving the grid behind the load line would put it on [[object]] #1 (Box)" in e and "load line" in e, e)
@@ -556,21 +564,21 @@ _bed = package.bed_rect(_m)
 _objs, _errs, _w = package.load_geometry(_j, _bed, 250.0)
 _lay = []
 package.layout(_objs, _bed, _lay, purgeline.band(_m))
-check("(f) layout leaves the positioned part where it is and the grid centred (front edge 5.5), without an overlap error",
-      _objs[0].inst == [[15.5, 253.5]] and abs(min(y - 10.0 for _x, y in _objs[1].inst) - 5.5) < 1e-9 and not _lay,
-      (_objs[0].inst, min(y - 10.0 for _x, y in _objs[1].inst), _lay))
+check("(f) layout leaves the positioned part where it is and the grid centred (front edge 8), without an overlap error",
+      _objs[0].inst == [[15.5, 253.5]] and abs(min(y - 9.75 for _x, y in _objs[1].inst) - 8.0) < 1e-9 and not _lay,
+      (_objs[0].inst, min(y - 9.75 for _x, y in _objs[1].inst), _lay))
 # a positioned part on the same plate but clear of the moved grid (right of the last column, x 251.5..255.5): the grid still moves
 e, s = build_errors(PINJOB((253.5, 253.5), "pinside"), "pinside.3mf")
-cf = [y - 10.0 for _x, y in s.objects[1].inst] if s else []
-check("(f) a positioned part clear of the moved grid: builds, the grid moves as before (front edge 11), the part stays",
-      e == "" and cf and abs(min(cf) - 11.0) < 1e-9 and s.objects[0].inst == [[253.5, 253.5]], (e, cf[:1]))
+cf = [y - 9.75 for _x, y in s.objects[1].inst] if s else []
+check("(f) a positioned part clear of the moved grid: builds, the grid moves as before (front edge 13), the part stays",
+      e == "" and cf and abs(min(cf) - 13.0) < 1e-9 and s.objects[0].inst == [[253.5, 253.5]], (e, cf[:1]))
 # a positioned part inside the grid overlaps it where it is centred and where it is moved: the old overlap error, not blamed on the move
 e, s = build_errors(PINJOB((115.5, 40.0), "pinmid"), "pinmid.3mf")
 check("(f) a positioned part inside the grid area: the overlap error stays", "overlap" in e and "would put it on" not in e, e)
 
 # prime tower: 2 filaments, the tower sits at the back right (165, 241 - depth). Two rows, left-aligned in the grid: a wide box
 # (200 mm, reaches over the tower's x) whose back edge is 1 mm in front of the tower when centred, then a narrow box (100 mm) that
-# is clear of the tower in x. The grid is 240 mm deep, so centred it starts at y 8 (in the band) and moves back 3 mm, which would
+# is clear of the tower in x. The grid is 240 mm deep, so centred it starts at y 8 (in the band) and moves back 5 mm, which would
 # put the wide box 2 mm into the tower.
 def job2(objects, name):
     p = os.path.join(tmp, name + ".toml")
@@ -609,31 +617,31 @@ check("(f) prime tower the move would hit: R41 naming the tower, the group stays
 check("(f) ... and no R37 overlap for the builder's own move", "R37" not in e and "overlap" not in e, e)
 e, s = build_errors(towerjob(10.0, "tw10"), "tw10.3mf")
 fr = [y - ob.d / 2 for ob in s.objects for _x, y in ob.inst] if s else []
-check("(f) the same grid with the tower 10 mm away (more than the 3 mm move): moved as before, front edge 11, builds",
-      e == "" and fr and abs(min(fr) - 11.0) < 1e-6, (e, fr[:2]))
+check("(f) the same grid with the tower 10 mm away (more than the 5 mm move): moved as before, front edge 13, builds",
+      e == "" and fr and abs(min(fr) - 13.0) < 1e-6, (e, fr[:2]))
 
 # ---- 11. 1.5.2 P2 (g): the skirt's first layer line width is the larger of the object and the process value -------------------------
-# Process skirt (per object): 2 loops, 3 mm, process initial_layer_line_width 0.5 -> 4 mm, front edge 15 or more. An object that sets a
+# Process skirt (per object): 2 loops, 3 mm, process initial_layer_line_width 0.5 -> 4 mm, front edge 17 or more. An object that sets a
 # thinner first layer line (0.3) must not shrink that margin (1.5.1 used the object's 0.3: 3.6 mm, front 14.6).
 SKW = dict(SK, initial_layer_line_width="0.5")
-e, s = run(P, cubeo(14.8, {"initial_layer_line_width": "0.3"}), SKW)
-check("(g) object initial_layer_line_width 0.3 under a process skirt with 0.5, front edge 14.8: R41 keeps the process width (y 15)",
-      "R41" in e and "skirt" in e and "y 15 or more" in e and "line width 0.5" in e, e)
-e, s = run(P, cubeo(15.0, {"initial_layer_line_width": "0.3"}), SKW)
-check("(g) the same object with its front edge at y 15: builds", e == "", e)
-e, s = run(P, cubeo(15.2, {"initial_layer_line_width": "0.6"}), SKW)
-check("(g) object initial_layer_line_width 0.6 over a process 0.5 (3 + 2 x 0.6 = 4.2 mm), front edge 15.2 (touching): builds", e == "", e)
-e, s = run(P, cubeo(15.1, {"initial_layer_line_width": "0.6"}), SKW)
-check("(g) object 0.6 over a process 0.5, front edge 15.1: R41, y 15.2", "R41" in e and "y 15.2 or more" in e, e)
-e, s = run(P, cubeo(15.5, {"initial_layer_line_width": "0.3"}), dict(SK, initial_layer_line_width="0"))
-check("(g) process line width 0 (automatic: 2 x 0.4 nozzle = 0.8 bound) and object 0.3, front edge 15.5: R41, y 15.6",
-      "R41" in e and "y 15.6 or more" in e, e)
+e, s = run(P, cubeo(16.8, {"initial_layer_line_width": "0.3"}), SKW)
+check("(g) object initial_layer_line_width 0.3 under a process skirt with 0.5, front edge 16.8: R41 keeps the process width (y 17)",
+      "R41" in e and "skirt" in e and "y 17 or more" in e and "line width 0.5" in e, e)
+e, s = run(P, cubeo(17.0, {"initial_layer_line_width": "0.3"}), SKW)
+check("(g) the same object with its front edge at y 17: builds", e == "", e)
+e, s = run(P, cubeo(17.2, {"initial_layer_line_width": "0.6"}), SKW)
+check("(g) object initial_layer_line_width 0.6 over a process 0.5 (3 + 2 x 0.6 = 4.2 mm), front edge 17.2 (touching): builds", e == "", e)
+e, s = run(P, cubeo(17.1, {"initial_layer_line_width": "0.6"}), SKW)
+check("(g) object 0.6 over a process 0.5, front edge 17.1: R41, y 17.2", "R41" in e and "y 17.2 or more" in e, e)
+e, s = run(P, cubeo(17.5, {"initial_layer_line_width": "0.3"}), dict(SK, initial_layer_line_width="0"))
+check("(g) process line width 0 (automatic: 2 x 0.4 nozzle = 0.8 bound) and object 0.3, front edge 17.5: R41, y 17.6",
+      "R41" in e and "y 17.6 or more" in e, e)
 GW = built("vskw", cubeo(40.0, {"initial_layer_line_width": "0.3"}), SKW)
-rep = validate.validate(moved(GW, 24.8, "vskw148.3mf"))
-check("(g) validator: object line width 0.3 under a process skirt with 0.5, front edge 14.8: R41, y 15",
-      len(r41(rep)) == 1 and "y 15 or more" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GW, 25.0, "vskw15.3mf"))
-check("(g) validator: the same part at y 15: no R41", not r41(rep), r41(rep))
+rep = validate.validate(moved(GW, 26.8, "vskw148.3mf"))
+check("(g) validator: object line width 0.3 under a process skirt with 0.5, front edge 16.8: R41, y 17",
+      len(r41(rep)) == 1 and "y 17 or more" in r41(rep)[0], r41(rep))
+rep = validate.validate(moved(GW, 27.0, "vskw15.3mf"))
+check("(g) validator: the same part at y 17: no R41", not r41(rep), r41(rep))
 
 for f in fails:
     print("FAILED: " + f)

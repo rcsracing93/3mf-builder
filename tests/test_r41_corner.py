@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """R41 for a part in the X1E back-right corner (1.5.3 P4, PRE-1.5.2 finding 4). The X1E 0.2, 0.6 and 0.8 start G-codes draw an L at the
-back right: a strip along X (X 128..253, Y 252.5..253) and a strip along Y (X 252.5..253, Y 128..253). 1.5.2 stopped at the first
-strip a part reached, so a part over both was told only "back edge is at y 252.5 or less" and met the other strip in the next run.
+back right: a strip along X (X 128..253, y 254.5..255 on the plate) and a strip along Y (X 252.5..253, y 130..255). 1.5.2 stopped at the first
+strip a part reached, so a part over both was told only "back edge is at y ... or less" and met the other strip in the next run.
 Checked: (e) builder and validator: a part over both strips gets one R41 message that gives both conditions (back edge and right edge),
 with and without a brim; a part over one strip still gets that strip's condition only.
 Run: python3 -I tests/test_r41_corner.py"""
@@ -74,25 +74,25 @@ for nz in ("0.2", "0.6", "0.8"):
     printer = "Bambu Lab X1E %s nozzle" % nz
     e, _o = run(printer, 245.0, 245.0, NOB)
     m = r41s(e)
-    check("(e) builder %s, a part at x 235..255, y 235..255 (over both strips): one R41 giving both conditions (y 252.5, x 252.5)" % printer,
-          len(m) == 1 and (BOTH % ("252.5", "252.5")) in m[0] and "back-right line" in m[0], m)
+    check("(e) builder %s, a part at x 235..255, y 235..255 (over both strips): one R41 giving both conditions (y 254.5, x 252.5)" % printer,
+          len(m) == 1 and (BOTH % ("254.5", "252.5")) in m[0] and "back-right line" in m[0], m)
     e, _o = run(printer, 240.0, 240.0, BRIM)
     m = r41s(e)
-    check("(e) builder %s, a part at x 230..250, y 230..250 with a 5 mm brim (over both strips): one R41, y 247.4 and x 247.4" % printer,
-          len(m) == 1 and (BOTH % ("247.4", "247.4")) in m[0], m)
+    check("(e) builder %s, a part at x 230..250, y 230..250 with a 5 mm brim (over both strips): one R41, y 249.4 and x 247.4" % printer,
+          len(m) == 1 and (BOTH % ("249.4", "247.4")) in m[0], m)
     check("(e) builder %s, the corner message names both strips, not the square round them (PRE-1.5.3 finding 7)" % printer,
-          len(m) == 1 and "(x 128..253, y 252.5..253 and x 252.5..253, y 128..253)" in m[0], m)
+          len(m) == 1 and "(x 128..253, y 254.5..255 and x 252.5..253, y 130..255)" in m[0], m)
     w = warned(printer, 240.0, 240.0)
     check("(e) builder %s, auto_brim 5 mm, a part at x 230..250, y 230..250: one R41 warning giving both conditions (PRE-1.5.3 finding 8)" % printer,
-          len(w) == 1 and (BOTH % ("247.4", "247.4")) in w[0], w)
+          len(w) == 1 and (BOTH % ("249.4", "247.4")) in w[0], w)
     e, _o = run(printer, 200.0, 245.0, NOB)
     m = r41s(e)
     check("(e) builder %s, a part at x 190..210, y 235..255 (strip along X only): the back edge condition only" % printer,
-          len(m) == 1 and "back edge is at y 252.5 or less" in m[0] and "right edge is at x" not in m[0], m)
+          len(m) == 1 and "back edge is at y 254.5 or less" in m[0] and "right edge is at x" not in m[0], m)
     e, _o = run(printer, 245.0, 180.0, NOB)
     m = r41s(e)
     check("(e) builder %s, a part at x 235..255, y 170..190 (strip along Y only): the right edge condition only" % printer,
-          len(m) == 1 and "so its right edge is at x 252.5 or less, or" in m[0] and "back edge is at y 252.5" not in m[0], m)
+          len(m) == 1 and "so its right edge is at x 252.5 or less, or" in m[0] and "back edge is at y 254.5" not in m[0], m)
 
 
 def moved(src, x, y):
@@ -107,7 +107,7 @@ def moved(src, x, y):
     return out
 
 
-for nz, settings, want in (("0.6", NOB, ("252.5", "252.5")), ("0.2", BRIM, ("247.4", "247.4"))):
+for nz, settings, want in (("0.6", NOB, ("254.5", "252.5")), ("0.2", BRIM, ("249.4", "247.4"))):
     printer = "Bambu Lab X1E %s nozzle" % nz
     e, good = run(printer, 128.0, 128.0, settings)
     check("validator %s: the centred file builds" % printer, e == "" and good, e)

@@ -608,7 +608,7 @@ def check_wipe_tower(pkg, rep, cfg):
 
 def check_load_line(pkg, rep, cfg):
     """R41 (1.5.0, every Bambu printer from 1.5.2): no printable part may reach into a line the file's machine_start_gcode draws on
-    the plate before the first layer (purgeline.lines: the load line at the front, P1S X 18..240 by Y 1..11; the X1 purge and
+    the plate before the first layer (purgeline.lines: the load line at the front, P1S X 18..240 by y 3..13 on the plate; the X1 purge and
     calibration lines; the A1 flow-calibration line; the X1E back-right line). The boxes are read from the file's own start G-code."""
     from . import purgeline
     unread = []
