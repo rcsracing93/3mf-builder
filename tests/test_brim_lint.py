@@ -112,8 +112,8 @@ try:
     check("warning in the console summary", bool(w) and w[0] in summary.format_summary(j, s))
     md = summary.format_summary_md(j, s)
     check("warning in the summary text file content (Warnings section)", bool(w) and w[0] in md and TEXT in md)
-    r = validate.validate(s.path, mode="strict")
-    check("strict validation: 0 errors", not r.errors, [str(f) for f in r.errors])
+    r = validate.validate(s.path)
+    check("strict validation: 0 errors", not r.problems, [str(f) for f in r.problems])
     check("strict validation: no finding mentions brim", not [f for f in r.findings if "brim" in str(f).lower()], [str(f) for f in r.findings])
 
     # tests/brim_check.py on the built files (no G-code here, so only the summary check is graded; the G-code checks must say NOT CHECKED)

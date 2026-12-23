@@ -86,8 +86,8 @@ for studio in ("2.9.2",):
     for k, v in EXPECT.items():
         check("%s: %s = %s in project_settings.config" % (studio, k, v), cfg[k][0] == v, cfg.get(k))
         check("%s: %s is listed in different_settings_to_system" % (studio, k), k in dl, dl)
-    rep = validate.validate(out, mode="strict")
-    check("%s: validates clean (strict, 0 findings)" % studio, not rep.errors and not rep.warnings, [str(f) for f in (rep.errors + rep.warnings)][:3])
+    rep = validate.validate(out)
+    check("%s: validates clean (strict, 0 findings)" % studio, not rep.problems, [str(f) for f in rep.problems][:3])
     check("%s: the slot took the spool's preset (slot has no preset)" % studio, cfg["filament_settings_id"][0] == PRESET, cfg["filament_settings_id"])
 
 # ---- 2. the summary files name the spool and every value -------------------------------------------
@@ -198,8 +198,8 @@ ex = os.path.join(ROOT, "examples", "ledger_spool.toml")
 jx = load_job(ex)
 out = os.path.join(tmp, "example.3mf")
 package.build(jx, out)
-rep = validate.validate(out, mode="strict")
-check("examples/ledger_spool.toml builds and validates strict", not rep.errors and not rep.warnings, [str(f) for f in (rep.errors + rep.warnings)][:3])
+rep = validate.validate(out)
+check("examples/ledger_spool.toml builds and validates strict", not rep.problems, [str(f) for f in rep.problems][:3])
 sys.path.insert(0, H)
 from harness import list_examples
 check("the ledger file is not in the example list", "calibration.toml" not in list_examples() and "ledger_spool.toml" in list_examples(), list_examples())

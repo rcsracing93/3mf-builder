@@ -90,8 +90,8 @@ for studio, tag in sorted(TAGS.items()):
             check(label + ": extruder_nozzle_stats has one entry per nozzle (%d): %s" % (noz, want),
                   cfg.get("extruder_nozzle_stats") == want and cfg.get("extruder_nozzle_stats_new") == want,
                   (cfg.get("extruder_nozzle_stats"), cfg.get("extruder_nozzle_stats_new")))
-            rep = validate(out, "strict")
-            check(label + ": the validator finds no error", not rep.errors, ["%s %s" % (f.rule, f.msg[:120]) for f in rep.errors[:3]])
+            bad = [f for f in validate(out).problems if "multi-nozzle printer, table rules skipped" not in f.msg]
+            check(label + ": the validator finds no error", not bad, ["%s %s" % (f.rule, f.msg[:120]) for f in bad[:3]])
 check("(a) 20 printer presets checked", n_a == 20, n_a)
 
 # (b) printers whose filament has the printer's variant count: unchanged
@@ -99,7 +99,7 @@ for printer in ("Bambu Lab P1S 0.4 nozzle", "Bambu Lab X1 Carbon 0.4 nozzle", "B
     p, ps, fil = job_file("2.9.2", printer)
     e, cfg, out = build(load_job(p))
     check("(b) Studio 2.9.2, %s, %r: one cube builds with no validator error" % (printer, fil),
-          e == "" and not validate(out, "strict").errors, e or [f.rule for f in validate(out, "strict").errors])
+          e == "" and not validate(out).problems, e or [f.rule for f in validate(out).problems])
 
 # (a) two filaments on the H3C 0.4 (one nozzle, so the load simulation S1 runs), the second with its own flow ratio: each filament keeps its
 # own 2 variants, the change stays in filament 2's block, and the validator (S1 included) finds no error
@@ -107,11 +107,11 @@ p, ps, fil = job_file("2.9.2", "Bambu Lab H3C 0.4 nozzle")
 with open(p, "a") as fh:
     fh.write('[[filament]]\npreset = "%s"\ncolor = "#c0c0c0"\n[filament.settings]\nfilament_flow_ratio = 0.95\n' % fil)
 e, cfg, out = build(load_job(p))
-rep = validate(out, "strict") if out else None
+rep = validate(out) if out else None
 fr = (cfg or {}).get("filament_flow_ratio") or []
 check("(a) H3C 0.4, two PLA filaments, filament 2 flow ratio 0.95: builds, self index 1,1,2,2, flow ratio only in filament 2's block, no validator error",
       e == "" and cfg.get("filament_self_index") == ["1", "1", "2", "2"] and len(fr) == 4 and fr[2:] == ["0.95", "0.95"] and "0.95" not in fr[:2]
-      and not rep.errors, e or (cfg.get("filament_self_index"), fr, ["%s %s" % (f.rule, f.msg[:120]) for f in rep.errors[:3]]))
+      and not rep.problems, e or (cfg.get("filament_self_index"), fr, ["%s %s" % (f.rule, f.msg[:120]) for f in rep.problems[:3]]))
 
 # (c) a filament variant the printer does not have: still refused, naming it (the validator's system_config calls build_config the same way)
 p, ps, fil = job_file("2.9.2", "Bambu Lab P3C 0.4 nozzle")
@@ -157,7 +157,7 @@ if out:
                 c["filament_flow_ratio"] = (lst(c["filament_flow_ratio"]) * 2)[:3]
                 d = json.dumps(c, indent=4).encode()
             zo.writestr(i, d)
-    r6 = [f.msg for f in validate(bad, "strict").errors if f.rule == "R6"]
+    r6 = [f.msg for f in validate(bad).problems if f.rule == "R6"]
     check("(R6) H3C 0.4, filament_flow_ratio with 3 entries: R6 says needs 2 and the variants per filament (2), not the printer's 3",
           any("filament_flow_ratio has 3 entries, needs 2 (n=1, variants per filament=2)" in m for m in r6), r6)
 else:

@@ -40,7 +40,7 @@ def with_override(k, v, where="part"):
 
 
 def r28(path):
-    return [f for f in validate.validate(path, mode="strict").findings if f.rule == "R28"]
+    return [f for f in validate.validate(path).findings if f.rule == "R28"]
 
 
 for where in ("part", "object"):

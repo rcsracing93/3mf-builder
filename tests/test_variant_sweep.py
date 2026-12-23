@@ -102,14 +102,14 @@ for studio, tag in sorted(TAGS.items()):
             total += 1
             e, out = (("", ref_out) if f == ref else build(studio, printer, proc, f))
             if out:
-                errs = [x for x in validate(out, "strict").errors if x.rule in ("R6", "R7")]
+                errs = [x for x in validate(out).problems if x.rule in ("R6", "R7")]
                 if errs:
                     bad.append("%s: built, validator %s %s" % (f, errs[0].rule, errs[0].msg[:100]))
             elif "extruder variant" not in e:
                 bad.append("%s: refused for another reason: %s" % (f, e[:150]))
             else:
                 fv = lst(fils[f].get("filament_extruder_variant"))
-                if not ref_out or not [x for x in validate(as_if(ref_out, fv), "strict").errors if x.rule == "R7"]:
+                if not ref_out or not [x for x in validate(as_if(ref_out, fv)).problems if x.rule == "R7"]:
                     bad.append("%s: refused (%s), the validator finds no R7 in that file" % (f, e[:100]))
         check("Studio %s, %s: %d filaments, builder and validator agree" % (studio, printer, len(names)), not bad, bad[:3])
 print("COUNT %d" % total)

@@ -532,8 +532,8 @@ def _check_ranges_output(path, rep=None):
     """Runs the validator's height range rule (R40) on the finished file: it needs the object heights, the plates and the prime tower.
     A file that breaks it is removed and the build fails."""
     from . import validate as vmod
-    rep = rep or vmod.validate(path, mode="strict")
-    bad = [f for f in rep.findings if f.rule == "R40" and f.level == "error"]
+    rep = rep or vmod.validate(path)
+    bad = [f for f in rep.findings if f.rule == "R40" and (f.level == "error" or "dropped" in (f.keys or ()))]
     if bad:
         os.remove(path)
         raise JobError(["height range: %s" % f.msg for f in bad])
@@ -546,7 +546,7 @@ def _check_support_output(path, job, rep=None):
     line (lint rule 7 gives the version text). A stopped build removes the file."""
     from . import validate as vmod
     from .recipes import SUPPORT
-    rep = rep or vmod.validate(path, mode="strict")
+    rep = rep or vmod.validate(path)
     recipe_job = any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))
     errs, warns = [], []
     for f in rep.findings:
@@ -744,7 +744,7 @@ def build(job, out_path=None):
                             for o in [{"settings": {}}] + list(job.objects))
     if xml_ranges or support:
         from . import validate as vmod
-        rep = vmod.validate(path, mode="strict")             # one validator run for both checks
+        rep = vmod.validate(path)                                  # one validator run for both checks
         if xml_ranges:
             warns.extend(_check_ranges_output(path, rep))
         if support:

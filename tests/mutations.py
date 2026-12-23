@@ -41,7 +41,7 @@ def drop_override(path):
 
 def short_list(path):
     """A per-filament list one entry short."""
-    rewrite(path, {"Metadata/project_settings.config": edit_settings(lambda c: c.__setitem__("filament_type", c["filament_type"][:-1]))})
+    rewrite(path, {"Metadata/project_settings.config": edit_settings(lambda c: c.__setitem__("filament_density", c["filament_density"][:-1]))})
 
 
 def tower_on_part(path):

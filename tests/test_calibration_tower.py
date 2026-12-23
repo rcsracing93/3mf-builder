@@ -200,8 +200,8 @@ s3 = package.build(j3, os.path.join(tmp, "se.3mf"))
 check("start/end/step job: 3 bands, 2 changes", j3.calibration["temps"] == [250, 225, 200] and len(j3.layer_gcode) == 2)
 
 for name, path in (("default", out), ("start/end/step", os.path.join(tmp, "se.3mf")), ("layer 0.16", os.path.join(tmp, "cal016.3mf"))):
-    rep = validate.validate(path, mode="strict")
-    check("%s: validates clean (strict)" % name, not rep.errors and not rep.warnings, [str(f) for f in (rep.errors + rep.warnings)][:3])
+    rep = validate.validate(path)
+    check("%s: validates clean (strict)" % name, not rep.problems, [str(f) for f in rep.problems][:3])
 
 # deterministic
 s_a = package.build(load_job(job_from('shape = "calibration"\n')), os.path.join(tmp, "a.3mf"))

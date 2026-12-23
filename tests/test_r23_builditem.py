@@ -64,22 +64,18 @@ def drop_instance(d):
 
 
 def r23(r):
-    return [(f.level, f.cls) for f in r.findings if f.rule == "R23"]
+    return [f.level for f in r.findings if f.rule == "R23"]
 
 
-check("clean two-object file: no R23", not r23(validate.validate(TWO, mode="strict")))
+check("clean two-object file: no R23", not r23(validate.validate(TWO)))
 GONE = edit(TWO, "gone.3mf", {M3: drop_item, MS: drop_instance})
-for mode in ("default", "strict"):
-    r = validate.validate(GONE, mode=mode)
-    check("object 4 without build item, nothing uses it: LOAD error in %s mode, names the Studio source" % mode,
-          r23(r) == [("error", "LOAD")] and "bbs_3mf.cpp" in [f for f in r.findings if f.rule == "R23"][0].msg, [str(f)[:120] for f in r.findings])
-check("... and the file does not pass in default mode", not validate.validate(GONE).ok)
-# object 4 used as a component by a new object 9: only the form differs
+r = validate.validate(GONE)
+check("object 4 without build item, nothing uses it: an error that names the Studio source",
+      r23(r) == ["error"] and "bbs_3mf.cpp" in [f for f in r.findings if f.rule == "R23"][0].msg, [str(f)[:120] for f in r.findings])
+# object 4 used as a component by a new object 9: that object builds it
 USED = edit(GONE, "used.3mf", {M3: lambda d: d.replace(b"</resources>", b'<object id="9" type="model"><components><component objectid="4"/></components></object></resources>', 1)})
-r = validate.validate(USED, mode="default")
-check("object 4 used as a component by another object: R23 is FORM (silent in default mode)",
-      not [f for f in r.findings if f.rule == "R23" and "object 4 has no build item" in f.msg] and any(f.rule == "R23" and f.cls == "FORM" and "object 4 has no build item" in f.msg for f in r.silent),
-      [(f.rule, f.cls, f.msg[:60]) for f in r.findings + r.silent])
+r = validate.validate(USED)
+check("object 4 used as a component by another object: no R23 for it", not [f for f in r.findings if f.rule == "R23" and "object 4 has no build item" in f.msg], [str(f)[:120] for f in r.findings])
 
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

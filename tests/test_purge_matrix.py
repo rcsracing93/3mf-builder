@@ -90,7 +90,7 @@ try:
     s = package.build(load_job(os.path.join(ROOT, "examples", "purge_matrix.toml")), os.path.join(tmp, "ex.3mf"))
     m = matrix(s)
     check("example: 1>2 is 1200, 2>1 is 300", m[1] == "1200" and m[2] == "300", m)
-    rep = validate.validate(s.path, mode="strict")
+    rep = validate.validate(s.path)
     check("example validates strict (0 findings)", not rep.findings, [str(f) for f in rep.findings])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

@@ -81,11 +81,8 @@ for ver_short, ver in (("2.9.2", "2.9.2.62"),):
     check(pre + "slot 2 (system preset) keeps the system value", cfg["filament_flow_ratio"][2:4] == ["0.98", "0.985"], cfg["filament_flow_ratio"])
     check(pre + "the process key in the filament file was dropped (wall_loops stays the process preset's)", cfg["wall_loops"] == "5")
 
-    for mode in ("strict", "default"):
-        r = validate.validate(s.path, mode=mode)
-        check(pre + "validator %s: 0 errors" % mode, not r.errors, [str(f)[:160] for f in r.errors])
-        if mode == "strict":
-            check(pre + "validator strict: no R3 or S1 finding", not [f for f in r.findings if f.rule in ("R3", "S1")], [str(f)[:120] for f in r.findings if f.rule in ("R3", "S1")])
+    r = validate.validate(s.path)
+    check(pre + "validator: 0 errors, 0 warnings", not r.problems, [str(f)[:160] for f in r.problems])
 
     # ---- warnings in the summary, the summary file and the console ----------------------------------------------------------
     txt = summary.format_summary(job, s)
@@ -101,7 +98,7 @@ for ver_short, ver in (("2.9.2", "2.9.2.62"),):
     c2 = json.loads(zipfile.ZipFile(package.build(j2).path).read("Metadata/project_settings.config"))
     check(pre + "user preset equal to its parent: parent named, no changed keys for the slot",
           c2["inherits_group"][1] == FIL_PARENT and c2.get("different_settings_to_system", ["", "", "", ""])[1] == "", (c2.get("inherits_group"), c2.get("different_settings_to_system")))
-    check(pre + "   and the validator still gives 0 errors", not validate.validate(package.build(j2).path, mode="strict").errors)
+    check(pre + "   and the validator still gives 0 errors", not validate.validate(package.build(j2).path).problems)
 
     # ---- a job setting on top of a user preset is listed with the user's own keys ---------------------------------------------
     j3 = load_job(write_job(os.path.join(tmp, "over%s.toml" % ver_short.replace(".", "")), ver_short, U_FIL, PRO_PARENT,

@@ -75,10 +75,10 @@ def refused_no_file(r, want=""):
     return (not r["ok"]) and not r["exists"] and want in text(r) and not any("unknown recipe" in p for p in r["problems"])
 
 
-def vfind(path, rule, mode="strict"):
+def vfind(path, rule):
     if not os.path.exists(path):
         return ["(no file)"]
-    return ["%s %s" % (f.level, f.msg) for f in validate(path, mode).findings if f.rule == rule]
+    return ["%s %s" % (f.level, f.msg) for f in validate(path).findings if f.rule == rule]
 
 
 def mutate(src, dst, fn):
@@ -118,7 +118,7 @@ try:
     check("(k4) support_interface_not_for_body false, PLA body, PETG: E5, no file", refused_no_file(r, NOT_P1S) and "base" in text(r), text(r))
     r = run(job([PLA, PETG], SI, 'recipe = "support-interface"'))
     check("(k4) the same pair as interface only builds", r["ok"], text(r))
-    # (p) a built PLA + PETG file mutated to PETG + Support for PLA: R42, error in strict, warning in default
+    # (p) a built PLA + PETG file mutated to PETG + Support for PLA: R42, a warning
     r = run(job([PLA, PETG], SUP_ON + SI))
     def to_petg_suppla(c):
         c["filament_type"] = ["PETG", "PLA"]
@@ -126,16 +126,14 @@ try:
         c["filament_is_support"] = ["0", "1"]
     m = mutate(r["path"], os.path.join(tmp, "p.3mf"), to_petg_suppla) if r["exists"] else r["path"]
     f = vfind(m, "R42")
-    check("(p) mutated PETG + Support for PLA: R42 error in strict", any(x.startswith("error") and NOT_P1S in x for x in f), f)
-    f = vfind(m, "R42", "default")
-    check("(p) the same in default mode: a warning", f and all(x.startswith("warning") for x in f), f)
+    check("(p) mutated PETG + Support for PLA: R42, a warning", any(NOT_P1S in x for x in f) and all(x.startswith("warning") for x in f), f)
     # (q) TPU 95A + PLA bodies, no recipe: E6, no file; the validator warns on the file built without the check
     r = run(job([TPU95, PLA], "", "", TWO))
     check("(q) TPU 95A + PLA bodies, no recipe: E6, no file", refused_no_file(r, "the AMS cannot feed it"), text(r))
     r = run(job([PLA, PLA], "", "", TWO))
     m = mutate(r["path"], os.path.join(tmp, "q.3mf"), lambda c: c.__setitem__("filament_type", ["TPU", "PLA"])) if r["exists"] else r["path"]
-    f = vfind(m, "R42", "default")
-    check("(q) the validator on a TPU + PLA file (default mode): R42 warning", any(x.startswith("warning") and "soft TPU" in x for x in f), f)
+    f = vfind(m, "R42")
+    check("(q) the validator on a TPU + PLA file: R42 warning", any(x.startswith("warning") and "soft TPU" in x for x in f), f)
     # (q2), (r): no finding (green by design)
     r = run(job([PLA, PVA], SUP_ON + SI + "support_filament = 2\n"))
     check("(q2) PLA + Bambu PVA set by hand: builds, no R42", r["ok"] and not vfind(r["path"], "R42"), text(r) or vfind(r["path"], "R42"))

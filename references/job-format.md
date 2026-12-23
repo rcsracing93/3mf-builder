@@ -608,7 +608,7 @@ changed: `mesh`, `position`, `copies` and part `type` are refused. The Studio ve
 `purge`, `allow_large` and `printer` are refused too. To change the printer, open the project in Bambu Studio, pick the printer there and save.
 
 The input must be saved by a supported Bambu Studio version (any build; a build other than the supported one gives a warning), with one nozzle,
-and must validate with 0 errors in default mode. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
+and must validate with 0 errors. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
 rules of the newest supported version, a setting that version does not know is a warning and is kept as it is. A file from a newer MAJOR version (3.x) is refused. Orca Slicer, PrusaSlicer, older Studio versions and X2D / H2D
 files are refused with "open and save it in Bambu Studio 2.9.2 first". A sliced file (it holds G-code) is accepted: the G-code and
 everything that belongs to it is dropped and a warning says so (see "Sliced input" below).

@@ -158,8 +158,8 @@ def ms_of(path):
     return zipfile.ZipFile(path).read(MS).decode()
 
 
-def vrep(path, mode="default"):
-    return validate.validate(path, mode=mode)
+def vrep(path):
+    return validate.validate(path)
 
 
 def by_slot(cfg, key, i, w=2):
@@ -315,7 +315,7 @@ PETG_CF = "Bambu PETG-CF @BBL X1C 0.4 nozzle"
 one = os.path.join(tmp, "one.3mf")
 package.build(load_job(os.path.join(H, "..", "examples", "single_p1s.toml")), one)
 r = run_job(one, 'plate_type = "Engineering Plate"\n[settings]\nwall_loops = 5\n[[filament]]\nslot = 1\npreset = "%s"\n' % PETG_CF, "pt1c")
-o, h_in, h_out, strict = cfg_of(r.path), entry_hashes(one), entry_hashes(r.path), vrep(r.path, "strict").findings
+o, h_in, h_out, strict = cfg_of(r.path), entry_hashes(one), entry_hashes(r.path), vrep(r.path).findings
 check("PLA file to PETG-CF, 5 walls, Engineering Plate: patched, strict 0 findings, geometry byte-identical",
       o["filament_settings_id"][0] == PETG_CF and o["wall_loops"] == "5" and o["curr_bed_type"] == "Engineering Plate"
       and not strict and all(h_in[k] == h_out.get(k) for k in h_in if k.startswith("3D/")), [str(f)[:90] for f in strict])

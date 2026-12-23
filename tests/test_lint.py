@@ -123,9 +123,9 @@ try:
     sel = {"Cool Plate": "cool_plate_temp", "Textured PEI Plate": "textured_plate_temp", "Engineering Plate": "eng_plate_temp",
            "High Temp Plate": "hot_plate_temp"}[c["curr_bed_type"]]
     other = "textured_plate_temp" if sel != "textured_plate_temp" else "cool_plate_temp"
-    r = validate.validate(bed0("bed0_sel.3mf", sel), mode="strict")
-    check("validator: bed temperature 0 on the selected plate is error R39", "R39" in [f.rule for f in r.errors], [str(f) for f in r.findings])
-    r = validate.validate(bed0("bed0_other.3mf", other), mode="strict")
+    r = validate.validate(bed0("bed0_sel.3mf", sel))
+    check("validator: bed temperature 0 on the selected plate is error R39", "R39" in [f.rule for f in r.problems], [str(f) for f in r.findings])
+    r = validate.validate(bed0("bed0_other.3mf", other))
     check("validator: bed temperature 0 on another plate type is not R39", "R39" not in [f.rule for f in r.findings], [str(f) for f in r.findings])
 
     # no lint warning on any example

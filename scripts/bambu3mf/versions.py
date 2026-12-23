@@ -20,23 +20,6 @@ NEWER_MAJOR = ("Built for Studio {built}. Your Studio is {installed}, a newer MA
 OLDER = ("Built for Studio {built}. Your Studio is {installed}, which is older. It can warn about a newer file and ignore settings it does "
          "not know. Update Studio if a setting is missing after you open the file.")
 OLDEST_FILE = (2, 8, 2)
-# Settings 2.9.2 has and 2.8.2 had not (from the two option tables). A file of an older 2.x may lack these and only these.
-# shortcut: one list for every older version, so a 2.9.1 file that lost a setting new in 2.9.1 gets a warning, not an error
-ADDED_SINCE_OLDEST = frozenset("""
-ams_nozzle_idx aux_fan_independent_control aux_fan_standard_side close_optional_fan_first_x_layers conformal_hub_radius conformal_infill
-conformal_link_flip_layers conformal_link_keep_layers conformal_pole conformal_ray_count conformal_stagger cross_part_color_penetration
-default_wipe_tower_pos effect_plate_temp effect_plate_temp_initial_layer extruder_nozzle_count extruder_nozzle_diameter extruder_nozzle_slot
-extruder_nozzle_volume_type filament_dev_value_count filament_diameter_map filament_idle_travel_cooling_enabled filament_pre_heating_enabled
-filament_prime_tower_speed_factor_curve filament_retract_length_toolchange filament_retract_restart_extra_toolchange fins_extrude_safe_temp
-first_x_layer_optional_fan_speed handle_hotend_as_extruder hotend_cooling_rate_on_rack initial_layer_infill_line_width min_temperature_when_ec
-modifier_ignore_infill multi_nozzle_diameter_mode optional_cooling_fan_speed optional_fan_full_speed_layer periodic_modifier
-periodic_modifier_apply_layers periodic_modifier_skip_layers prime_tower_acceleration prime_tower_feedrate_factor prime_tower_ironing_speed
-prime_tower_line_ironing prime_tower_line_width prime_tower_ramming_line_width prime_tower_side_scrape prime_tower_side_scrape_along_length
-prime_tower_side_scrape_face prime_tower_side_scrape_height prime_tower_side_scrape_length prime_tower_side_scrape_point_spacing
-prime_tower_side_scrape_speed prime_tower_side_scrape_wall_gap prime_tower_tail_slowdown_volume prime_tower_tail_speed_factor
-prime_tower_wipe_distance prime_tower_wipe_speed printer_nozzle_diameter_mode process_nozzle_diameter_mode project_support_bottom_z_distance
-project_support_top_z_distance seam_embedded_headroom sub_top_surface_pattern sync_auxiliary_fan_to_second_fan tree_support_tip_diameter
-""".split())
 UNREADABLE = "Could not read the installed Studio version ({text}). Built for Studio {built}."
 
 # Limits that were wider before 2.9.2 (from the option tables of 2.8.2 and 2.9.1): a value inside them is right in an older file.

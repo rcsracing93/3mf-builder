@@ -356,8 +356,8 @@ for ver in ("2.9.2",):
             check("%s: brim outer_only 5 mm gap %s" % (tag, gap), got == ("outer_only", "5", gap), got)
             for text in (summary.format_summary(j, s), summary.format_summary_md(j, s)):
                 check("%s: brim in the summary" % tag, "outer_only, 5 mm wide, gap %s mm (added for %s)" % (gap, ftype) in text)
-        rep = validate.validate(out, mode="strict")
-        check("%s: validates strict, no error" % tag, not rep.errors, [str(f) for f in rep.errors][:3])
+        rep = validate.validate(out)
+        check("%s: validates strict, no error" % tag, not rep.problems, [str(f) for f in rep.problems][:3])
 
 # no brim lint for the PETG-CF tower at the builder's 0.25 mm
 _j, s, _o, _obj, _c = make("Bambu PETG-CF @BBL X1C 0.4 nozzle")
@@ -412,8 +412,8 @@ for version in ("2.9.2",):
     check("%s: parts are the body, one negative trim and 15 negative labels" % version,
           parts[0] == ("Tower body", "normal_part") and parts[1] == ("Tower trim", "negative_part")
           and len(parts) == 17 and all(t_ == "negative_part" for _n, t_ in parts[1:]), parts[:3])
-    rep = validate.validate(os.path.join(tmp, "big.3mf"), mode="strict")
-    check("%s: 15-band tower validates strict, no error" % version, not rep.errors, [str(f) for f in rep.errors][:3])
+    rep = validate.validate(os.path.join(tmp, "big.3mf"))
+    check("%s: 15-band tower validates strict, no error" % version, not rep.problems, [str(f) for f in rep.problems][:3])
     check("%s: front edge Y %.1f >= 16 and clear of X 0-18 / Y 0-28, brim included" % (version, y0),
           y0 - 5.0 >= 16 and not (x0 - 5 < 18 and y0 - 5 < 28))
 

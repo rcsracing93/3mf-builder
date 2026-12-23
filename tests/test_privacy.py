@@ -11,7 +11,7 @@ from bambu3mf import privacy, validate, package, summary
 from bambu3mf.job import load_job
 
 def _hit(p):          # a privacy finding is a warning (class PRIVACY): it never makes the file fail
-    r = validate.validate(p, mode="strict", privacy=True)
+    r = validate.validate(p, privacy=True)
     return any(f.rule == "R33" and f.level == "warning" for f in r.findings)
 
 fails = []
@@ -23,7 +23,7 @@ def check(name, cond, extra=""):
 for f in sorted(glob.glob(os.path.join(H, "**", "*.3mf"), recursive=True)):
     left = privacy.scan_zip(f)
     check("fixture clean: " + os.path.relpath(f, H), not left, left)
-    rep = validate.validate(f, mode="strict", privacy=True)
+    rep = validate.validate(f, privacy=True)
     check("fixture R33 clean: " + os.path.relpath(f, H), not [f for f in rep.findings if f.rule == "R33"], [str(x) for x in rep.findings])
 
 # 1b. committed summary files
@@ -51,13 +51,13 @@ try:
         except Exception as e:
             check("builds: " + os.path.basename(f), False, e); continue
         check("output clean: " + os.path.basename(f), not privacy.scan_zip(out), privacy.scan_zip(out))
-        rep = validate.validate(out, mode="strict", privacy=True)
+        rep = validate.validate(out, privacy=True)
         _md = open(_sp, encoding="utf-8").read()
         check("summary file clean: " + os.path.basename(f), not privacy.scan_text(os.path.basename(_sp), _md) and tmp not in _md
               and not re.search(r"(^|[\s`(\"'=])(/[A-Za-z0-9_.~-]+){2,}|[A-Za-z]:\\", _md), privacy.scan_text(os.path.basename(_sp), _md))
         # the graded support probe jobs fire R43 by design (design 2.0a2 5.3, the studio_slice T2 allow dict): only R43 is allowed there
         allow = {"R43"} if os.path.basename(f) in ("support_t2.toml", "support_t4.toml", "support_t6.toml") else set()
-        check("output validates: " + os.path.basename(f), not [x for x in rep.errors if x.rule not in allow], [str(x) for x in rep.errors if x.rule not in allow])
+        check("output validates: " + os.path.basename(f), not [x for x in rep.problems if x.rule not in allow], [str(x) for x in rep.problems if x.rule not in allow])
 
     # 4. teeth: each of these must be caught
     src = os.path.join(H, "data", "four-color-autocalc-282.3mf")
@@ -74,11 +74,8 @@ try:
     check("teeth: absolute path caught", _hit(p))
     p = tamper(lambda n, d: d.replace(b'"printhost_authorization_type": "key"', b'"printhost_authorization_type": "key",\n    "print_host": "192.168.1.50"') if n == "Metadata/project_settings.config" else d, "t3.3mf")
     check("teeth: print host caught", _hit(p))
-    p = tamper(lambda n, d: d.replace(b'<metadata name="Title"></metadata>', b'<metadata name="Title"></metadata>\n <metadata name="Thumbnail_Middle">/Metadata/plate_1.png</metadata>') if n == "3D/3dmodel.model" else d, "t4.3mf")
-    check("teeth: dangling thumbnail caught (class FORM: error in strict)", "R33" in validate.validate(p, mode="strict", privacy=True).rules_failed())
     _bad = privacy.scan_text("x.summary.md", "Built /Users/someone/x.3mf from 192.168.1.50")
     check("teeth: summary text with a path or IP address is caught", bool(_bad), _bad)
-    check("teeth: dangling thumbnail is not reported in default mode", not [f for f in validate.validate(p).findings if f.rule == "R33"])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 # nit: every key in HOST_KEYS is a real setting of the bundled Studio (no invented key)

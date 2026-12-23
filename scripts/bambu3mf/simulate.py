@@ -11,7 +11,6 @@ Rules applied:
 """
 from . import config as cfgmod
 from . import rules_config
-from . import versions
 
 
 class Lost:
@@ -28,20 +27,18 @@ def _short(v):
 
 
 def simulate(cfg, application, ps, nplates=1):
-    """Returns (effective config or None, [Lost], [notes])."""
-    notes = []
+    """Returns (effective config or None, [Lost])."""
     if not (application or "").startswith("BambuStudio-"):
-        return None, [Lost("*", "Application is %r, not BambuStudio-<version>: Studio ignores every setting in the file" % application, "", "")], notes
+        return None, [Lost("*", "Application is %r, not BambuStudio-<version>: Studio ignores every setting in the file" % application, "", "")]
     if not str(cfg.get("printer_model", "")).startswith("Bambu Lab"):
-        return None, [Lost("*", "printer_model %r is not a Bambu printer: the GUI drops the project config" % cfg.get("printer_model"), "", "")], notes
+        return None, [Lost("*", "printer_model %r is not a Bambu printer: the GUI drops the project config" % cfg.get("printer_model"), "", "")]
     fc = cfg.get("filament_colour")
     if not isinstance(fc, list) or not fc:
-        return None, [Lost("*", "no filament_colour: the filament count is unknown", "", "")], notes
+        return None, [Lost("*", "no filament_colour: the filament count is unknown", "", "")]
     n = len(fc)
-    sysc, skipped, why = rules_config.system_config(cfg, ps, n, nplates)
+    sysc, skipped, _why = rules_config.system_config(cfg, ps, n, nplates)
     if sysc is None:
-        notes.append("system values could not be rebuilt (%s); the diff-list check was skipped" % why)
-        return dict(cfg), [], notes
+        return dict(cfg), []                                 # the R10 note says that these values are not compared
     vp = len(cfg.get("printer_extruder_variant", [])) or 1
     dl = cfg.get("different_settings_to_system")
     listed = [set(filter(None, (s or "").split(";"))) for s in (dl if dl is not None and len(dl) == n + 2 else [""] * (n + 2))]
@@ -77,11 +74,6 @@ def simulate(cfg, application, ps, nplates=1):
             lost.append(Lost(k, "not listed in different_settings_to_system, so Studio resets it to the preset value", v, eff[k]))
     missing = [k for k in ps.project_options if k not in cfg]
     text = "project options missing from the file: Studio resets them to defaults (PresetBundle.cpp, 2.9.1 :5574)"
-    new = [k for k in missing if getattr(ps, "file_kind", None) == "older" and k in versions.ADDED_SINCE_OLDEST]
-    for ks in ([k for k in missing if k not in new], new):
-        names = ",".join(ks[:4]) + (" ..." if len(ks) > 4 else "")
-        if ks and ks is new:                                 # options added after the file was saved
-            notes.append("%s: %s" % (names, text))
-        elif ks:
-            lost.append(Lost(names, text, "(absent)", "(default)"))
-    return eff, lost, notes
+    if missing:
+        lost.append(Lost(",".join(missing[:4]) + (" ..." if len(missing) > 4 else ""), text, "(absent)", "(default)"))
+    return eff, lost

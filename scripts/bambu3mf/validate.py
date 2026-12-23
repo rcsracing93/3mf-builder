@@ -11,7 +11,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-from . import modes, privacy, wipetower
+from . import privacy, wipetower
 from .profiles import RANGE_EXCLUDED, ProfileError
 
 MAX_ENTRIES = 5000
@@ -22,7 +22,6 @@ MAX_RATIO_MESH = 100               # mesh models are read whole and parsed: real
 MAX_VERTICES = 60_000_000
 NS = {"c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
       "p": "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"}
-P_UUID = "{%s}UUID" % NS["p"]
 P_PATH = "{%s}path" % NS["p"]
 CT_FIXED = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
             ' <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
@@ -33,35 +32,34 @@ LOGICAL_PLATE_GAP = 0.2
 
 
 class Finding:
-    """level is what the call site says (strict mode). validate() sets cls and level for the chosen mode afterwards;
-    native keeps the call site's level."""
+    """level: error = Studio rejects or misreads the file; warning = Studio changes the value when it loads the file, or keeps it and the
+    print may differ (sunk part, open mesh), or a check did not run; note = a limit of this tool."""
 
-    def __init__(self, rule, level, where, msg, cls=None, keys=None):
-        self.rule, self.level, self.where, self.msg, self.cls = rule, level, where, msg, cls
-        self.native = level
-        self.keys = frozenset(keys) if keys else None       # the setting keys a finding is about (the patch post-check compares them one by one)
+    def __init__(self, rule, level, where, msg, keys=None):
+        self.rule, self.level, self.where, self.msg = rule, level, where, msg
+        self.keys = frozenset(keys) if keys else None       # what a finding is about (setting names, or a tag the build reads)
 
     def __str__(self):
         return "%s %s [%s] %s" % (self.level.upper(), self.rule, self.where, self.msg)
 
     def as_dict(self):
-        return {"rule": self.rule, "class": self.cls or modes.classify(self), "level": self.level, "where": self.where, "message": self.msg}
+        return {"rule": self.rule, "level": self.level, "where": self.where, "message": self.msg}
 
 
 class Report:
     def __init__(self):
         self.findings = []
-        self.silent = []                     # findings the mode hides (class FORM in default mode)
-        self.checked = set()
-        self.mode = "strict"                 # levels are strict while the rules run; validate() applies the mode at the end
         self.studio_version = None
         self.tables_applied = False
 
-    def err(self, rule, where, msg, cls=None, keys=None):
-        self.findings.append(Finding(rule, "error", where, msg, cls, keys))
+    def err(self, rule, where, msg, keys=None):
+        self.findings.append(Finding(rule, "error", where, msg, keys))
 
-    def warn(self, rule, where, msg, cls=None, keys=None):
-        self.findings.append(Finding(rule, "warning", where, msg, cls, keys))
+    def warn(self, rule, where, msg, keys=None):
+        self.findings.append(Finding(rule, "warning", where, msg, keys))
+
+    def note(self, rule, where, msg):
+        self.findings.append(Finding(rule, "note", where, msg))
 
     @property
     def errors(self):
@@ -72,11 +70,15 @@ class Report:
         return [f for f in self.findings if f.level == "warning"]
 
     @property
+    def problems(self):
+        return [f for f in self.findings if f.level != "note"]
+
+    @property
     def notes(self):
         return [f for f in self.findings if f.level == "note"]
 
     def as_dict(self):
-        return {"mode": self.mode, "studio_version": self.studio_version, "tables_applied": self.tables_applied,
+        return {"studio_version": self.studio_version, "tables_applied": self.tables_applied,
                 "findings": [f.as_dict() for f in self.findings]}
 
     @property
@@ -86,8 +88,8 @@ class Report:
     def errors_for(self, *rules):
         return [f for f in self.errors if f.rule in rules]
 
-    def rules_failed(self):
-        return sorted({f.rule for f in self.errors}, key=lambda r: (r[0], int(re.sub(r"\D", "", r) or 0)))
+    def rules_found(self):
+        return sorted({f.rule for f in self.problems}, key=lambda r: (r[0], int(re.sub(r"\D", "", r) or 0)))
 
 
 # ---- guarded access ---------------------------------------------------------------------------------
@@ -463,30 +465,19 @@ def check_root_model(pkg, rep):
         rep.err("R1", "3D/3dmodel.model", "Application is %r; it must be BambuStudio-<version> or Studio drops every setting" % app)
     if meta.get("BambuStudio:3mfVersion") != "1":
         rep.err("R2", "3D/3dmodel.model", "BambuStudio:3mfVersion must be 1")
-    # the production extension is declared (and needed) only when p: elements or 3D/Objects/ are used; Export Generic 3MF writes neither
-    uses_p = rm["uses_p"] or any(n.startswith("3D/Objects/") for n in pkg.names)
-    if uses_p and rm["attrs"].get("requiredextensions") != "p":
-        rep.err("R21", "3D/3dmodel.model", "requiredextensions=\"p\" is missing")
     return app
 
 
 def check_privacy(pkg, rep, scan=True):
-    """R33: no account ids, no absolute paths, nothing that is not in the archive. The personal-data scan (class PRIVACY)
-    runs only when scan is true (--privacy); the dangling-reference checks (class FORM) always run."""
+    """R33: no account ids, no absolute paths, no picture that is not in the archive. The personal-data scan runs only when scan is true
+    (--privacy) and only warns: it never changes the exit code."""
     if pkg.z is None:
         return
     src = pkg.source
     if hasattr(src, "seek"):
         src.seek(0)
     for f in (privacy.scan_zip(src) if scan else []):
-        rep.err("R33", "privacy", f, cls=modes.PRIVACY)
-    # references to files that are not there
-    from . import rules_package as rp
-    rm = rp.root_model(pkg, rep)
-    if rm is not None:
-        for name, text in rm["meta"]:
-            if (name or "").startswith("Thumbnail") and (text or "").lstrip("/") not in pkg.index:
-                rep.err("R33", "3D/3dmodel.model", "%s points to %s, which is not in the archive" % (name, text))
+        rep.warn("R33", "privacy", f)
     if pkg.has("Metadata/model_settings.config"):
         t = pkg.text("Metadata/model_settings.config") or ""
         for m in re.finditer(r'key="(?:thumbnail_file|thumbnail_no_light_file|top_file|pick_file)" value="([^"]+)"', t):
@@ -540,7 +531,7 @@ def check_wipe_tower(pkg, rep, cfg):
     filament (parts, painted areas, support filaments, tool changes), or smooth timelapse, or wrapping detection) and Print::has_wipe_tower()
     (spiral mode has none). No tower on a "by object" plate (plate metadata print_sequence, else the config value) that does not have exactly
     one printable instance (GLCanvas3D.cpp 2.8.2 :3887, 2.9.1 :4130). On a plate with a tower:
-    - a saved position that sticks out of the printable area is moved inside by Studio on load (class CHANGE, PartPlate.cpp
+    - a saved position that sticks out of the printable area is moved inside by Studio on load (a warning, PartPlate.cpp
       set_default_wipe_tower_pos_for_plate); the overlap test then uses the moved tower;
     - a part that overlaps the tower is an error (the tower is printed over it);
     - the position Studio derives itself is used only when the file has no entry for the plate."""
@@ -606,11 +597,7 @@ def check_wipe_tower(pkg, rep, cfg):
             msg = ("prime tower (%s position) x %.0f..%.0f, y %.0f..%.0f sticks out of the printable area (%.0f..%.0f, %.0f..%.0f) by %.2f mm; "
                    "Studio moves a saved tower inside the plate when it loads the file (PartPlate.cpp set_default_wipe_tower_pos_for_plate)" % (
                        "saved" if src == "file" else "Studio default", tx0, tx1, ty0, ty1, bed[0], bed[2], bed[1], bed[3], over))
-            # Studio saves a stale position (sized for two colors), so a small overrun of the saved value is only a warning in strict mode
-            if src == "file" and over <= 1.0:
-                rep.warn("R37", "plate %d" % k, msg, cls=modes.CHANGE)
-            else:
-                rep.err("R37", "plate %d" % k, msg, cls=modes.CHANGE if src == "file" else None)
+            (rep.warn if src == "file" else rep.err)("R37", "plate %d" % k, msg)
         bx0, by0, bx1, by1 = box
         for (b, _z) in items:
             if b[2] > bx0 and b[0] < bx1 and b[3] > by0 and b[1] < by1:
@@ -751,9 +738,9 @@ def check_support(pkg, rep, cfg):
         used = wipetower.plate_filaments(cfg, obs, changes.get(k, ())) | range_fil.get(k, set())
         tpu = sorted(s for s in used if ftype.get(s) == "TPU")
         if one_nozzle and len(used) > 1 and tpu:
-            rep.err("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): "
+            rep.warn("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): "
                     "the AMS cannot feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool." % (
-                        tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), cls=modes.KEEP, keys=["soft_tpu"])
+                        tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), keys=["soft_tpu"])
         seen = set()
         for ob in obs:
             om = ob["meta"]
@@ -770,8 +757,8 @@ def check_support(pkg, rep, cfg):
             sif, sf = (sif if sif <= n else 1), (sf if sf <= n else 1)
             # (3) the interface slot is not a part filament
             if sif and sif in parts:
-                rep.err("R42", "plate %d" % k, "%s: the support interface filament %d (%s) also prints the part. Choose a support_interface_filament "
-                        "the part does not use." % (name, sif, mats[sif]), cls=modes.KEEP, keys=["slot"])
+                rep.warn("R42", "plate %d" % k, "%s: the support interface filament %d (%s) also prints the part. Choose a support_interface_filament "
+                        "the part does not use." % (name, sif, mats[sif]), keys=["slot"])
             # (2) pairs: (body, interface) and (body, base); same material is mode same (no finding)
             not_for_body = str(get("support_interface_not_for_body", "1")) in ("1", "true")
             checks = [(sif, "interface", False)] if sif else []
@@ -783,9 +770,9 @@ def check_support(pkg, rep, cfg):
                     if s == body or s in parts or recipes.same_material(mats[s], mats[body]) or pair_ok(mats[body], mats[s], as_base):
                         continue
                     why = next((r["why"] for r in refuse if mats[body] in r["body"] and r["with"] == mats[s]), "")
-                    rep.err("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list.%s" % (
+                    rep.warn("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list.%s" % (
                         name, mats[s], s, role + (" (support_interface_not_for_body is off)" if role == "base" and s == sif else ""),
-                        mats[body], body, (" " + why) if why else ""), cls=modes.KEEP, keys=["pair"])
+                        mats[body], body, (" " + why) if why else ""), keys=["pair"])
             # R43: gaps
             top, bottom = _num(get("support_top_z_distance")), _num(get("support_bottom_z_distance"))
             tower = k in getattr(pkg, "_tower_plates", set())
@@ -803,14 +790,14 @@ def check_support(pkg, rep, cfg):
                         continue
                     e = recipes.effective_gap(g, lh, True)
                     if abs(e - g) > 1e-6:
-                        rep.err("R43", "plate %d" % k, "%s%s: %s support gap %.2f mm prints as %.2f mm (Studio rounds support gaps to whole layers %s)." % (
-                            name, where, g_name, g, e, why), cls=modes.KEEP, keys=["gap"])
+                        rep.warn("R43", "plate %d" % k, "%s%s: %s support gap %.2f mm prints as %.2f mm (Studio rounds support gaps to whole layers %s)." % (
+                            name, where, g_name, g, e, why), keys=["gap"])
             if top == 0 and all(not sif or recipes.same_material(mats[sif], mats[b]) for b in parts if b in mats):
-                rep.err("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
-                        cls=modes.KEEP, keys=["gap"])
+                rep.warn("R43", "plate %d" % k, "%s: top support gap 0 with the part's own filament: the support fuses to the part." % name,
+                        keys=["gap"])
             if bottom == 0 and top > 0:
-                rep.err("R43", "plate %d" % k, "%s: support_bottom_z_distance 0 prints as the top gap (%.2f mm) in every Studio from 2.8.2 to "
-                        "2.9.2 build 65, not as no gap." % (name, top), cls=modes.KEEP, keys=["bottom_gap"])
+                rep.warn("R43", "plate %d" % k, "%s: support_bottom_z_distance 0 prints as the top gap (%.2f mm) in every Studio from 2.8.2 to "
+                        "2.9.2 build 65, not as no gap." % (name, top), keys=["bottom_gap"])
 
 
 def _g(x):
@@ -876,16 +863,18 @@ def check_height_ranges(pkg, rep, cfg, ps):
         where = "object %d (%s)" % (idx, names.get(wid))
         errs, warns = rg.check(rs, where, limits, None, height.get(wid))
         for e in errs:
-            cls = modes.CHANGE if ("overlaps" in e or "outside the nozzle" in e) else None
-            rep.err("R40", W, e, cls=cls)
+            if "overlaps" in e or "outside the nozzle" in e:       # Studio trims or drops the ranges and loads the file
+                rep.warn("R40", W, e, keys=["dropped"])
+            else:
+                rep.err("R40", W, e)
         for w_ in warns:
-            rep.warn("R40", W, w_, cls=modes.KEEP)
+            rep.warn("R40", W, w_)
         if region is not None:
             for lo, hi, opts in rs:
                 bad = sorted(k for k in opts if k not in ("layer_height", "extruder") and (k not in region or k in RANGE_EXCLUDED))
                 if bad:
-                    rep.err("R40", W, "%s range %s-%s mm: %s cannot be set in a height range (Studio uses only layer_height and the settings a part can have)" % (
-                        where, rg._g(lo), rg._g(hi), ", ".join(bad)), cls=modes.KEEP)
+                    rep.warn("R40", W, "%s range %s-%s mm: %s cannot be set in a height range (Studio uses only layer_height and the settings a part can have)" % (
+                        where, rg._g(lo), rg._g(hi), ", ".join(bad)), keys=["dropped"])
                 for k, v in opts.items():
                     if k in region:
                         rp._override(k, v, ps, "%s range %s-%s mm" % (where, rg._g(lo), rg._g(hi)), rep, "R40")
@@ -932,18 +921,8 @@ def _guarded(rep, rule, fn, *a):
         return None
 
 
-def validate(source, mode="default", privacy=False):
-    """source: path or file object. Returns a Report. mode: "default" or "strict" (see modes.py). privacy: also run the
-    personal-data scan (class PRIVACY; reported, never an error)."""
-    if mode not in modes.MODES:
-        raise ValueError("mode must be one of %s, not %r" % (", ".join(modes.MODES), mode))
-    rep = _validate(source, privacy)
-    rep.mode = mode
-    rep.findings, rep.silent = modes.apply(rep.findings, mode)
-    return rep
-
-
-def _validate(source, privacy_scan):
+def validate(source, *, privacy=False):
+    """source: path or file object. Returns a Report. privacy: also run the personal-data scan (warnings only)."""
     rep = Report()
     try:
         pkg = Pkg(source, rep)
@@ -954,7 +933,7 @@ def _validate(source, privacy_scan):
         return rep
     _guarded(rep, "R19", check_package, pkg, rep)
     check_root_model_app = _guarded(rep, "R1", check_root_model, pkg, rep)
-    _validate_rest(pkg, rep, check_root_model_app, privacy_scan)
+    _validate_rest(pkg, rep, check_root_model_app, privacy)
     return rep
 
 
@@ -990,7 +969,7 @@ def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
         multi = len(cfg.get("nozzle_diameter") or []) > 1 if isinstance(cfg.get("nozzle_diameter"), list) else False
         sim = _guarded(rep, "S1", simulate_load, cfg, check_root_model_app, ps, nplates) if ps is not None and not multi else None
         if sim is not None:
-            eff, lost, notes = sim
+            eff, lost = sim
             # each key is reported once: R3 already named the unlisted keys, R13 the missing project options
             r3 = getattr(rep, "r3_keys", set())
             lost = [l for l in lost if not (l.reason.startswith("not listed") and l.key in r3) and not l.reason.startswith("project options missing")]
@@ -999,12 +978,9 @@ def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
                 for l in lost:
                     grouped.setdefault(l.reason, []).append(l)
                 for reason, ls in grouped.items():
-                    # as R3: an unlisted value in an older file can be the older preset's own
-                    err = rep.warn if getattr(ps, "file_kind", None) == "older" and reason.startswith("not listed") else rep.err
-                    err("S1", "load simulator", "%d setting(s) would not survive opening the file in the Studio app (the command-line slicer keeps them; Preset.cpp load_external_preset, 2.8.2 :2263, 2.9.1 :2331) - %s: %s%s" % (
+                    # an unlisted value: Studio loads the file and resets it (R3); the other reasons make it drop every setting
+                    (rep.warn if reason.startswith("not listed") else rep.err)("S1", "load simulator", "%d setting(s) would not survive opening the file in the Studio app (the command-line slicer keeps them; Preset.cpp load_external_preset, 2.8.2 :2263, 2.9.1 :2331) - %s: %s%s" % (
                         len(ls), reason, ", ".join(l.key for l in ls[:8]), " ..." if len(ls) > 8 else ""), keys=[l.key for l in ls])
-            for nt in notes:
-                rep.warn("S1", "load simulator", nt)
     _guarded(rep, "R33", check_privacy, pkg, rep, privacy_scan)
     if cfg is not None and table_ok:
         _guarded(rep, "R37", check_wipe_tower, pkg, rep, cfg)

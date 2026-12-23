@@ -219,7 +219,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         read_mesh = lambda path: gen[os.path.basename(path)]                  # noqa: E731
     if tamper:
         tamper(f3)
-    findings = validate.validate(f3, mode="strict", privacy=True).findings
+    findings = validate.validate(f3, privacy=True).findings
     rep.add(name, "T2", *t2_result(name, findings))
     nplates = H.job_plates(raw)                     # from the job file, not from the builder
     n = len(job.filaments)

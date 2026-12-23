@@ -92,13 +92,13 @@ check("check_tower_clear: tower on the model fails", not ok)
 work = tempfile.mkdtemp(prefix="mut_")
 base = os.path.join(work, "base.3mf")
 package.build(jobmod.load_job(os.path.join(HERE, "data", "mutation_base.toml")), base)
-check("unbroken example: no validator finding", validate.validate(base, mode="strict", privacy=True).findings == [])
+check("unbroken example: no validator finding", validate.validate(base, privacy=True).findings == [])
 import shutil  # noqa: E402
 for name, tamper, rules, _checks in M.MUTATIONS:
     f = os.path.join(work, "m.3mf")
     shutil.copy(base, f)
     tamper(f)
-    got = {x.rule for x in validate.validate(f, mode="strict", privacy=True).findings}
+    got = {x.rule for x in validate.validate(f, privacy=True).findings}
     if rules:
         check("%s: validator names %s" % (name, ", ".join(rules)), set(rules) <= got)
     else:

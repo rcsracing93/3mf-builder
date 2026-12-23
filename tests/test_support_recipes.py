@@ -99,7 +99,7 @@ try:
                 got = cfg.get(k)
                 got = got[0] if isinstance(got, list) else got
                 check("(a) %s on %s: %s = %s" % (name, ver, k, v), recipe_check._norm(got) == recipe_check._norm(v), got)
-            rep = validate.validate(out, mode="strict")
+            rep = validate.validate(out)
             check("(a) %s on %s: strict, 0 findings" % (name, ver), not rep.findings, [str(f) for f in rep.findings])
 
     # (a) no layer-dependent key: no threshold angle, a gap key only at 0

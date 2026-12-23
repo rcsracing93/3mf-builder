@@ -122,17 +122,17 @@ def moved(src, y, name):
     return out
 
 
-rep = validate.validate(GOOD, mode="strict")
-check("validator: the good P1S file has no R41", not [f for f in rep.errors if f.rule == "R41"])
-rep = validate.validate(moved(GOOD, 17.6, "bad.3mf"), mode="strict")
-r41 = [str(f) for f in rep.errors if f.rule == "R41"]
-check("validator: a part at Y 7.6 on the P1S is an R41 error", len(r41) == 1 and "load line" in r41[0], r41 or [str(f) for f in rep.errors][:3])
-rep = validate.validate(moved(GOOD, 21.0, "ok11.3mf"), mode="strict")
-check("validator: a part at Y 11 is fine", not [f for f in rep.errors if f.rule == "R41"])
+rep = validate.validate(GOOD)
+check("validator: the good P1S file has no R41", not [f for f in rep.problems if f.rule == "R41"])
+rep = validate.validate(moved(GOOD, 17.6, "bad.3mf"))
+r41 = [str(f) for f in rep.problems if f.rule == "R41"]
+check("validator: a part at Y 7.6 on the P1S is an R41 error", len(r41) == 1 and "load line" in r41[0], r41 or [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved(GOOD, 21.0, "ok11.3mf"))
+check("validator: a part at Y 11 is fine", not [f for f in rep.problems if f.rule == "R41"])
 GOODX = os.path.join(tmp, "goodx.3mf")
 package.build(load_job(job("Bambu Lab X1 Carbon 0.4 nozzle", cube(), name="goodx", filament="Bambu PLA Basic @BBL X1C")), GOODX)
-rep = validate.validate(moved(GOODX, 17.6, "badx.3mf"), mode="strict")
-r41x = [str(f) for f in rep.errors if f.rule == "R41"]
+rep = validate.validate(moved(GOODX, 17.6, "badx.3mf"))
+r41x = [str(f) for f in rep.problems if f.rule == "R41"]
 check("validator: the same move on an X1 Carbon file is R41 naming the X1 Carbon (1.5.2; 1.5.1: none)",
       len(r41x) == 1 and "X1 Carbon" in r41x[0], r41x)
 
@@ -204,22 +204,22 @@ def moved_item(src, k, dy, name):
     return out
 
 
-rep = validate.validate(PL3, mode="strict")
+rep = validate.validate(PL3)
 check("validator: three P1S plates, every part at Y 118 (plate 3 sits in the second row of plates): no R41",
-      not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
-rep = validate.validate(moved_item(PL3, 3, 17.6 - 128, "pl3bad.3mf"), mode="strict")
-r41 = [str(f) for f in rep.errors if f.rule == "R41"]
-check("validator: the part on plate 3 moved to Y 7.6: one R41, on plate 3", len(r41) == 1 and "plate 3" in r41[0], r41 or [str(f) for f in rep.errors][:3])
-rep = validate.validate(moved_item(PL3, 2, 17.6 - 128, "pl2bad.3mf"), mode="strict")
-r41 = [str(f) for f in rep.errors if f.rule == "R41"]
-check("validator: the part on plate 2 moved to Y 7.6: one R41, on plate 2", len(r41) == 1 and "plate 2" in r41[0], r41 or [str(f) for f in rep.errors][:3])
+      not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved_item(PL3, 3, 17.6 - 128, "pl3bad.3mf"))
+r41 = [str(f) for f in rep.problems if f.rule == "R41"]
+check("validator: the part on plate 3 moved to Y 7.6: one R41, on plate 3", len(r41) == 1 and "plate 3" in r41[0], r41 or [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved_item(PL3, 2, 17.6 - 128, "pl2bad.3mf"))
+r41 = [str(f) for f in rep.problems if f.rule == "R41"]
+check("validator: the part on plate 2 moved to Y 7.6: one R41, on plate 2", len(r41) == 1 and "plate 2" in r41[0], r41 or [str(f) for f in rep.problems][:3])
 
 G173 = os.path.join(tmp, "g173.3mf")
 package.build(load_job(job("Bambu Lab P1S 0.4 nozzle", obj(B173, (128.0, 128.0)), name="g173")), G173)
 for dy in (11.0 + 17.3 / 2 - 128.0, 11.0 + 17.3 / 2 - 128.0 + 1e-13):
-    rep = validate.validate(moved_item(G173, 1, dy, "v173.3mf"), mode="strict")
+    rep = validate.validate(moved_item(G173, 1, dy, "v173.3mf"))
     check("validator: a 17.3 mm box with its front edge at y 11 (item y %r): no R41" % (128.0 + dy),
-          not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:2])
+          not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:2])
 
 N06 = dict(filament="Bambu PLA Basic @BBL P1S 0.6 nozzle", process="0.24mm Standard @BBL X1C 0.6 nozzle")
 e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 23.0)), name="n06", **N06), "n06.3mf")
@@ -228,10 +228,10 @@ e, _s = build_errors(job("Bambu Lab P1S 0.6 nozzle", cube((128, 25.0)), name="n0
 check("P1S 0.6 nozzle, front edge at Y 15: builds", e == "", e)
 G06 = os.path.join(tmp, "g06.3mf")
 package.build(load_job(job("Bambu Lab P1S 0.6 nozzle", cube((128, 128)), name="g06", **N06)), G06)
-rep = validate.validate(moved_item(G06, 1, 23.0 - 128, "g06bad.3mf"), mode="strict")
-check("validator: P1S 0.6 nozzle, a part at Y 13: R41", [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
-rep = validate.validate(moved_item(G06, 1, 25.0 - 128, "g06ok.3mf"), mode="strict")
-check("validator: P1S 0.6 nozzle, a part at Y 15: no R41", not [f for f in rep.errors if f.rule == "R41"], [str(f) for f in rep.errors][:3])
+rep = validate.validate(moved_item(G06, 1, 23.0 - 128, "g06bad.3mf"))
+check("validator: P1S 0.6 nozzle, a part at Y 13: R41", [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
+rep = validate.validate(moved_item(G06, 1, 25.0 - 128, "g06ok.3mf"))
+check("validator: P1S 0.6 nozzle, a part at Y 15: no R41", not [f for f in rep.problems if f.rule == "R41"], [str(f) for f in rep.problems][:3])
 
 e, s = build_errors(job("Bambu Lab P1S 0.4 nozzle", cube((30, 200)) + cube(copies=4), name="mixed"), "mixed.3mf")
 check("P1S, one positioned part and 4 automatic ones: builds, the positioned part where it was",
@@ -406,35 +406,35 @@ def built(name, objects, settings=None, **kw):
 
 
 GB = built("vbrim", cubeo(40.0), OUTER)
-rep = validate.validate(moved(GB, 23.0, "vb13.3mf"), mode="strict")
+rep = validate.validate(moved(GB, 23.0, "vb13.3mf"))
 check("(d) validator: outer brim, part with its front edge at y 13: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep) or [str(f) for f in rep.findings][:3])
-rep = validate.validate(moved(GB, 26.1, "vb161.3mf"), mode="strict")
+rep = validate.validate(moved(GB, 26.1, "vb161.3mf"))
 check("(d) validator: the same part at y 16.1: no R41", not r41(rep) and not r41w(rep), r41(rep) + r41w(rep))
-rep = validate.validate(moved(GB, 26.05, "vb1605.3mf"), mode="strict")
+rep = validate.validate(moved(GB, 26.05, "vb1605.3mf"))
 check("(d) validator: the same part at y 16.05: R41", len(r41(rep)) == 1, r41(rep))
 GBX = os.path.join(tmp, "vbrimx.3mf")
 package.build(load_job(jobs("Bambu Lab X1 Carbon 0.4 nozzle", cubeo(40.0), OUTER, name="vbrimx", filament="Bambu PLA Basic @BBL X1C")), GBX)
-rep = validate.validate(moved(GBX, 21.0, "vbx.3mf"), mode="strict")
+rep = validate.validate(moved(GBX, 21.0, "vbx.3mf"))
 check("(g) validator: X1 Carbon with a brim at y 11: R41 naming the brim (1.5.2; 1.5.1: none)",
       len(r41(rep)) == 1 and "brim" in r41(rep)[0] and "X1 Carbon" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GBX, 27.1, "vbx171.3mf"), mode="strict")
+rep = validate.validate(moved(GBX, 27.1, "vbx171.3mf"))
 check("(g) validator: X1 Carbon with a brim at y 17.1: no R41", not r41(rep) and not r41w(rep), r41(rep))
 GO = built("vover1", cubeo(40.0, {"brim_type": '"outer_only"', "brim_width": "5"}), {"brim_type": '"no_brim"'})
-rep = validate.validate(moved(GO, 21.0, "vo1.3mf"), mode="strict")
+rep = validate.validate(moved(GO, 21.0, "vo1.3mf"))
 check("validator override: project no_brim, object outer_only: R41 naming the brim", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 GO2 = built("vover2", cubeo(40.0, {"brim_type": '"no_brim"'}), OUTER)
-rep = validate.validate(moved(GO2, 21.0, "vo2.3mf"), mode="strict")
+rep = validate.validate(moved(GO2, 21.0, "vo2.3mf"))
 check("validator override: project outer_only, object no_brim: no R41", not r41(rep) and not r41w(rep), r41(rep))
 GS = built("vskirt", cubeo(40.0), SK)
-rep = validate.validate(moved(GS, 21.0, "vs11.3mf"), mode="strict")
+rep = validate.validate(moved(GS, 21.0, "vs11.3mf"))
 check("validator: a skirt (4 mm), front edge at y 11: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GS, 25.0, "vs15.3mf"), mode="strict")
+rep = validate.validate(moved(GS, 25.0, "vs15.3mf"))
 check("validator: a skirt, front edge at y 15: no R41", not r41(rep), r41(rep))
 GA = built("vauto", cubeo(40.0))
-rep = validate.validate(moved(GA, 21.0, "va11.3mf"), mode="strict")
+rep = validate.validate(moved(GA, 21.0, "va11.3mf"))
 check("validator, strict: auto_brim (default), front edge at y 11: no R41 finding at all (the builder warns, the validator does not)",
       not [f for f in rep.findings if f.rule == "R41"], [str(f) for f in rep.findings if f.rule == "R41"])
-rep = validate.validate(moved(GA, 26.1, "va161.3mf"), mode="strict")
+rep = validate.validate(moved(GA, 26.1, "va161.3mf"))
 check("validator, strict: auto_brim, front edge at y 16.1: no R41 finding", not [f for f in rep.findings if f.rule == "R41"])
 
 # ---- 8. review round 2: a skirt round the plate lies outside each object's brim -----------------------------------
@@ -447,10 +447,10 @@ check("combined skirt + brim, front edge 16.2 (skirt at about 8.6): R41 naming t
 e, s = run(P, cubeo(18.6), BRSK)
 check("combined skirt + brim, front edge 18.6 (11 + 5.1 + 2.5): builds", e == "", e)
 GBS = built("vbrimsk", cubeo(40.0), BRSK)
-rep = validate.validate(moved(GBS, 26.2, "vbs162.3mf"), mode="strict")
+rep = validate.validate(moved(GBS, 26.2, "vbs162.3mf"))
 check("validator: combined skirt + brim, front edge 16.2: R41 naming the skirt and y 18.6",
       len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 18.6 or more" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GBS, 28.6, "vbs186.3mf"), mode="strict")
+rep = validate.validate(moved(GBS, 28.6, "vbs186.3mf"))
 check("validator: combined skirt + brim, front edge 18.6: no R41", not r41(rep), r41(rep))
 e, s = run(P, cubeo(16.0), SKC)
 ws = [w for w in (s.warnings if s else []) if "load line" in w]
@@ -459,17 +459,17 @@ check("auto_brim warning counts the plate skirt: front edge 16 clears the 4 mm s
 
 # validator, skirt_per_object = 0 (two parts: the front one decides)
 GC = built("vskc", cubeo(40.0, name="Front") + cubeo(70.0, name="Back"), SKC)
-rep = validate.validate(moved(GC, 22.0, "vc12.3mf"), mode="strict")
+rep = validate.validate(moved(GC, 22.0, "vc12.3mf"))
 check("validator: combined skirt (4 mm), front part at y 12: R41 naming the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GC, 25.0, "vc15.3mf"), mode="strict")
+rep = validate.validate(moved(GC, 25.0, "vc15.3mf"))
 check("validator: combined skirt (4 mm), front part at y 15: no R41", not r41(rep), r41(rep))
 
 GOS = built("vskobj", cubeo(40.0, {"skirt_per_object": "0"}), SK)
-rep = validate.validate(moved(GOS, 21.0, "vso11.3mf"), mode="strict")
+rep = validate.validate(moved(GOS, 21.0, "vso11.3mf"))
 check("validator: process per object, object skirt_per_object 0, front edge 11: R41 still counts the skirt", len(r41(rep)) == 1 and "skirt" in r41(rep)[0], r41(rep))
 
 GOL = built("vskobj0", cubeo(40.0, {"skirt_loops": "0"}), SK)
-rep = validate.validate(moved(GOL, 21.0, "vsl11.3mf"), mode="strict")
+rep = validate.validate(moved(GOL, 21.0, "vsl11.3mf"))
 check("validator: object skirt_loops 0 under a process skirt, front edge 11: R41 keeps the process skirt (y 15)",
       len(r41(rep)) == 1 and "skirt" in r41(rep)[0] and "y 15 or more" in r41(rep)[0], r41(rep))
 
@@ -502,19 +502,19 @@ def without(src, member, name):
 
 
 MS = "Metadata/model_settings.config"
-rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"), mode="strict")
+rep = validate.validate(without(moved(GB, 23.0, "nm13.3mf"), MS, "nm13b.3mf"))
 # the same file with the load-line check switched off (the validator reads purgeline.lines from 1.5.2, purgeline.band before)
 _entry, _off = ("lines", lambda mcfg, skipped=None: []) if hasattr(purgeline, "lines") else ("band", lambda mcfg: None)
 _saved = getattr(purgeline, _entry)
 setattr(purgeline, _entry, _off)
 try:
-    rep0 = validate.validate(os.path.join(tmp, "nm13b.3mf"), mode="strict")
+    rep0 = validate.validate(os.path.join(tmp, "nm13b.3mf"))
 finally:
     setattr(purgeline, _entry, _saved)
 check("validator, no model_settings.config: the project brim (outer_only) still gives R41", len(r41(rep)) == 1 and "brim" in r41(rep)[0], r41(rep))
 check("validator, no model_settings.config: check_load_line adds no R25 of its own",
-      not r41(rep0) and len([f for f in rep.errors if f.rule == "R25"]) == len([f for f in rep0.errors if f.rule == "R25"]),
-      ([str(f) for f in rep.errors if f.rule == "R25"], [str(f) for f in rep0.errors if f.rule == "R25"]))
+      not r41(rep0) and len([f for f in rep.problems if f.rule == "R25"]) == len([f for f in rep0.problems if f.rule == "R25"]),
+      ([str(f) for f in rep.problems if f.rule == "R25"], [str(f) for f in rep0.problems if f.rule == "R25"]))
 
 # a job without brim or skirt keeps today's placement
 e, s = run(P, obj(CUBE, copies=4), {"brim_type": '"no_brim"'})
@@ -629,10 +629,10 @@ e, s = run(P, cubeo(15.5, {"initial_layer_line_width": "0.3"}), dict(SK, initial
 check("(g) process line width 0 (automatic: 2 x 0.4 nozzle = 0.8 bound) and object 0.3, front edge 15.5: R41, y 15.6",
       "R41" in e and "y 15.6 or more" in e, e)
 GW = built("vskw", cubeo(40.0, {"initial_layer_line_width": "0.3"}), SKW)
-rep = validate.validate(moved(GW, 24.8, "vskw148.3mf"), mode="strict")
+rep = validate.validate(moved(GW, 24.8, "vskw148.3mf"))
 check("(g) validator: object line width 0.3 under a process skirt with 0.5, front edge 14.8: R41, y 15",
       len(r41(rep)) == 1 and "y 15 or more" in r41(rep)[0], r41(rep))
-rep = validate.validate(moved(GW, 25.0, "vskw15.3mf"), mode="strict")
+rep = validate.validate(moved(GW, 25.0, "vskw15.3mf"))
 check("(g) validator: the same part at y 15: no R41", not r41(rep), r41(rep))
 
 for f in fails:

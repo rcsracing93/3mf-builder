@@ -56,28 +56,24 @@ def stale(c):
 
 
 def levels(r, rule="R37"):
-    return sorted((f.level, f.cls, f.msg.split("(")[0].strip()[:40]) for f in r.findings if f.rule == rule)
+    return sorted((f.level, f.msg.split("(")[0].strip()[:40]) for f in r.findings if f.rule == rule)
 
 
 # ---- no tower: nothing is reported ----------------------------------------------------------------------------------------
 p = edit(ONE, "one_on.3mf", dict(on_tower(ONE), **{PS: cfg_edit(wipe_tower_x=["250"])}))
-r = validate.validate(p, mode="strict")
-check("one used filament, part on the tower box, saved tower off the bed: no R37 (no tower is printed)", not [f for f in r.findings + r.silent if f.rule == "R37"], levels(r))
+r = validate.validate(p)
+check("one used filament, part on the tower box, saved tower off the bed: no R37 (no tower is printed)", not [f for f in r.findings if f.rule == "R37"], levels(r))
 used = wipetower.plate_filaments(json.loads(zipfile.ZipFile(ONE).read(PS)), [{"meta": {"extruder": "1"}, "parts": [{"subtype": "normal_part", "meta": {"extruder": "1"}, "paint": None}]}])
 check("plate_filaments: one part on slot 1 -> {1}", used == {1}, used)
 
 # ---- tower from smooth timelapse ------------------------------------------------------------------------------------------
 p = edit(TL, "tl_on.3mf", on_tower(TL))
 r = validate.validate(p)
-check("smooth timelapse: part on the tower is an error in default mode (class LOAD)", [(f.level, f.cls) for f in r.findings if f.rule == "R37"] == [("error", "LOAD")], levels(r))
-r = validate.validate(p, mode="strict")
-check("same in strict mode", any(f.rule == "R37" and f.level == "error" for f in r.findings))
+check("smooth timelapse: part on the tower is an error", [f.level for f in r.findings if f.rule == "R37"] == ["error"], levels(r))
 p = edit(TL, "tl_stale.3mf", {PS: stale(0)})
 r = validate.validate(p)
-check("smooth timelapse, saved tower 250 off the bed: default mode warning, class CHANGE, names the Studio clamp",
-      [(f.level, f.cls) for f in r.findings if f.rule == "R37"] == [("warning", "CHANGE")] and "moves a saved tower inside" in r.findings[0].msg and not r.errors, [str(f)[:120] for f in r.findings])
-r = validate.validate(p, mode="strict")
-check("same in strict mode: error", any(f.rule == "R37" and f.level == "error" for f in r.findings))
+check("smooth timelapse, saved tower 250 off the bed: a warning that names the Studio clamp",
+      [f.level for f in r.findings if f.rule == "R37"] == ["warning"] and "moves a saved tower inside" in r.findings[0].msg and not r.errors, [str(f)[:120] for f in r.findings])
 
 # ---- the clamp decides the overlap -----------------------------------------------------------------------------------------
 # saved tower far to the right (x 250): Studio moves it to x = xmax - w - 15, so a part there overlaps the MOVED tower, not the saved box
@@ -89,7 +85,7 @@ cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 p = edit(TL, "tl_clamp.3mf", {PS: stale(0), M3: lambda d: re.sub(rb'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 )[^ ]+ [^ ]+ ', rb"\g<1>%g %g " % (cx, cy), d)})
 r = validate.validate(p)
 check("part on the moved tower: overlap error that names the move; plus the clamp warning",
-      sorted((f.level, f.cls) for f in r.findings if f.rule == "R37") == [("error", "LOAD"), ("warning", "CHANGE")] and any("after Studio moves it inside" in f.msg for f in r.errors),
+      sorted(f.level for f in r.findings if f.rule == "R37") == ["error", "warning"] and any("after Studio moves it inside" in f.msg for f in r.errors),
       [str(f)[:140] for f in r.findings])
 
 # ---- default position only without a saved entry -------------------------------------------------------------------------------
@@ -133,7 +129,7 @@ check("paint_states: garbage", wipetower.paint_states("xyz") == (set(), False))
 def objmeta(extra):
     return lambda d: d.decode().replace('<metadata key="name"', extra + '<metadata key="name"', 1).encode()
 sup = edit(ONE, "one_sup.3mf", {MS: lambda d: re.sub(r'(<object id="\d+">)', r'\1\n    <metadata key="enable_support" value="1"/>\n    <metadata key="support_interface_filament" value="2"/>', d.decode(), count=1).encode()})
-r = validate.validate(sup, mode="strict")
+r = validate.validate(sup)
 tw = [f for f in r.findings if f.rule == "R37"]
 check("file: support interface filament 2 on one object gives a tower (R37 runs: saved tower in the area, no finding on a clean file)", not tw, [str(f)[:100] for f in tw])
 sup2 = edit(sup, "one_sup_on.3mf", on_tower(sup))
@@ -143,7 +139,7 @@ for form, mesh in (("split", OBJ), ):
     paint = edit(ONE, "one_paint.3mf", {mesh: lambda d: d.decode().replace("<triangle ", '<triangle paint_color="1C" ', 1).encode()})
     r = validate.validate(edit(paint, "one_paint_on.3mf", on_tower(paint)))
     check("file (%s form): one triangle painted with filament 4 -> tower -> overlap error" % form, any(f.rule == "R37" and f.level == "error" for f in r.findings), [str(f)[:100] for f in r.findings])
-    r = validate.validate(edit(ONE, "one_unpainted_on.3mf", on_tower(ONE)), mode="strict")
+    r = validate.validate(edit(ONE, "one_unpainted_on.3mf", on_tower(ONE)))
     check("file (%s form): the same file without paint: no R37" % form, not [f for f in r.findings if f.rule == "R37"])
 
 # ---- by-object plates: no tower unless exactly one printable instance (GLCanvas3D.cpp 2.8.2 :3887, 2.9.1 :4130) -------------------------------------
@@ -196,10 +192,10 @@ def plate_seq(v):
 
 BO = tower_on_a(two_cubes("by object", "bo"), "bo_on.3mf")
 r = validate.validate(BO)
-check("by object, two printable instances, tower saved over cube A: no R37 (Studio makes no tower)", not [f for f in r.findings + r.silent if f.rule == "R37"], [str(f)[:100] for f in r.findings])
+check("by object, two printable instances, tower saved over cube A: no R37 (Studio makes no tower)", not [f for f in r.findings if f.rule == "R37"], [str(f)[:100] for f in r.findings])
 BL = tower_on_a(two_cubes("by layer", "bl"), "bl_on.3mf")
 r = validate.validate(BL)
-check("by layer, same layout: overlap error in default mode", any(f.rule == "R37" and f.level == "error" and "overlaps the prime tower" in f.msg for f in r.findings), [str(f)[:100] for f in r.findings])
+check("by layer, same layout: overlap error", any(f.rule == "R37" and f.level == "error" and "overlaps the prime tower" in f.msg for f in r.findings), [str(f)[:100] for f in r.findings])
 r = validate.validate(tower_on_a(two_cubes("by layer", "bl2"), "bl2_on.3mf", {MS: plate_seq("by object")}))
 check("config by layer, plate metadata by object: no R37 (the plate value wins)", not [f for f in r.findings if f.rule == "R37"], [str(f)[:100] for f in r.findings])
 r = validate.validate(tower_on_a(two_cubes("by object", "bo2"), "bo2_on.3mf", {MS: plate_seq("by layer")}))

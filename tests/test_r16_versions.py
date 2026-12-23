@@ -38,7 +38,7 @@ def variant(name, cfg_fn=None, build=None):
 
 
 def show(r):
-    return [(f.rule, f.level, f.cls, f.msg[:80]) for f in r.findings]
+    return [(f.rule, f.level, f.msg[:80]) for f in r.findings]
 
 
 # ---- another build of a supported version --------------------------------------------------------------------------------------
@@ -48,8 +48,6 @@ p60 = variant("b60", lambda c: c.__setitem__("version", "02.09.02.60"), build="0
 r = validate.validate(p60)
 check("build .60: tables applied, studio_version reported", r.tables_applied and r.studio_version == "02.09.02.60", (r.tables_applied, r.studio_version))
 check("build .60: 0 errors, exactly one warning, which names the build", not r.errors and len(r.warnings) == 1 and "2.9.2.60" in r.warnings[0].msg and r.warnings[0].rule == "R16", show(r))
-rs = validate.validate(p60, mode="strict")
-check("build .60 strict: still 0 errors (the build warning is a warning)", not rs.errors, show(rs))
 p60k = variant("b60k", lambda c: (c.__setitem__("version", "02.09.02.60"), c.__setitem__("zz_unknown_key", "1")), build="02.09.02.60")
 r = validate.validate(p60k)
 unk = [f for f in r.findings if "zz_unknown_key" in f.msg]
@@ -66,10 +64,9 @@ for ver in ("02.07.01.50", "02.08.01.99", "03.00.00.01"):
     p = variant("v" + ver, lambda c, ver=ver: (c.__setitem__("version", ver), c.__setitem__("zz_unknown_key", "1"), c.__setitem__("wall_loops", "abc")), build="02.09.02.62")
     r = validate.validate(p)
     notes = [f for f in r.findings if f.rule == "R16"]
-    rs = validate.validate(p, mode="strict")
-    check("version %s: tables skipped, one R16 warning in default and in strict mode, tables_applied false" % ver, not r.tables_applied and len(notes) == 1 and notes[0].level == "warning" and notes[0].cls == "SKIPPED" and "skipped" in notes[0].msg
-          and [(f.level, f.cls) for f in rs.findings if f.rule == "R16"] == [("warning", "SKIPPED")] and r.ok and rs.ok, show(r))
-    check("version %s: no table-rule finding (unknown key and bad value are not reported)" % ver, not [f for f in r.findings if f.rule in ("R3", "R5", "R6") or (f.rule == "R16" and f.cls != "SKIPPED")], show(r))
+    check("version %s: tables skipped, one R16 warning, tables_applied false" % ver, not r.tables_applied and len(notes) == 1 and notes[0].level == "warning" and "skipped" in notes[0].msg
+          and r.ok and r.problems == notes, show(r))
+    check("version %s: no table-rule finding (unknown key and bad value are not reported)" % ver, not [f for f in r.findings if f.rule in ("R3", "R5", "R6") or (f.rule == "R16" and "skipped" not in f.msg)], show(r))
     check("version %s: json says tables_applied false" % ver, json.loads(json.dumps(r.as_dict()))["tables_applied"] is False)
 
 # ---- a newer 2.x than the newest supported (1.3.0 forward-compatible mode) -------------------------------------------------------
@@ -87,18 +84,17 @@ check("newer 2.x: the table still catches a bad value (R16 error)", any(f.rule =
 OV = "02.08.02.61"
 older = lambda c: (c.__setitem__("version", OV), c.__setitem__("zz_unknown_key", "1"), c.pop("seam_embedded_headroom"),
                    c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"])))
-for mode in ("default", "strict"):
-    r = validate.validate(variant("volder", older, build=OV), mode=mode)
-    note = [f for f in r.findings if f.rule == "R16" and "older" in f.msg and "2.8.2.61" in f.msg]
-    check("older 2.x, %s: tables applied, one note that names the version" % mode, r.tables_applied and len(note) == 1 and note[0].level == "warning", show(r))
-    check("older 2.x, %s: a missing newer key, an unknown key and an older preset value are warnings, no error" % mode, not r.errors
-          and any("zz_unknown_key" in f.msg for f in r.warnings) and any(f.rule == "R3" and "eng_plate_temp" in f.msg for f in r.warnings), show(r))
+r = validate.validate(variant("volder", older, build=OV))
+note = [f for f in r.findings if f.rule == "R16" and "older" in f.msg and "2.8.2.61" in f.msg]
+check("older 2.x: tables applied, one note that names the version", r.tables_applied and len(note) == 1 and note[0].level == "warning", show(r))
+check("older 2.x: a missing newer key, an unknown key and an older preset value are warnings, no error", not r.errors
+      and any("zz_unknown_key" in f.msg for f in r.warnings) and any(f.rule == "R3" and "eng_plate_temp" in f.msg for f in r.warnings), show(r))
 lost = lambda c: (older(c), c.pop("wall_loops"), c.pop("nozzle_temperature"), c.__setitem__("print_extruder_id", ["2"] * len(c["print_extruder_id"])))
-rl = validate.validate(variant("volderl", lost, build=OV), mode="strict")
-check("older 2.x, strict: a missing setting that Studio had already is an R15 error that names it", any(f.rule == "R15" and "wall_loops" in f.msg and "nozzle_temperature" in f.msg for f in rl.errors), show(rl))
-check("older 2.x, strict: wrong extruder ids are still an R38 error", "R38" in [f.rule for f in rl.errors], show(rl))
-rl = validate.validate(variant("volderm", lambda c: (older(c), c.pop("curr_bed_type")), build=OV), mode="strict")
-check("older 2.x, strict: a missing project option that Studio had already is an R13 error", any(f.rule == "R13" and "curr_bed_type" in f.msg for f in rl.errors), show(rl))
+rl = validate.validate(variant("volderl", lost, build=OV))
+check("older 2.x: a missing setting that Studio had already is an R15 warning that names it", any(f.rule == "R15" and "wall_loops" in f.msg and "nozzle_temperature" in f.msg for f in rl.problems), show(rl))
+check("older 2.x: wrong extruder ids are still an R38 error", "R38" in [f.rule for f in rl.errors], show(rl))
+rl = validate.validate(variant("volderm", lambda c: (older(c), c.pop("curr_bed_type")), build=OV))
+check("older 2.x: a missing project option that Studio had already is an R13 warning", any(f.rule == "R13" and "curr_bed_type" in f.msg for f in rl.problems), show(rl))
 rl = validate.validate(variant("volderr", lambda c: (older(c), c.__setitem__("nozzle_temperature", ["160"] * len(c["nozzle_temperature"]))), build=OV))
 check("older 2.x: a value outside the newer range is a warning (the older limits were wider)", any(f.rule == "R16" and "nozzle_temperature" in f.msg for f in rl.warnings) and not rl.errors, show(rl))
 for k_, v_ in (("nozzle_temperature", ["9999"] * 8), ("wall_loops", "-5"), ("layer_height", "-1")):
@@ -106,8 +102,8 @@ for k_, v_ in (("nozzle_temperature", ["9999"] * 8), ("wall_loops", "-5"), ("lay
     check("older 2.x: %s = %s is outside the older range too: an R16 error" % (k_, v_), any(f.rule == "R16" and k_ in f.msg for f in rl.errors), show(rl))
 pob = variant("volderb", lambda c: (c.__setitem__("version", OV), c.__setitem__("wall_loops", "abc")), build=OV)
 check("older 2.x: the table still catches a bad value (R16 error)", any(f.rule == "R16" and f.level == "error" and "wall_loops" in f.msg for f in validate.validate(pob).findings))
-check("the same older preset value in a file of the bundled version is an R3 error",
-      any(f.rule == "R3" and f.level == "error" for f in validate.validate(variant("vsame", lambda c: c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"]))), mode="strict").findings))
+check("the same older preset value in a file of the bundled version is an R3 warning",
+      any(f.rule == "R3" and f.level == "warning" and "eng_plate_temp" in f.msg for f in validate.validate(variant("vsame", lambda c: c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"])))).findings))
 
 # ---- several nozzles -------------------------------------------------------------------------------------------------------------
 def two(c):
@@ -119,12 +115,9 @@ def two(c):
     c["filament_flush_temp"] = c["filament_flush_temp"][:3]
 r = validate.validate(variant("multi", two))
 notes = [f for f in r.findings if "multi-nozzle printer, table rules skipped" in f.msg]
-check("two nozzles: exactly one warning 'multi-nozzle printer, table rules skipped' (class SKIPPED, also in strict mode)", len(notes) == 1 and notes[0].level == "warning" and notes[0].cls == "SKIPPED"
-      and [f.level for f in validate.validate(variant("multi1", two), mode="strict").findings if "multi-nozzle printer, table rules skipped" in f.msg] == ["warning"], show(r))
-check("two nozzles: no R5 / R6 / R8 / R14 / R35 / R3 / R38 / S1 finding", not [f for f in r.findings + r.silent if f.rule in ("R5", "R6", "R8", "R14", "R35", "R3", "R38", "S1")], show(r))
+check("two nozzles: exactly one warning 'multi-nozzle printer, table rules skipped'", len(notes) == 1 and notes[0].level == "warning", show(r))
+check("two nozzles: no R5 / R6 / R8 / R14 / R35 / R3 / R38 / S1 finding", not [f for f in r.findings if f.rule in ("R5", "R6", "R8", "R14", "R35", "R3", "R38", "S1")], show(r))
 check("two nozzles: tables_applied is false", not r.tables_applied)
-rs = validate.validate(variant("multi2", two), mode="strict")
-check("two nozzles, strict: the same, no list-size error", not [f for f in rs.findings if f.rule in ("R5", "R6", "R8", "R14", "R35", "R3", "R38", "S1")], show(rs))
 check("two nozzles: R36 still runs (extruder_type needs one entry per nozzle)", any(f.rule == "R36" for f in validate.validate(variant("multi3", lambda c: (two(c), c.__setitem__("extruder_type", ["0"])))).findings))
 r1 = validate.validate(GOOD)
 check("one nozzle: no multi-nozzle note, tables applied", r1.tables_applied and not [f for f in r1.findings if "multi-nozzle" in f.msg], show(r1))

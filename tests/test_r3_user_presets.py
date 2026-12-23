@@ -40,8 +40,8 @@ def variant(name, fn):
     return p
 
 
-def rep(p, mode="default"):
-    return validate.validate(p, mode=mode)
+def rep(p):
+    return validate.validate(p)
 
 
 def rs(r, *rules):
@@ -50,7 +50,7 @@ def rs(r, *rules):
 
 # ---- each key once ---------------------------------------------------------------------------------------------------------------
 blank = variant("blank", lambda c: (c.__setitem__("different_settings_to_system", [""] * (n + 2)), c.__setitem__("inherits_group", [""] * (n + 2))))
-r = rep(blank, "strict")
+r = rep(blank)
 named = {}
 for f in r.findings:
     if f.rule in ("R3", "S1"):
@@ -60,7 +60,7 @@ for f in r.findings:
 check("blank diff lists: R3 names the changed keys", rs(r, "R3") and "wall_loops" in rs(r, "R3")[0].msg, [str(f)[:100] for f in r.findings])
 check("blank diff lists: no key is named by both R3 and S1", all(len(v) == 1 for v in named.values()) and not rs(r, "S1"), (named, [str(f)[:80] for f in rs(r, "S1")]))
 r = rep(blank)
-check("default mode: R3 is one warning, class CHANGE, and says what Studio does", [(f.level, f.cls) for f in rs(r, "R3")] == [("warning", "CHANGE")] and "Preset.cpp load_external_preset" in rs(r, "R3")[0].msg and not r.errors, [str(f)[:100] for f in r.findings])
+check("R3 is one warning and says what Studio does", [f.level for f in rs(r, "R3")] == ["warning"] and "Preset.cpp load_external_preset" in rs(r, "R3")[0].msg and not r.errors, [str(f)[:100] for f in r.findings])
 
 # ---- a user preset in slot 1: base = inherits_group parent ---------------------------------------------------------------------------
 sys_name = c0["filament_settings_id"][0]
@@ -77,13 +77,13 @@ def user_slot(c, listed=True, change=None):
             c["different_settings_to_system"] = dl
 
 
-r = rep(variant("user_clean", lambda c: user_slot(c)), "strict")
+r = rep(variant("user_clean", lambda c: user_slot(c)))
 check("user preset with a parent, nothing changed: no R3 / S1, whole file still checked", not rs(r, "R3", "S1"), [str(f)[:100] for f in r.findings])
 notes = [f for f in r.findings if f.rule == "R10"]
 check("   its R10 note names the parent as the base", len(notes) == 1 and sys_name in notes[0].msg and "parent" in notes[0].msg, [str(f)[:160] for f in notes])
-r = rep(variant("user_unlisted", lambda c: user_slot(c, listed=False, change="3")), "strict")
+r = rep(variant("user_unlisted", lambda c: user_slot(c, listed=False, change="3")))
 check("user preset with a parent, a changed value not listed: R3 names it", rs(r, "R3") and "filament_max_volumetric_speed (filament 1)" in rs(r, "R3")[0].msg, [str(f)[:100] for f in r.findings])
-r = rep(variant("user_listed", lambda c: user_slot(c, listed=True, change="3")), "strict")
+r = rep(variant("user_listed", lambda c: user_slot(c, listed=True, change="3")))
 check("user preset with a parent, a changed value that is listed: no R3", not rs(r, "R3", "S1"), [str(f)[:100] for f in r.findings])
 
 
@@ -94,7 +94,7 @@ def orphan(c):
     c["filament_max_volumetric_speed"][0] = "3"                                   # would be an unlisted change in slot 1
     c["filament_max_volumetric_speed"][2] = "4"                                   # slot 2 is a system preset: still checked
     dl = list(c["different_settings_to_system"]); dl[2] = ""; c["different_settings_to_system"] = dl
-r = rep(variant("orphan", orphan), "strict")
+r = rep(variant("orphan", orphan))
 r3 = rs(r, "R3")
 check("slot without a parent: slot 1 is skipped, slot 2 is still checked", len(r3) == 1 and "(filament 2)" in r3[0].msg and "(filament 1)" not in r3[0].msg, [str(f)[:140] for f in r.findings])
 check("slot without a parent: one R10 note says the values are not compared", any(f.rule == "R10" and "no parent in inherits_group" in f.msg for f in r.findings))
@@ -105,17 +105,17 @@ def user_process(c):
     sysp = c["print_settings_id"]
     c["print_settings_id"] = "My process"
     ig = list(c["inherits_group"]); ig[0] = sysp; c["inherits_group"] = ig
-r = rep(variant("user_proc", user_process), "strict")
+r = rep(variant("user_proc", user_process))
 check("user process preset with a parent: file still checked, no R3 for the unchanged keys", not rs(r, "R3", "S1") and any(f.rule == "R10" and "print_settings_id" in f.msg for f in r.findings), [str(f)[:100] for f in r.findings])
 def user_printer(c):
     sysp = c["printer_settings_id"]
     c["printer_settings_id"] = "My printer"
     ig = list(c["inherits_group"]); ig[n + 1] = sysp; c["inherits_group"] = ig
-r = rep(variant("user_printer", user_printer), "strict")
+r = rep(variant("user_printer", user_printer))
 check("user printer preset with a parent: file still checked, no R3 / R9", not rs(r, "R3", "S1", "R9") and any(f.rule == "R10" and "printer_settings_id" in f.msg for f in r.findings), [str(f)[:100] for f in r.findings])
 def orphan_printer(c):
     c["printer_settings_id"] = "My printer"
-r = rep(variant("orphan_printer", orphan_printer), "strict")
+r = rep(variant("orphan_printer", orphan_printer))
 check("user printer preset without a parent: R3 / S1 cannot run: one note, not an error", not rs(r, "R3", "S1") or all(f.level != "error" for f in rs(r, "R3", "S1")))
 
 print("\n%d failed" % len(fails) if fails else "\nall passed")

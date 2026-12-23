@@ -60,12 +60,12 @@ def first_sub(n, d, f):
 
 def run(name, path, want_rule=None):
     try:
-        r = validate.validate(path, mode="strict", privacy=True)
+        r = validate.validate(path, privacy=True)
     except Exception as e:                                    # noqa
         check(name + ": no traceback", False, "%s: %s" % (type(e).__name__, e))
         return None
-    ok = bool(r.errors) and (want_rule is None or want_rule in r.rules_failed())
-    check(name + (" -> %s" % want_rule if want_rule else ""), ok, [str(x) for x in r.errors][:4])
+    ok = bool(r.problems) and (want_rule is None or want_rule in {x.rule for x in r.errors})
+    check(name + (" -> %s" % want_rule if want_rule else ""), ok, [str(x) for x in r.problems][:4])
     return r
 
 
@@ -113,7 +113,7 @@ def late_doctype(n, d):
 run("DOCTYPE after 6 KB in a sub-model", tamper(late_doctype, "late_doctype.3mf"), "G6")
 
 # R33: a version number is not an IP address
-r = validate.validate(tamper(cfg_edit(jset("version", "99.0.0.0")), "ver.3mf"), mode="strict", privacy=True)
+r = validate.validate(tamper(cfg_edit(jset("version", "99.0.0.0")), "ver.3mf"), privacy=True)
 check("version 99.0.0.0 is not reported as an IP", not [f for f in r.findings if "IP address" in f.msg], [str(x) for x in r.findings][:3])
 # R27/R30: Unicode digits are not slot numbers
 def arabic_digit(n, d):
@@ -149,9 +149,9 @@ def low_ratio_bomb():
 p = low_ratio_bomb()
 ratio = [i.file_size / i.compress_size for i in zipfile.ZipFile(p).infolist() if i.filename.startswith("3D/Objects/")][0]
 t0 = time.time()
-r = validate.validate(p, mode="strict", privacy=True)
+r = validate.validate(p, privacy=True)
 dt = time.time() - t0
-check("low-ratio sub-model bomb (%.0f:1) stops at G4" % ratio, "G4" in [f.rule for f in r.errors] and 100 < ratio < 1000, [str(f)[:80] for f in r.findings][:3])
+check("low-ratio sub-model bomb (%.0f:1) stops at G4" % ratio, "G4" in [f.rule for f in r.problems] and 100 < ratio < 1000, [str(f)[:80] for f in r.findings][:3])
 check("low-ratio sub-model bomb: nothing else runs after G4 (only G4 findings)", {f.rule for f in r.findings} == {"G4"}, sorted({f.rule for f in r.findings}))
 check("low-ratio sub-model bomb is refused in under 2 s (%.2f s)" % dt, dt < 2.0)
 opened = []
@@ -165,7 +165,7 @@ def _spy(self, name, *a, **k):
 
 zipfile.ZipFile.open = _spy
 try:
-    validate.validate(p, mode="strict", privacy=True)
+    validate.validate(p, privacy=True)
 finally:
     zipfile.ZipFile.open = _real_open
 check("after G4 no entry of the archive is opened (stop, not just report)", opened == [], opened[:5])

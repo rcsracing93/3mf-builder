@@ -126,7 +126,7 @@ if out:
             if isinstance(v, list) and len(v) == w and k not in ("filament_extruder_variant", "filament_self_index"):
                 c[k] = v[:1]
         c["filament_extruder_variant"], c["filament_self_index"] = ["Direct Drive TPU285"], ["1"]
-    r7 = [f.msg for f in validate(rewrite(out, os.path.join(tmp, "tpu.3mf"), tpu_only), "strict").errors if f.rule == "R7"]
+    r7 = [f.msg for f in validate(rewrite(out, os.path.join(tmp, "tpu.3mf"), tpu_only)).errors if f.rule == "R7"]
     check("(2) validator H3C 0.4, filament 1 with only Direct Drive TPU285: R7 says it lacks the variant the printer prints with",
           any("do not include the one the printer prints with" in m for m in r7), r7)
 else:
@@ -150,8 +150,8 @@ check("(4) H2D 0.4 without default_nozzle_volume_type: extruder_nozzle_stats has
 X1C = "Bambu Lab X1 Carbon 0.4 nozzle"
 GEN = "Generic PLA"                                              # one variant, made for the X1 Carbon
 e, cfg, out = build(load_job(job_file(X1C, [(pla(X1C), {"filament_flow_ratio": "0.95"}), (GEN, None)])))
-rep = validate(out, "strict") if out else None
-r3 = [f.msg for f in rep.errors if f.rule == "R3"] if out else [e]
+rep = validate(out) if out else None
+r3 = [f.msg for f in rep.problems if f.rule == "R3"] if out else [e]
 check("(1) X1 Carbon 0.4, PLA Basic (2 variants) with flow ratio 0.95 + %s (1): self index 1,1,2, no R3, R3 checked" % GEN,
       out and cfg["filament_self_index"] == ["1", "1", "2"] and not r3 and not [w for w in rep.warnings if "R3" in w.msg], r3)
 e, cfg, out = build(load_job(job_file(X1C, [(pla(X1C), None), (GEN, {"filament_flow_ratio": "0.95"})])))
@@ -159,10 +159,10 @@ if out:
     def unlist(c):
         dl = c["different_settings_to_system"]
         dl[2] = ";".join(k for k in dl[2].split(";") if k and k != "filament_flow_ratio")
-    rep = validate(rewrite(out, os.path.join(tmp, "r3.3mf"), unlist), "strict")
-    r3 = [f.msg for f in rep.errors if f.rule == "R3"]
+    rep = validate(rewrite(out, os.path.join(tmp, "r3.3mf"), unlist))
+    r3 = [f.msg for f in rep.problems if f.rule == "R3"]
     check("(1) X1 Carbon 0.4, filament 2's flow ratio 0.95 not in its different_settings_to_system entry: R3 names filament 2",
-          any("filament_flow_ratio (filament 2)" in m for m in r3), (r3, ["%s %s" % (f.rule, f.msg[:150]) for f in rep.errors + rep.warnings]))
+          any("filament_flow_ratio (filament 2)" in m for m in r3), (r3, ["%s %s" % (f.rule, f.msg[:150]) for f in rep.problems]))
 else:
     check("(1) X1 Carbon 0.4 PLA Basic + Generic PLA builds", False, e)
 

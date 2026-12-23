@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Validate a Bambu Studio project 3MF.
-Usage: validate_bambu_3mf.py FILE.3mf [--json] [--strict] [--privacy] [--profiles DIR]      (flags may come before or after the file)
-  default   errors only for what Studio rejects or misreads; what Studio changes on load or keeps is a warning;
-            what only differs from Studio's own form is not reported; limits of this tool are notes
-  --strict  every class except PRIVACY and TOOL is an error (the v1.0 behaviour)
+Usage: validate_bambu_3mf.py FILE.3mf [--json] [--privacy] [--profiles DIR]      (flags may come before or after the file)
+  error     Studio rejects the file or misreads it
+  warning   Studio changes the value when it loads the file, the print may differ, or a check did not run
+  note      a limit of this tool
   --privacy also scan for personal data (reported as warnings; never changes the exit code)
   --profiles DIR  the system presets to compare with (default: your installed Studio's, else the bundled copy)
-  --json    print one JSON object: {"mode", "studio_version", "tables_applied", "findings": [...]}
-Exit 0 = no errors, 1 = errors found, 2 = usage. Every finding names its rule (R1-R40) or guard (G1-G6)."""
+  --json    print one JSON object: {"studio_version", "tables_applied", "findings": [...]}
+Exit 0 = no errors, 1 = errors found, 2 = usage. Every finding names its rule (R1-R43, S1) or guard (G1-G6)."""
 import json
 import os
 import sys
@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bambu3mf import profiles, validate    # noqa: E402
 
-FLAGS = ("--json", "--strict", "--privacy")
+FLAGS = ("--json", "--privacy")
 
 
 def main(argv):
@@ -30,7 +30,7 @@ def main(argv):
     bad = [a for a in flags if a not in FLAGS]
     if bad or len(files) != 1:
         print(("unknown flag %s\n" % bad[0] if bad else "need exactly one file\n") + __doc__.strip(), file=sys.stderr); return 2
-    rep = validate.validate(files[0], mode="strict" if "--strict" in flags else "default", privacy="--privacy" in flags)
+    rep = validate.validate(files[0], privacy="--privacy" in flags)
     if "--json" in flags:
         print(json.dumps(rep.as_dict(), indent=2))
     else:

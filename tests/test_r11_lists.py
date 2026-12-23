@@ -39,8 +39,8 @@ def variant(name, fn):
     return p
 
 
-def r11(p, mode="strict"):
-    return [f for f in validate.validate(p, mode=mode).findings if f.rule == "R11"]
+def r11(p):
+    return [f for f in validate.validate(p).findings if f.rule == "R11"]
 
 
 check("both lists present: no R11", not r11(LISTS))
@@ -52,7 +52,6 @@ got = r11(variant("shortig", lambda c: c.__setitem__("inherits_group", c["inheri
 check("inherits_group one entry short: R11 (length checked when present)", len(got) == 1 and "n + 2" in got[0].msg, [str(f)[:100] for f in got])
 got = r11(variant("shortdl", lambda c: c.__setitem__("different_settings_to_system", c["different_settings_to_system"] + [""])))
 check("different_settings_to_system one entry long: R11", len(got) == 1, [str(f)[:100] for f in got])
-check("default mode: absent list is not even a warning", not r11(variant("noig2", lambda c: c.pop("inherits_group")), "default"))
 
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

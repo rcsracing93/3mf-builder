@@ -26,20 +26,20 @@ try:
         return p
 
     twot = os.path.join(tmp, "twot.3mf"); package.build(load_job(os.path.join(H, "jobs", "four_color_tower_282.toml")), twot)
-    check("built file passes", validate.validate(two, mode="strict", privacy=True).ok, [str(x) for x in validate.validate(two, mode="strict", privacy=True).errors])
+    check("built file passes", validate.validate(two, privacy=True).ok, [str(x) for x in validate.validate(two, privacy=True).problems])
     # R37: move the cube onto the tower (tower sits near x 165..206, y 199..240)
     p = tamper(twot, lambda n, d: re.sub(rb'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 )[^ ]+ [^ ]+ ', rb'\g<1>180 220 ', d) if n == "3D/3dmodel.model" else d, "over.3mf")
-    r = validate.validate(p, mode="strict", privacy=True)
-    check("R37 part on tower is caught", "R37" in r.rules_failed(), [str(x) for x in r.findings])
+    r = validate.validate(p, privacy=True)
+    check("R37 part on tower is caught", "R37" in r.rules_found(), [str(x) for x in r.findings])
     # R37: tower pushed off the bed
     def tower_off(n, d):
         if n != "Metadata/project_settings.config": return d
         return re.sub(rb'("wipe_tower_x": \[\s*")[^"]+', rb'\g<1>250', d)
     p = tamper(twot, tower_off, "off.3mf")
-    check("R37 tower off the bed is caught", "R37" in validate.validate(p, mode="strict", privacy=True).rules_failed())
+    check("R37 tower off the bed is caught", "R37" in validate.validate(p, privacy=True).rules_found())
     # R37 does not fire for one filament (no tower)
     one = os.path.join(tmp, "one.3mf"); package.build(load_job(os.path.join(H, "jobs", "tower.toml")), one)
-    check("single filament: no R37", "R37" not in [f.rule for f in validate.validate(one, mode="strict", privacy=True).findings])
+    check("single filament: no R37", "R37" not in [f.rule for f in validate.validate(one, privacy=True).findings])
     # R37 with a big part that cannot avoid the tower: builder must refuse
     big = os.path.join(tmp, "big.toml")
     src = open(os.path.join(H, "jobs", "four_color_282.toml")).read().replace('mesh = "../data/cube20.stl"', 'mesh = "%s"' % os.path.join(H, "data", "cube20.stl"))
@@ -51,23 +51,27 @@ try:
         ok = "R37" in str(getattr(e, "problems", e))
     check("builder refuses a part on the tower (R37)", ok)
 
+    def errs(path):
+        return {x.rule for x in validate.validate(path, privacy=True).errors}
+
     # guards
-    check("not a zip", "G1" in validate.validate(io.BytesIO(b"hello"), mode="strict", privacy=True).rules_failed())
+    check("not a zip", "G1" in errs(io.BytesIO(b"hello")))
     p = tamper(two, lambda n, d: b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><config>&a;</config>' if n == "Metadata/model_settings.config" else d, "xxe.3mf")
-    check("DOCTYPE refused (G6)", "G6" in validate.validate(p, mode="strict", privacy=True).rules_failed())
+    check("DOCTYPE refused (G6)", "G6" in errs(p))
     bomb = os.path.join(tmp, "bomb.3mf")
     with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as zo:
         zo.writestr("Metadata/project_settings.config", b"0" * (200 * 1024 ** 2))
-    r = validate.validate(bomb, mode="strict", privacy=True)
-    check("compression ratio / size guard (G4/G5)", {"G4", "G5"} & set(r.rules_failed()), r.rules_failed())
+    check("compression ratio / guard (G4)", "G4" in errs(bomb), errs(bomb))
     trav = os.path.join(tmp, "trav.3mf")
     with zipfile.ZipFile(trav, "w") as zo:
         zo.writestr("../evil.txt", b"x"); zo.writestr("/abs.txt", b"x"); zo.writestr("a\\b.txt", b"x")
-    check("path tricks refused (G3)", "G3" in validate.validate(trav, mode="strict", privacy=True).rules_failed())
+    check("path tricks refused (G3)", "G3" in errs(trav))
     # Studio's real save: only a warning for the stale tower position
-    for sv in ("282", "291"):                              # older than the bundled tables: warnings only, also in strict mode
-        real = validate.validate(os.path.join(H, "data", "four-color-autocalc-%s.3mf" % sv), mode="strict", privacy=True)
+    for sv in ("282", "291"):                              # older than the bundled tables: warnings only
+        real = validate.validate(os.path.join(H, "data", "four-color-autocalc-%s.3mf" % sv), privacy=True)
         check("real Studio save %s: no errors, the tables were applied" % sv, real.ok and real.tables_applied, [str(x) for x in real.errors])
+        kinds = {x.rule for x in real.warnings}
+        check("real Studio save %s: warnings only for what differs between the versions" % sv, kinds <= {"R3", "R13", "R15", "R16", "R33", "R37", "S1"}, kinds)
 
     # ---- teeth: project_settings rules (each mutation must trip exactly its rule) ----
     import json
@@ -94,15 +98,17 @@ try:
         "R15": lambda c: c.__setitem__("name", "x"),
     }
     for rule, fn in teeth.items():
-        got = validate.validate(mut(fn, "t_" + rule), mode="strict", privacy=True).rules_failed()
-        check("teeth %s caught" % rule, rule in got, got)
-    check("builder output has no findings at all", validate.validate(two, mode="strict", privacy=True).findings == [], [str(x) for x in validate.validate(two, mode="strict", privacy=True).findings])
+        rep = validate.validate(mut(fn, "t_" + rule), privacy=True)
+        level = "warning" if rule in ("R3", "R5", "R6", "R13", "R35") else "error"
+        got = [(x.rule, x.level) for x in rep.findings]
+        check("teeth %s caught (%s)" % (rule, level), (rule, level) in got, got)
+    check("builder output has no findings at all", validate.validate(two, privacy=True).findings == [], [str(x) for x in validate.validate(two, privacy=True).findings])
 
     # ---- teeth: package rules. Built files are the base; each mutation must trip its rule ----
     base = os.path.join(tmp, "base.3mf"); package.build(load_job(os.path.join(H, "jobs", "four_color_282.toml")), base)
     towerf = os.path.join(tmp, "tower.3mf"); package.build(load_job(os.path.join(H, "jobs", "tower.toml")), towerf)
-    check("base files have no findings", validate.validate(base, mode="strict", privacy=True).findings == [] and validate.validate(towerf, mode="strict", privacy=True).findings == [],
-          [str(x) for x in validate.validate(base, mode="strict", privacy=True).findings + validate.validate(towerf, mode="strict", privacy=True).findings])
+    check("base files have no findings", validate.validate(base, privacy=True).findings == [] and validate.validate(towerf, privacy=True).findings == [],
+          [str(x) for x in validate.validate(base, privacy=True).findings + validate.validate(towerf, privacy=True).findings])
     def ed(entry, old, new, count=1, regex=False):
         def f(n, d):
             if n != entry: return d
@@ -130,14 +136,16 @@ try:
         "R32 above": (towerf, ed("Metadata/custom_gcode_per_layer.xml", b'top_z="16"', b'top_z="40"')),
     }
     for rule, (f0, fn) in pk.items():
-        got = validate.validate(tamper(f0, fn, "p_" + rule.replace(" ", "_") + ".3mf"), mode="strict", privacy=True).rules_failed()
-        check("teeth %s caught" % rule, rule.split()[0] in got, got)
+        got = validate.validate(tamper(f0, fn, "p_" + rule.replace(" ", "_") + ".3mf"), privacy=True).findings
+        got = [(x.rule, x.level) for x in got]
+        level = "warning" if rule in ("R21", "R24") else "error"
+        check("teeth %s caught (%s)" % (rule, level), (rule.split()[0], level) in got, got)
     # R34: archive order
     zin = zipfile.ZipFile(base); order = zin.namelist(); order.remove("Metadata/filament_sequence.json"); order.insert(order.index("Metadata/model_settings.config"), "Metadata/filament_sequence.json")
     p34 = os.path.join(tmp, "p34.3mf")
     with zipfile.ZipFile(p34, "w") as zo:
         for nme in order: zo.writestr(nme, zin.read(nme))
-    check("teeth R34 caught", "R34" in validate.validate(p34, mode="strict", privacy=True).rules_failed())
+    check("teeth R34 caught", "R34" in errs(p34))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failed" % len(fails) if fails else "\nall passed")

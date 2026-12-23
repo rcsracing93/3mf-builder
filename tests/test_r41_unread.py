@@ -162,11 +162,11 @@ if good:
         sg = json.loads(zi.read("Metadata/project_settings.config").decode())["machine_start_gcode"]
     sg = sg[0] if isinstance(sg, list) else sg
     check("(c) validator: the built file carries the changed start G-code", BACK_GOES_ON[1] in sg)
-    rep = validate.validate(good, mode="strict")
+    rep = validate.validate(good)
     f41 = [x for x in rep.findings if x.rule == "R41"]
     check("(c) validator X1E 0.2, back-right line unread, the part on it: no R41 error, one R41 warning with the builder's text",
           not [x for x in f41 if x.level == "error"] and [x.msg for x in f41 if x.level == "warning"] == [WARN], [str(x) for x in f41])
-    rep = validate.validate(moved(good, 128.0, 15.0), mode="strict")
+    rep = validate.validate(moved(good, 128.0, 15.0))
     f41 = [x for x in rep.findings if x.rule == "R41"]
     check("(c) validator X1E 0.2, back-right line unread, the part moved to y 5..25: R41 error on the load line, and the warning",
           len([x for x in f41 if x.level == "error" and "nozzle load line" in x.msg]) == 1 and WARN in [x.msg for x in f41 if x.level == "warning"],

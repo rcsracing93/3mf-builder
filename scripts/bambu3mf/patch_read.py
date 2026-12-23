@@ -1,7 +1,7 @@
 """Patch input: open the 3MF to patch, apply the guards, read only the small entries.
 
 Order : G1-G6 limits before any read; Application and version guards; nozzle count; entries the patch
-needs; input validation in default mode (any error refuses). Mesh models and pictures are never parsed here.
+needs; input validation (any error refuses). Mesh models and pictures are never parsed here.
 """
 import json
 import re

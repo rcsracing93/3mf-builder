@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
             rb = run(os.path.join(R, "scripts", "build_bambu_3mf.py"), jb, "--out", b, "--no-summary")
         finally:
             os.remove(ja); os.remove(jb)
-        v = run(os.path.join(R, "scripts", "validate_bambu_3mf.py"), b, "--strict") if rb.returncode == 0 and os.path.exists(b) else None
+        v = run(os.path.join(R, "scripts", "validate_bambu_3mf.py"), b) if rb.returncode == 0 and os.path.exists(b) else None
         return ver, ex, a, b, ra, rb, v
 
     pairs = [(ver, ex) for ver in VERS for ex in examples if needs(os.path.join(ROOT, "examples", ex), ver)]
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
         name = "%s %s" % (ex, ver)
         check("%s builds from release" % name, ra.returncode == 0 and rb.returncode == 0, ra.stderr + rb.stderr + rb.stdout)
         if v is not None:
-            check("%s strict validation (release)" % name, v.returncode == 0, v.stdout + v.stderr)
+            check("%s validation (release): no error, no warning" % name, "0 error(s), 0 warning(s)" in v.stdout, v.stdout + v.stderr)
             check("%s same bytes as repo build" % name, ra.returncode == 0 and open(a, "rb").read() == open(b, "rb").read())
 
     # patch mode from the release, per version: the input is the repo build of colors_4 for that version
@@ -79,14 +79,14 @@ with tempfile.TemporaryDirectory() as tmp:
             with open(pj, "w") as fh:
                 fh.write('patch = "%s"\noutput = "%s"\n[settings]\nwall_loops = 4\n' % (src, out))
             res.append((run(os.path.join(tree, "scripts", "build_bambu_3mf.py"), pj, "--no-summary"), out))
-        v = run(os.path.join(R, "scripts", "validate_bambu_3mf.py"), res[1][1], "--strict") if os.path.exists(res[1][1]) else None
+        v = run(os.path.join(R, "scripts", "validate_bambu_3mf.py"), res[1][1]) if os.path.exists(res[1][1]) else None
         return ver, res, v
 
     for ver, ((ra, a), (rb, b)), v in pool.run(patch_pair, VERS, N):
         check("patch %s runs from the release and from the repo" % ver, ra.returncode == 0 and rb.returncode == 0 and os.path.exists(b),
               (ra.stdout + ra.stderr + rb.stdout + rb.stderr)[-600:])
         if v is not None:
-            check("patch %s strict validation (release)" % ver, v.returncode == 0, v.stdout + v.stderr)
+            check("patch %s validation (release): no error, no warning" % ver, "0 error(s), 0 warning(s)" in v.stdout, v.stdout + v.stderr)
             check("patch %s same bytes as the repo patch" % ver, os.path.exists(a) and open(a, "rb").read() == open(b, "rb").read())
 
     for kind in ("printer", "process", "filament"):

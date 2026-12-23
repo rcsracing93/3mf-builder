@@ -42,7 +42,7 @@ open(jp, "w").write('studio = "%s"\noutput = "up.3mf"\nprinter = "Bambu Lab P1S 
                         a.version, FIL_PARENT, os.path.join(ROOT, "examples", "data", "slab1.stl"), os.path.join(ROOT, "examples", "data", "slab2.stl")))
 job = load_job(jp, user_presets=os.path.join(tmp, "BambuStudio"))
 s = package.build(job)
-check("built file validates, 0 errors", not validate.validate(s.path, mode="strict").errors)
+check("built file validates, 0 errors", not validate.validate(s.path).problems)
 out = os.path.join(tmp, "out")
 os.makedirs(out)
 rc, log, secs = SS.run_studio(a.studio_dir, ["--debug", "2", "--slice", "0", "--outputdir", out, s.path], tmp)

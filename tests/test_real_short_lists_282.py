@@ -30,7 +30,7 @@ if leaks:
 if r5(cfg):
     fails.append("R5 flags the real short lists: %s" % [f.msg for f in r5(cfg)][:3])
 # teeth: an eager list that is too short must still be flagged, and a lazy one that is too long too
-bad = dict(cfg, filament_mixed_gradient=["0"])
+bad = dict(cfg, filament_mixed_gradient=["1"])          # ["0"] is what Studio itself fills in: not reported
 if not r5(bad):
     fails.append("R5 no longer flags a short filament_mixed_gradient")
 bad = dict(cfg, filament_mixed_components=["", "", ""])
@@ -41,7 +41,7 @@ if not r5(bad):
     fails.append("R5 no longer flags an empty lazy list")
 p = os.environ.get("REAL_3MF_PRIVATE")
 if p and os.path.exists(p):
-    rep = validate.validate(p, mode="strict", privacy=True)
+    rep = validate.validate(p, privacy=True)
     other = [f for f in rep.findings if f.level == "error" and f.rule != "R33"]
     if other:
         fails.append("full file: %s" % [(f.rule, f.msg[:80]) for f in other][:3])

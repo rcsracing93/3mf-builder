@@ -102,7 +102,7 @@ try:
     # 7. built files validate strict, with a count of what was measured
     for label, s in (("settings", build(text(top="[settings]\nseam_headroom = 20\n"), "v1")), ("object", so),
                      ("example", package.build(load_job(os.path.join(ROOT, "examples", "seam_headroom.toml")), os.path.join(tmp, "ex.3mf")))):
-        rep = validate.validate(s.path, mode="strict")
+        rep = validate.validate(s.path)
         check("%s file validates strict (0 findings)" % label, not rep.findings, [str(f) for f in rep.findings])
     ex = project(os.path.join(tmp, "ex.3mf"))
     check("example sets 20 (not the preset's 10)", ex.get("seam_embedded_headroom") == "20")
@@ -121,7 +121,7 @@ try:
                 check("test file: part override was added", t2 != t)
                 data = t2.encode()
             out.writestr(info, data)
-    rep = validate.validate(patched, mode="strict")
+    rep = validate.validate(patched)
     check("validator reports an object setting on a part", any("object setting" in f.msg for f in rep.findings), [str(f) for f in rep.findings])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

@@ -61,7 +61,7 @@ def skipped(src, change=None):
 
 
 def r3(path):
-    rep = validate(path, "strict")
+    rep = validate(path)
     return [f.msg for f in rep.findings if f.rule == "R3"], rep
 
 

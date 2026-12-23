@@ -74,9 +74,9 @@ def run(text, name=None, head=HEAD):
 
 
 def strict_clean(path):
-    """(True, "") when the strict validator has no error and no warning on the file."""
-    rep = validate.validate(path, mode="strict")
-    bad = [str(f) for f in rep.errors + rep.warnings]
+    """(True, "") when the validator has no error and no warning on the file."""
+    rep = validate.validate(path)
+    bad = [str(f) for f in rep.problems]
     return not bad, bad[:3]
 
 

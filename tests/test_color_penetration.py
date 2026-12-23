@@ -94,7 +94,7 @@ check("1 object: alias writes %s = 0 in the object config" % KEY, own.get(KEY) =
 check("1 object: the alias name itself is not written", ALIAS not in own)
 check("1 object: no part has the key", all(KEY not in p for p in parts.values()), parts)
 check("1 object: project value stays at the default 1", proj(f).get(KEY) == "1", proj(f).get(KEY))
-r = validate.validate(f, mode="strict")
+r = validate.validate(f)
 check("1 object: built file validates with 0 findings", len(r.findings) == 0, [x.msg for x in r.findings][:5])
 
 # 2. global setting
@@ -104,7 +104,7 @@ check("2 [settings]: project_settings.config has %s = 0" % KEY, cfg.get(KEY) == 
 check("2 [settings]: listed in different_settings_to_system", KEY in str(cfg.get("different_settings_to_system")), cfg.get("different_settings_to_system"))
 own, parts = object_meta(f)
 check("2 [settings]: the object config does not repeat it", KEY not in own)
-r = validate.validate(f, mode="strict")
+r = validate.validate(f)
 check("2 [settings]: built file validates with 0 findings", len(r.findings) == 0, [x.msg for x in r.findings][:5])
 
 # 3. part override (object true, one part false)
@@ -113,7 +113,7 @@ own, parts = object_meta(f)
 check("3 part: Body has %s = 0" % KEY, parts["Body"].get(KEY) == "0", parts["Body"])
 check("3 part: Inlay has no own value", KEY not in parts["Inlay"], parts["Inlay"])
 check("3 part: object keeps 1", own.get(KEY) == "1", own)
-r = validate.validate(f, mode="strict")
+r = validate.validate(f)
 check("3 part: built file validates with 0 findings", len(r.findings) == 0, [x.msg for x in r.findings][:5])
 
 # 4. refusals through the alias

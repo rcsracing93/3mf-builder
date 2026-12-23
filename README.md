@@ -180,7 +180,7 @@ redirects to the new one.
 
 ```
 python3 scripts/build_bambu_3mf.py examples/single_p1s.toml --out cube.3mf
-python3 scripts/validate_bambu_3mf.py cube.3mf            # add --strict (every class an error except PRIVACY, which stays a warning, SKIPPED, a warning, and TOOL, a note), --privacy (personal-data scan), --json
+python3 scripts/validate_bambu_3mf.py cube.3mf            # add --privacy (personal-data scan) or --json
 python3 scripts/build_bambu_3mf.py --list filament --printer "Bambu Lab P1S 0.4 nozzle" --match PETG
 ```
 

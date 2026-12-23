@@ -99,17 +99,17 @@ c_("R1 Application with trailing text", "R1", GOOD, {M3: rewrite_str("BambuStudi
 c_("R1 Application without a version", "R1", GOOD, {M3: rewrite_str("BambuStudio-02.09.02.62<", "BambuStudio-<")})
 c_("R1 Application with a prefix", "R1", GOOD, {M3: rewrite_str(">BambuStudio-02", ">Xx BambuStudio-02")})
 # R3 diff lists: filament and printer paths
-c_("R3 filament override not listed in any slot", "R3", LISTS, {PS: cfg(lambda c: c["filament_max_volumetric_speed"].__setitem__(0, "3"))})
+c_("R3 filament override not listed in any slot", "R3", LISTS, {PS: cfg(lambda c: c["filament_max_volumetric_speed"].__setitem__(0, "3"))}, level="warning")
 c_("R3 filament override listed only in the other slot", "R3", LISTS, {PS: cfg(lambda c: (c["filament_max_volumetric_speed"].__setitem__(0, "3"),
-    c["different_settings_to_system"].__setitem__(2, "filament_max_volumetric_speed")))})
-c_("R3 printer override not listed", "R3", LISTS, {PS: cfg(lambda c: c.__setitem__("retract_length_toolchange", ["9"]))})
-c_("R3 process override not listed", "R3", LISTS, {PS: cfg(lambda c: c["different_settings_to_system"].__setitem__(0, "wall_loops"))})
+    c["different_settings_to_system"].__setitem__(2, "filament_max_volumetric_speed")))}, level="warning")
+c_("R3 printer override not listed", "R3", LISTS, {PS: cfg(lambda c: c.__setitem__("retract_length_toolchange", ["9"]))}, level="warning")
+c_("R3 process override not listed", "R3", LISTS, {PS: cfg(lambda c: c["different_settings_to_system"].__setitem__(0, "wall_loops"))}, level="warning")
 # R5 / R6 / R8 list lengths
 c_("R5 filament_settings_id one entry short", "R5", GOOD, {PS: short("filament_settings_id")})
-c_("R5 per-filament list one entry short", "R5", GOOD, {PS: short("filament_type")})
-c_("R6 variant list one entry short", "R6", GOOD, {PS: short("nozzle_temperature")})
-c_("R8 print/printer variant list too short", "R8", GOOD, {PS: setk("bridge_speed", ["50", "50", "50"])})
-c_("R8 print/printer variant list too long", "R8", GOOD, {PS: setk("bridge_speed", ["50"] * 5)})
+c_("R5 per-filament list one entry short", "R5", GOOD, {PS: short("filament_type")}, level="warning")
+c_("R6 variant list one entry short", "R6", GOOD, {PS: short("nozzle_temperature")}, level="warning")
+c_("R8 print/printer variant list too short", "R8", GOOD, {PS: setk("bridge_speed", ["50", "50", "50"])}, level="warning")
+c_("R8 print/printer variant list too long", "R8", GOOD, {PS: setk("bridge_speed", ["50"] * 5)}, level="warning")
 # R9 printer identity
 c_("R9 printer_model not a Bambu printer", "R9", GOOD, {PS: setk("printer_model", "Prusa MK4")})
 c_("R9 printer_model of another Studio version table", "R9", GOOD, {PS: cfg(lambda c: (c.__setitem__("printer_model", "Prusa MK4"), c.__setitem__("version", "99.0.0.0")))})
@@ -131,7 +131,7 @@ c_("R14 flush_volumes_vector of the wrong size", "R14", GOOD, {PS: short("flush_
 c_("R14 flush_multiplier of the wrong size", "R14", GOOD, {PS: setk("flush_multiplier", ["1", "1"])})
 # R15 full config
 c_("R15 config is not an object", "R15", GOOD, {PS: lambda b: b"[1, 2, 3]"})
-c_("R15 a setting missing from the flattened config", "R15", GOOD, {PS: cfg(lambda c: c.pop("wall_loops"))})
+c_("R15 a setting missing from the flattened config", "R15", GOOD, {PS: cfg(lambda c: c.pop("wall_loops"))}, level="warning")
 # R16 values
 c_("R16 value out of range", "R16", GOOD, {PS: setk("sparse_infill_density", "250%")})
 c_("R16 enum value not allowed", "R16", GOOD, {PS: setk("sparse_infill_pattern", "not_a_pattern")})
@@ -141,14 +141,11 @@ c_("R16 a bad entry past the first slot of a list", "R16", GOOD, {PS: cfg(lambda
 c_("R17 bed type not of this version", "R17", GOOD, {PS: setk("curr_bed_type", "Gold Plate")})
 c_("R17 wipe_tower_x not one per plate", "R17", GOOD, {PS: setk("wipe_tower_x", ["165", "165"])})
 c_("R17 wipe_tower_y not one per plate", "R17", GOOD, {PS: setk("wipe_tower_y", [])})
-# R22 UUID scheme (warnings)
-c_("R22 object UUID not Studio's scheme", "R22", GOOD, {M3: sub(r'(<object id="2" p:UUID=")[^"]+', r"\g<1>11111111-2222-3333-4444-555555555555")}, level="warning")
-c_("R22 component UUID not Studio's scheme", "R22", GOOD, {M3: sub(r'(<component [^>]*p:UUID=")[^"]+', r"\g<1>11111111-2222-3333-4444-555555555555")}, level="warning")
-c_("R22 mesh UUID not Studio's scheme", "R22", GOOD, {OBJ: sub(r'(<object id="1" p:UUID=")[^"]+', r"\g<1>11111111-2222-3333-4444-555555555555")}, level="warning")
+# R22 object ids
 c_("R22 object ids repeated", "R22", GOOD, {M3: sub(r"(  <object id=\"2\".*?</object>\n)", r"\1\1", flags=re.S)})
 # R23 build items
 c_("R23 object partly outside the plate", "R23", GOOD, {M3: sub(r'(transform="1 0 0 0 1 0 0 0 1 )[^ ]+ ', r"\g<1>500 ", flags=0)})
-c_("R23 object below the plate", "R23", GOOD, {M3: sub(r'(transform="1 0 0 0 1 0 0 0 1 128 128 )[^"]+', r"\g<1>5")})
+c_("R23 object below the plate", "R23", GOOD, {M3: sub(r'(transform="1 0 0 0 1 0 0 0 1 128 128 )[^"]+', r"\g<1>5")}, level="warning")
 c_("R23 build item without printable", "R23", GOOD, {M3: rewrite_str(' printable="1"', "")})
 c_("R23 build item of a missing object", "R23", GOOD, {M3: rewrite_str('<item objectid="2"', '<item objectid="9"')})
 # R24 meshes
@@ -156,7 +153,7 @@ c_("R24 mesh without triangles", "R24", GOOD, {OBJ: sub(r"<triangles>.*</triangl
 c_("R24 triangle index past the vertex list", "R24", GOOD, {OBJ: sub(r'v1="\d+"', 'v1="9999"')})
 c_("R24 inside-out mesh", "R24", GOOD, {OBJ: sub(r'(<triangle v1=")(\d+)(" v2=")(\d+)(")', r"\g<1>\4\3\2\5", count=0)})
 c_("R24 mesh type does not fit the part subtype", "R24", GOOD, {OBJ: rewrite_str('type="model"', 'type="other"')})
-c_("R24 open surface (one triangle dropped)", "R24", GOOD, {OBJ: sub(r"<triangle [^>]*/>\s*", "", count=1)})
+c_("R24 open surface (one triangle dropped)", "R24", GOOD, {OBJ: sub(r"<triangle [^>]*/>\s*", "", count=1)}, level="warning")
 c_("R24 NaN coordinate", "R24", GOOD, {OBJ: sub(r'x="-10"', 'x="nan"')})
 # R27 extruder slots
 c_("R27 object extruder not a slot", "R27", GOOD, {MS: sub(r'(<object id="2">\s*<metadata key="name" value="Cube"/>\s*<metadata key="extruder" value=")1', r"\g<1>9")})
@@ -230,7 +227,7 @@ CASES.append(("G2 more entries than the limit", "G2", "error", lambda: zip_with(
 # G2 boundary: exactly the limit is allowed
 _n = len(good_entries())
 _p = zip_with(good_entries() + [("Metadata/f%d.txt" % i, b"") for i in range(validate.MAX_ENTRIES - _n)], "limit.3mf")
-check("G2 exactly %d entries is not refused" % validate.MAX_ENTRIES, "G2" not in [f.rule for f in validate.validate(_p, mode="strict", privacy=True).findings])
+check("G2 exactly %d entries is not refused" % validate.MAX_ENTRIES, "G2" not in [f.rule for f in validate.validate(_p, privacy=True).findings])
 # G3
 CASES.append(("G3 entry name with ..", "G3", "error", lambda: zip_with(good_entries() + [("a/../b.txt", b"x")], "dots.3mf")))
 CASES.append(("G3 absolute entry name", "G3", "error", lambda: zip_with(good_entries() + [("/etc/x.txt", b"x")], "abs.3mf")))
@@ -252,7 +249,7 @@ def _bytes(b, name):
 
 
 def fired(path, rule, level):
-    r = validate.validate(path, mode="strict", privacy=True)
+    r = validate.validate(path, privacy=True)
     hit = [f for f in r.findings if f.rule == rule and (level == "any" or f.level == level)]
     return bool(hit), r
 
@@ -267,7 +264,7 @@ def _long(k):
     return cfg(lambda c: c.__setitem__(k, c[k] + [c[k][-1]]))
 c_("R4 filament_colour entry too short (#12345)", "R4", GOOD, {PS: cfg(lambda c: c["filament_colour"].__setitem__(0, "#12345"))})
 c_("R5 filament_settings_id one entry too long", "R5", GOOD, {PS: _long("filament_settings_id")})
-c_("R5 per-filament list one entry too long", "R5", GOOD, {PS: _long("filament_type")})
+c_("R5 per-filament list one entry too long", "R5", GOOD, {PS: _long("filament_type")}, level="warning")
 c_("R12 filament_ids one entry too long", "R12", GOOD, {PS: _long("filament_ids")})
 c_("R14 flush_volumes_vector one entry too long", "R14", GOOD, {PS: _long("flush_volumes_vector")})
 c_("R16 value below the minimum", "R16", GOOD, {PS: setk("wall_loops", "-1")})
@@ -287,7 +284,7 @@ _y = (_tb[1] + _tb[3]) / 2
 c_("R37 part 0.5 mm into the tower", "R37", GOODT, {M3: sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 )[^ ]+ [^ ]+ ', r"\g<1>%.3f %.3f " % (_x, _y))})
 _w0 = wipetower.estimate_size(_c, 1, 20.0)[0]                  # the plate prints with one filament; Studio sizes the tower for that
 c_("R41 a part at Y 7.6 on the P1S (nozzle load line)", "R41", GOOD, {M3: sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 [^ ]+ )[^ ]+ ', r"\g<1>17.6 ")})
-c_("R37 saved tower 2 mm off the bed", "R37", GOODT, {PS: setk("wipe_tower_x", ["%.3f" % (256 + 2 - _w0)])})
+c_("R37 saved tower 2 mm off the bed", "R37", GOODT, {PS: setk("wipe_tower_x", ["%.3f" % (256 + 2 - _w0)])}, level="warning")
 # R39 bed temperature 0 for the plate type of the file (Cool Plate in GOOD), on a used filament
 c_("R39 bed temperature 0 on the selected plate", "R39", GOOD, {PS: setk("cool_plate_temp", ["0", "0", "0", "0"])})
 
@@ -296,14 +293,14 @@ _RG = "Metadata/layer_config_ranges.xml"
 def _rg(body):
     return ('<?xml version="1.0" encoding="utf-8"?>\n<objects>\n <object id="1">\n%s </object>\n</objects>\n' % body).encode()
 c_("R40 range without layer_height", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="2">\n   <option opt_key="extruder">0</option>\n  </range>\n'))])
-c_("R40 layer height above the nozzle limit", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="2">\n   <option opt_key="layer_height">0.5</option>\n  </range>\n'))])
+c_("R40 layer height above the nozzle limit", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="2">\n   <option opt_key="layer_height">0.5</option>\n  </range>\n'))], level="warning")
 c_("R40 overlapping ranges", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="3">\n   <option opt_key="layer_height">0.12</option>\n  </range>\n'
-                                                       '  <range min_z="2" max_z="4">\n   <option opt_key="layer_height">0.16</option>\n  </range>\n'))])
+                                                       '  <range min_z="2" max_z="4">\n   <option opt_key="layer_height">0.16</option>\n  </range>\n'))], level="warning")
 c_("R40 object id past the model", "R40", GOOD, extra=[(_RG, _rg('  <range min_z="0" max_z="2">\n   <option opt_key="layer_height">0.12</option>\n  </range>\n').replace(b'id="1"', b'id="9"'))])
 # R42 soft TPU with other used filaments on a one-nozzle printer; R43 a top gap that rounds on a plate with a prime tower (2.0.0-alpha.2)
 c_("R42 soft TPU with support in slot 2 (2 used filaments)", "R42", GOOD,
-   {PS: cfg(lambda c: c.update(filament_type=["TPU"] * 4, enable_support="1", support_filament="2"))})
-c_("R43 top support gap 0.24 with the prime tower on", "R43", GOODT, {PS: cfg(lambda c: c.update(enable_support="1", support_top_z_distance="0.24"))})
+   {PS: cfg(lambda c: c.update(filament_type=["TPU"] * 4, enable_support="1", support_filament="2"))}, level="warning")
+c_("R43 top support gap 0.24 with the prime tower on", "R43", GOODT, {PS: cfg(lambda c: c.update(enable_support="1", support_top_z_distance="0.24"))}, level="warning")
 
 
 for label, rule, level, build in CASES:
@@ -330,7 +327,7 @@ import base64  # noqa: E402
 block = base64.b64encode(os.urandom(3000))
 body = b'{"x": "' + block * (66 * 1024 ** 2 // len(block)) + b'"}'
 p = zip_with(good_entries(skip=(PS,)) + [(PS, body)], "g5.3mf")
-r = validate.validate(p, mode="strict", privacy=True)
+r = validate.validate(p, privacy=True)
 rules = [f.rule for f in r.errors]
 check("G5 entry above the size limit -> G5 (and not G4)", "G5" in rules and "G4" not in rules, rules)
 
@@ -356,24 +353,19 @@ check("R37 reserved box has the conservative size", abs((bx[2] - bx[0]) - w1) < 
 
 # ---- disabling a rule makes its cases fail --------------------------------------------------------------------------------
 RULES = sorted({c[1] for c in CASES} | {"G4", "G5", "R36", "R37"}, key=lambda r: (r[0], int(r[1:])))
-orig_err, orig_warn = validate.Report.err, validate.Report.warn
+orig = {k: getattr(validate.Report, k) for k in ("err", "warn", "note")}
 for rule in RULES:
     mine = [c for c in CASES if c[1] == rule]
     if not mine:
         continue
 
-    def off(self, r, where, msg, *a, _o=orig_err, **kw):
-        if r != rule:
-            _o(self, r, where, msg, *a, **kw)
-
-    def offw(self, r, where, msg, *a, _o=orig_warn, **kw):
-        if r != rule:
-            _o(self, r, where, msg, *a, **kw)
-    validate.Report.err, validate.Report.warn = off, offw
+    for k, fn in orig.items():
+        setattr(validate.Report, k, lambda self, r, *a, _o=fn, **kw: None if r == rule else _o(self, r, *a, **kw))
     try:
         still = [c[0] for c in mine if fired(c[3](), rule, c[2])[0]]
     finally:
-        validate.Report.err, validate.Report.warn = orig_err, orig_warn
+        for k, fn in orig.items():
+            setattr(validate.Report, k, fn)
     check("with %s disabled, its %d case(s) fail" % (rule, len(mine)), not still, still)
 
 # every rule the rule index promises has a case

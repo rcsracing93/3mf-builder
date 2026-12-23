@@ -8,8 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
 FILES = ["validate.py", "rules_config.py", "rules_package.py", "privacy.py"]
-TESTS = ["test_rule_teeth.py", "test_validate.py", "test_teeth.py", "test_hostile.py", "test_privacy.py", "test_skill.py", "test_nonsplit.py", "test_r37_tower.py", "test_r28_vectors.py", "test_r11_lists.py", "test_r16_versions.py", "test_r3_user_presets.py", "test_r5_unlisted.py", "test_r23_builditem.py", "test_modes.py"]
-CALL = re.compile(r"(\brep\.(?:err|warn)\(|\bself\.rep\.err\(|(?<![\w.])report\()")
+TESTS = ["test_rule_teeth.py", "test_validate.py", "test_teeth.py", "test_hostile.py", "test_privacy.py", "test_skill.py", "test_nonsplit.py", "test_r37_tower.py", "test_r28_vectors.py", "test_r11_lists.py", "test_r16_versions.py", "test_r3_user_presets.py", "test_r5_unlisted.py", "test_r23_builditem.py", "test_levels.py"]
+CALL = re.compile(r"(\brep\.(?:err|warn|note)\(|\bself\.rep\.err\(|(?<![\w.])report\()")
 
 
 def sites():

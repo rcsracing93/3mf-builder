@@ -114,10 +114,10 @@ for nz, settings, want in (("0.6", NOB, ("252.5", "252.5")), ("0.2", BRIM, ("247
     if not good:
         continue
     at = (245.0, 245.0) if settings is NOB else (240.0, 240.0)
-    f = [x.msg for x in validate.validate(moved(good, *at), mode="strict").errors if x.rule == "R41"]
+    f = [x.msg for x in validate.validate(moved(good, *at)).problems if x.rule == "R41"]
     check("(e) validator %s, the part moved to the corner %r: one R41 giving both conditions (y %s, x %s)" % ((printer, at) + want),
           len(f) == 1 and (BOTH % want) in f[0], f)
-    f = [x.msg for x in validate.validate(moved(good, 200.0, 245.0), mode="strict").errors if x.rule == "R41"]
+    f = [x.msg for x in validate.validate(moved(good, 200.0, 245.0)).problems if x.rule == "R41"]
     check("(e) validator %s, the part on the strip along X only: the back edge condition only" % printer,
           len(f) == 1 and "back edge is at y" in f[0] and "right edge is at x" not in f[0], f)
 

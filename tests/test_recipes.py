@@ -100,7 +100,7 @@ try:
                 measured[0] += 1
                 check("%s on %s: %s is in different_settings_to_system exactly when it differs from the preset" % (name, ver, k),
                       has_key_in_diff(cfg, k) == differs, (differs, cfg["different_settings_to_system"]))
-            rep = validate.validate(s.path, mode="strict")
+            rep = validate.validate(s.path)
             check("%s on %s: validates strict, 0 findings" % (name, ver), not rep.findings, [str(f) for f in rep.findings])
 
     # 2. the job wins: [settings] over a recipe key, with an alias and a real name

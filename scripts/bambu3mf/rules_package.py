@@ -6,10 +6,10 @@ import re
 import xml.etree.ElementTree as ET
 from array import array
 
-from . import modes, rules_config, wipetower
+from . import rules_config, wipetower
 from . import validate as V
 from .profiles import OBJECT_ONLY
-from .validate import NS, P_UUID, P_PATH, _floats, bed_rect, colum_count, LOGICAL_PLATE_GAP, MAX_TOTAL, instances
+from .validate import P_PATH, _floats, bed_rect, colum_count, LOGICAL_PLATE_GAP, MAX_TOTAL, instances
 
 
 def _digits(s):
@@ -25,14 +25,6 @@ BAD_NAME = re.compile(r'[<>:/\\?*"|]')
 SIG = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$", re.I)
 
 
-def _sig_digits(s):
-    m = re.match(r"^[-+]?(\d*)\.?(\d*)(?:e[-+]?\d+)?$", s.strip(), re.I)
-    if not m:
-        return None
-    digits = (m.group(1) + m.group(2)).lstrip("0")
-    return len(digits.rstrip("0")) if digits else 1
-
-
 ROOT_MODEL = "3D/3dmodel.model"
 
 
@@ -41,10 +33,8 @@ def _read_vertex(el, cur, path, rep):
     try:
         for a in ("x", "y", "z"):
             sv = el.get(a)
-            if _sig_digits(sv) is None:
+            if not SIG.match((sv or "").strip()):
                 raise ValueError
-            if _sig_digits(sv) > 9:
-                cur["over"] += 1
             cur["v"].append(float(sv))
     except (TypeError, ValueError):
         rep.err("R24", path, "a vertex has a missing or non-numeric coordinate")
@@ -53,8 +43,8 @@ def _read_vertex(el, cur, path, rep):
 
 
 def parse_model(pkg, path, rep, root=False):
-    """One streaming pass over one model file. Returns {"objects": {id: {uuid, type, v, t, over, comps, mesh}} in file order,
-    "items": [attribute dicts], "meta": [(name, text)], "attrs": root attributes, "uses_p": bool}, or None if the file cannot be read.
+    """One streaming pass over one model file. Returns {"objects": {id: {type, v, t, comps, mesh}} in file order,
+    "items": [attribute dicts], "meta": [(name, text)]}, or None if the file cannot be read.
     A component without p:path (or with p:path = the root model) refers to an object of the same model: path "".
     root=True: the file is the root model, which can hold meshes (the non-split form), so the vertex cap applies here."""
     from xml.parsers import expat
@@ -62,10 +52,9 @@ def parse_model(pkg, path, rep, root=False):
     if info.file_size > MAX_TOTAL:
         rep.err("G5", path, "entry is %.0f MiB; the limit for this file type is %.0f MiB" % (info.file_size / 1024 ** 2, MAX_TOTAL / 1024 ** 2))
         return None
-    out = {"objects": {}, "list": [], "items": [], "meta": [], "attrs": {}, "uses_p": False}
+    out = {"objects": {}, "list": [], "items": [], "meta": []}
     st = {"cur": None, "nv": 0, "text": None}
     stack = []
-    pns = "{%s}" % NS["p"]
 
     class _Stop(Exception):
         pass
@@ -78,16 +67,12 @@ def parse_model(pkg, path, rep, root=False):
         tag = rtag.rsplit("}", 1)[-1]
         if tag not in ("vertex", "triangle"):
             attrs = fix(attrs)
-        if not stack:
-            out["attrs"] = dict(attrs)
         stack.append(tag)
-        if tag not in ("vertex", "triangle") and any(k.startswith(pns) for k in attrs):
-            out["uses_p"] = True
         cur = st["cur"]
         if tag == "mesh" and cur is not None:
             cur["mesh"] = True
         if tag == "object":
-            cur = {"uuid": attrs.get(P_UUID), "type": attrs.get("type", "model"), "v": array("d"), "t": array("I"), "over": 0, "nv": 0,
+            cur = {"type": attrs.get("type", "model"), "v": array("d"), "t": array("I"), "nv": 0,
                    "comps": [], "mesh": False, "paint": wipetower.PaintAcc()}
             cur["id"] = attrs.get("id")
             out["objects"][cur["id"]] = cur
@@ -129,7 +114,7 @@ def parse_model(pkg, path, rep, root=False):
             raise _Stop()
         elif tag == "component" and cur is not None:
             cp = (attrs.get(P_PATH) or "").lstrip("/")
-            cur["comps"].append({"path": "" if (root and cp == path) else cp, "oid": attrs.get("objectid"), "uuid": attrs.get(P_UUID), "tf": attrs.get("transform")})
+            cur["comps"].append({"path": "" if (root and cp == path) else cp, "oid": attrs.get("objectid"), "tf": attrs.get("transform")})
         elif tag == "object":
             st["cur"] = None
         elif tag == "item":
@@ -176,7 +161,7 @@ def parse_model(pkg, path, rep, root=False):
 
 
 def parse_submodel(pkg, path, rep):
-    """{object id: {uuid, type, verts(array 'd'), tris(array 'I'), digits_over}} from one sub-model file."""
+    """{object id: mesh dict} from one sub-model file."""
     m = parse_model(pkg, path, rep)
     return {} if m is None else m["objects"]
 
@@ -189,7 +174,7 @@ def root_model(pkg, rep):
 
 
 def root_wrappers(rm):
-    """The buildable objects of the root model: [{id, uuid, comps}]. A mesh object that a component refers to is a mesh object, not a
+    """The buildable objects of the root model: [{id, comps}]. A mesh object that a component refers to is a mesh object, not a
     wrapper (non-split form: meshes 1, 3, 5, wrappers 2, 4, 6). A mesh object nothing refers to is buildable itself."""
     refd = {c["oid"] for o in rm["list"] for c in o["comps"] if not c["path"]}
     out = []
@@ -197,8 +182,8 @@ def root_wrappers(rm):
         oid = o["id"]
         if o["mesh"] and oid in refd:
             continue
-        comps = o["comps"] or ([{"path": "", "oid": oid, "uuid": None, "tf": None}] if o["mesh"] else [])
-        out.append({"id": oid, "uuid": o["uuid"], "comps": comps})
+        comps = o["comps"] or ([{"path": "", "oid": oid, "tf": None}] if o["mesh"] else [])
+        out.append({"id": oid, "comps": comps})
     return out
 
 
@@ -210,8 +195,6 @@ def root_meshes(rm):
 def check_mesh(path, oid, m, rep):
     where = "%s object %s" % (path, oid)
     nv, nt = len(m["v"]) // 3, len(m["t"]) // 3
-    if m["over"]:
-        rep.warn("R24", where, "%d coordinates have more than 9 significant digits (Studio writes 9)" % m["over"])
     if nt == 0 or nv == 0:
         rep.err("R24", where, "the mesh has no triangles")
         return
@@ -230,7 +213,7 @@ def check_mesh(path, oid, m, rep):
     if vol <= 1e-9:
         rep.err("R24", where, "the mesh volume is %.3g mm3 (inside-out or empty). Studio flips it silently on load, which hides the error" % vol)
     if nt > MESH_CLOSED_LIMIT:
-        rep.warn("R24", where, "%s triangles: the closed-surface check was skipped (limit %s)" % (format(nt, ","), format(MESH_CLOSED_LIMIT, ",")))
+        rep.note("R24", where, "%s triangles: the closed-surface check was skipped (limit %s)" % (format(nt, ","), format(MESH_CLOSED_LIMIT, ",")))
         return
     seen = set()
     for i in range(0, len(t), 3):
@@ -238,12 +221,12 @@ def check_mesh(path, oid, m, rep):
             if a == b:
                 continue                                     # degenerate; Studio drops it
             if (a, b) in seen:
-                rep.err("R24", where, "an edge is used twice in the same direction (non-manifold or mixed orientation); Studio loads and slices the mesh as it is, it does not repair it when it opens a project (bbs_3mf.cpp _generate_volumes, 2.8.2 :5550, 2.9.1 :5940)")
+                rep.warn("R24", where, "an edge is used twice in the same direction (non-manifold or mixed orientation); Studio loads and slices the mesh as it is, it does not repair it when it opens a project (bbs_3mf.cpp _generate_volumes, 2.8.2 :5550, 2.9.1 :5940)")
                 return
             seen.add((a, b))
     for (a, b) in seen:
         if (b, a) not in seen:
-            rep.err("R24", where, "the surface is not closed (an edge has no neighbor); Studio loads and slices the mesh as it is, it does not repair it when it opens a project (bbs_3mf.cpp _generate_volumes, 2.8.2 :5550, 2.9.1 :5940)")
+            rep.warn("R24", where, "the surface is not closed (an edge has no neighbor); Studio loads and slices the mesh as it is, it does not repair it when it opens a project (bbs_3mf.cpp _generate_volumes, 2.8.2 :5550, 2.9.1 :5940)")
             return
 
 
@@ -284,41 +267,17 @@ def check(pkg, rep, cfg, ps, n):
     # sub-models
     subs = {"": root_meshes(rm)}                             # a component without p:path refers to the root model
     for w in wrappers:
-        if not w["comps"]:
-            rep.err("R21", W, "object %s has no components" % w["id"])
+        if not w["comps"]:                                   # R26 is silent when model_settings lists no part either
+            rep.warn("R21", W, "object %s has no components" % w["id"])
         for c in w["comps"]:
             if c["path"] and c["path"] not in subs:
                 subs[c["path"]] = parse_submodel(pkg, c["path"], rep) if pkg.has(c["path"]) else None
                 if subs[c["path"]] is None:
                     rep.err("R20", W, "component refers to %s, which is not in the archive" % c["path"])
-    # ---- R22 ids and UUIDs (warnings for files not made by the builder; Studio only needs uniqueness)
-    counter = 1
     for w in wrappers:
-        N = None
         for c in w["comps"]:
-            mt = re.search(r"object_(\d+)\.model$", c["path"] or "")
-            N = int(mt.group(1)) if mt else N
-        for k, c in enumerate(w["comps"]):
-            m = (subs.get(c["path"]) or {}).get(c["oid"])
-            if m is None:
-                rep.err("R21", W, "component objectid %s is not an object in %s" % (c["oid"], c["path"] or W))
-                continue
-            if N is not None:
-                want = "%08x" % (k + (N << 16))
-                if not (c["uuid"] or "").startswith(want + "-b206-40ff-9872-83e8017abed1"):
-                    rep.warn("R22", W, "component UUID %s differs from Studio's scheme (%s-b206-...)" % (c["uuid"], want))
-                if not (m["uuid"] or "").startswith(want + "-81cb-4c03-9d28-80fed5dfa1dc"):
-                    rep.warn("R22", c["path"], "mesh UUID %s differs from Studio's scheme (%s-81cb-...)" % (m["uuid"], want))
-            if c["oid"] != str(counter):
-                rep.warn("R22", W, "mesh id %s: Studio's running counter would give %d" % (c["oid"], counter))
-                counter = int(c["oid"]) if _digits(c["oid"] or "") else counter
-            counter += 1
-        if N is not None and not (w["uuid"] or "").startswith("%08x-61cb-4c03-9d28-80fed5dfa1dc" % N):
-            rep.warn("R22", W, "object %s UUID %s differs from Studio's scheme" % (w["id"], w["uuid"]))
-        if w["id"] != str(counter):
-            rep.warn("R22", W, "wrapper id %s: Studio's running counter would give %d" % (w["id"], counter))
-            counter = int(w["id"]) if _digits(w["id"] or "") else counter
-        counter += 1
+            if subs.get(c["path"]) is not None and c["oid"] not in subs[c["path"]]:
+                rep.warn("R21", W, "component objectid %s is not an object in %s" % (c["oid"], c["path"] or W))
     # ---- R23 items
     per_obj = {}
     for it in items:
@@ -332,11 +291,8 @@ def check(pkg, rep, cfg, ps, n):
         per_obj[oid] = per_obj.get(oid, 0) + 1
     used_as_comp = {c["oid"] for o in rm["list"] for c in o["comps"] if not c["path"]}
     for w in wrappers:
-        if per_obj.get(w["id"], 0) == 0:
-            if w["id"] in used_as_comp:                      # another object builds it: only its form differs from Studio's
-                rep.err("R23", W, "object %s has no build item (it would not be on any plate)" % w["id"], cls=modes.FORM)
-            else:
-                rep.err("R23", W, "object %s has no build item: Studio drops an object without an instance when it loads the file (bbs_3mf.cpp 2.8.2 :3761, 2.9.1 :4113)" % w["id"], cls=modes.LOAD)
+        if per_obj.get(w["id"], 0) == 0 and w["id"] not in used_as_comp:      # used: another object builds it
+            rep.err("R23", W, "object %s has no build item: Studio drops an object without an instance when it loads the file (bbs_3mf.cpp 2.8.2 :3761, 2.9.1 :4113)" % w["id"])
     # ---- R24 meshes
     sub_types = {}
     for path, objs in subs.items():
@@ -346,7 +302,7 @@ def check(pkg, rep, cfg, ps, n):
     # ---- model_settings: R21 pairing, R26-R31
     ms_ids = [o["id"] for o in ms["objects"]]
     if sorted(ms_ids) != sorted(wid_set):
-        rep.err("R21", "Metadata/model_settings.config", "objects %s do not match the objects in the root model %s" % (sorted(ms_ids), sorted(wid_set)))
+        rep.warn("R21", "Metadata/model_settings.config", "objects %s do not match the objects in the root model %s" % (sorted(ms_ids), sorted(wid_set)))
     by_id = {w["id"]: w for w in wrappers}
     for o in ms["objects"]:
         w = by_id.get(o["id"])
@@ -449,7 +405,7 @@ def check(pkg, rep, cfg, ps, n):
                 rep.err("R23", "object %s instance %d" % (it["wid"], it["idx"]), "does not lie inside plate %d (x %.1f..%.1f, y %.1f..%.1f on a %.0f x %.0f mm plate)" % (
                     k, x0 - ox, x1 - ox, y0 - oy, y1 - oy, bed[2] - bed[0], bed[3] - bed[1]))
             if z0 < -0.01:
-                rep.err("R23", "object %s instance %d" % (it["wid"], it["idx"]), "sits %.2f mm below the plate; Studio keeps a sunk part in a project file (Plater.cpp ensure_on_bed with is_project_file) and does not print the part below Z 0" % -z0)
+                rep.warn("R23", "object %s instance %d" % (it["wid"], it["idx"]), "sits %.2f mm below the plate; Studio keeps a sunk part in a project file (Plater.cpp ensure_on_bed with is_project_file) and does not print the part below Z 0" % -z0)
     # ---- R32 custom G-code
     if pkg.has("Metadata/custom_gcode_per_layer.xml"):
         check_gcode(pkg, rep, cfg, n, ms, instances(pkg, rep)[0] if bed else [], bed)

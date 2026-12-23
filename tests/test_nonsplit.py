@@ -60,18 +60,15 @@ check("fixture is the non-split form: no p: namespace, no requiredextensions, no
 check("fixture: mesh object 1 and wrapper 2 are both in the root model", re.findall(r'<object id="(\d+)"', root) == ["1", "2"], re.findall(r'<object id="(\d+)"', root))
 
 r = validate.validate(GOOD)
-check("non-split cube: default mode 0 errors, 0 warnings", not r.errors and not r.warnings, show(r))
-check("non-split cube: nothing hidden (no R21 requiredextensions, no R23 no-build-item)", not r.silent, [(f.rule, f.msg[:60]) for f in r.silent])
-rs = validate.validate(GOOD, mode="strict")
-check("non-split cube: strict mode 0 errors", not rs.errors, show(rs))
+check("non-split cube: 0 errors, 0 warnings", not r.errors and not r.warnings, show(r))
 
 # the mesh is read: R24 runs on the inline mesh
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_mesh.3mf"), root_edit=lambda t: t.replace('<triangle v1="2" v2="1" v3="6"/>', '<triangle v1="2" v2="1" v3="99"/>'))
 r = validate.validate(bad)
-check("non-split, broken mesh: R24 fires (error, default mode)", any(f.rule == "R24" and "does not exist" in f.msg for f in r.errors), show(r))
+check("non-split, broken mesh: R24 fires (error)", any(f.rule == "R24" and "does not exist" in f.msg for f in r.errors), show(r))
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_open.3mf"), root_edit=lambda t: t.replace('<triangle v1="2" v2="6" v3="5"/>', "", 1))
 r = validate.validate(bad)
-check("non-split, open surface: R24 warning (KEEP) names the root model", any(f.rule == "R24" and f.level == "warning" and "3D/3dmodel.model object 1" in f.where for f in r.findings), show(r))
+check("non-split, open surface: R24 warning names the root model", any(f.rule == "R24" and f.level == "warning" and "3D/3dmodel.model object 1" in f.where for f in r.findings), show(r))
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_nan.3mf"), root_edit=lambda t: t.replace('<vertex x="-10" y="-10" z="-10"/>', '<vertex x="nan" y="-10" z="-10"/>'))
 r = validate.validate(bad)
 check("non-split, NaN coordinate: R24 error", any(f.rule == "R24" for f in r.errors), show(r))
@@ -85,41 +82,28 @@ r = validate.validate(bad)
 check("non-split, item moved off the plate: R23 does not lie inside plate (error)", any(f.rule == "R23" and "does not lie inside plate" in f.msg for f in r.errors), show(r))
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_sunk.3mf"), root_edit=lambda t: t.replace("128 128 10", "128 128 5"))
 r = validate.validate(bad)
-check("non-split, sunk 5 mm: R23 below the plate (warning in default mode)", any(f.rule == "R23" and "below the plate" in f.msg and f.level == "warning" and "ensure_on_bed" in f.msg and f.cls == "KEEP" for f in r.findings) and not r.errors, show(r))
+check("non-split, sunk 5 mm: R23 below the plate (warning)", any(f.rule == "R23" and "below the plate" in f.msg and f.level == "warning" and "ensure_on_bed" in f.msg for f in r.findings) and not r.errors, show(r))
 
 # model_settings pairing runs on the mesh ids
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_part.3mf"), edits={MS: lambda b: b.replace(b'<part id="1"', b'<part id="7"')})
 r = validate.validate(bad)
 check("non-split, part id 7 for mesh object 1: R26 fires", any(f.rule == "R26" for f in r.errors), show(r))
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_noitem.3mf"), root_edit=lambda t: re.sub(r"<item .*?/>", "", t, flags=re.S))
-r = validate.validate(bad, mode="strict")
-check("non-split, wrapper without a build item: R23 fires (strict; the mesh object 1 is not asked for)", [(f.msg[:34], f.cls) for f in r.errors if f.rule == "R23"] == [("object 2 has no build item: Studio", "LOAD")], show(r))
+r = validate.validate(bad)
+check("non-split, wrapper without a build item: R23 fires (the mesh object 1 is not asked for)", [(f.msg[:34], f.level) for f in r.problems if f.rule == "R23"] == [("object 2 has no build item: Studio", "error")], show(r))
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_comp.3mf"), root_edit=lambda t: t.replace('objectid="1" transform', 'objectid="9" transform'))
-r = validate.validate(bad, mode="strict")
-check("non-split, component to a missing object: R21 names the root model", any(f.rule == "R21" and "is not an object in 3D/3dmodel.model" in f.msg for f in r.errors), show(r))
+r = validate.validate(bad)
+check("non-split, component to a missing object: R21 names the root model", any(f.rule == "R21" and "is not an object in 3D/3dmodel.model" in f.msg for f in r.problems), show(r))
 
 # R37 inputs: a part on the prime tower
 GOOD_T = to_nonsplit(SPLIT_T, os.path.join(tmp, "ns_t.3mf"))
 cfg = json.loads(zipfile.ZipFile(GOOD_T).read(PS))
 tx, ty = float(cfg["wipe_tower_x"][0]), float(cfg["wipe_tower_y"][0])
 bad = to_nonsplit(SPLIT_T, os.path.join(tmp, "ns_tower.3mf"), root_edit=lambda t: t.replace("128 128 10", "%g %g 10" % (tx + 5, ty + 5)))
-r = validate.validate(bad, mode="strict")
-check("non-split, part on the prime tower: R37 overlap (strict)", any(f.rule == "R37" and "overlaps the prime tower" in f.msg for f in r.errors), show(r))
-r = validate.validate(GOOD_T, mode="strict")
+r = validate.validate(bad)
+check("non-split, part on the prime tower: R37 overlap (error)", any(f.rule == "R37" and "overlaps the prime tower" in f.msg for f in r.errors), show(r))
+r = validate.validate(GOOD_T)
 check("non-split, part clear of the tower: no R37 overlap", not any(f.rule == "R37" and "overlaps" in f.msg for f in r.findings))
-
-# R21: requiredextensions is needed only when p: elements are used
-bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_p.3mf"), root_edit=lambda t: t.replace("<model ", '<model xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" ', 1).replace('<build>', '<build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">', 1))
-r = validate.validate(bad, mode="strict")
-check("non-split with a p: attribute but no requiredextensions: R21 fires", any(f.rule == "R21" and "requiredextensions" in f.msg for f in r.errors), show(r))
-bad = os.path.join(tmp, "split_noext.3mf")
-zin = zipfile.ZipFile(SPLIT)
-with zipfile.ZipFile(bad, "w") as zo:
-    for i in zin.infolist():
-        d = zin.read(i.filename)
-        zo.writestr(i.filename, d.replace(b' requiredextensions="p"', b"") if i.filename == M3 else d)
-r = validate.validate(bad, mode="strict")
-check("split form without requiredextensions: R21 still fires", any(f.rule == "R21" and "requiredextensions" in f.msg for f in r.errors), show(r))
 
 # a component with p:path = the root model itself resolves to the root
 bad = to_nonsplit(SPLIT, os.path.join(tmp, "ns_self.3mf"), root_edit=lambda t: t.replace('<component objectid="1"', '<component p:path="/3D/3dmodel.model" objectid="1"'))
@@ -131,7 +115,7 @@ calls = []
 orig = rules_package.parse_model
 rules_package.parse_model = lambda pkg, path, rep, root=False: (calls.append(path), orig(pkg, path, rep, root))[1]
 try:
-    validate.validate(GOOD, mode="strict", privacy=True)
+    validate.validate(GOOD, privacy=True)
 finally:
     rules_package.parse_model = orig
 check("root model parsed once per file", calls.count(M3) == 1, calls)
@@ -146,8 +130,8 @@ finally:
 check("non-split: more vertices than the limit -> G5", any(f.rule == "G5" for f in r.errors), show(r))
 
 # a split file is unchanged
-r = validate.validate(SPLIT, mode="strict")
-check("split cube: strict mode 0 errors", not r.errors, show(r))
+r = validate.validate(SPLIT)
+check("split cube: 0 errors, 0 warnings", not r.problems, show(r))
 
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

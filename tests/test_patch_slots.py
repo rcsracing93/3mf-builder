@@ -115,8 +115,8 @@ def ms_of(path):
     return zipfile.ZipFile(path).read(MS).decode()
 
 
-def vrep(path, mode="default"):
-    return validate.validate(path, mode=mode)
+def vrep(path):
+    return validate.validate(path)
 
 
 def sha(path, name):
@@ -148,11 +148,11 @@ for form, base in B.items():
     try:
         r = run_job(base, ADD5 + '[[filament]]\nslot = 6\npreset = "%s"\ncolor = "#00AA55"\n' % PLA, "add_" + form.replace(" ", "_"))
         o, i = cfg_of(r.path), cfg_of(base)
-        check("[%s] add two slots: 6 slots, post-checks pass, default mode 0 errors" % form, len(o["filament_colour"]) == 6 and r.checks and all(c[1] for c in r.checks) and not vrep(r.path).errors,
+        check("[%s] add two slots: 6 slots, post-checks pass, 0 errors" % form, len(o["filament_colour"]) == 6 and r.checks and all(c[1] for c in r.checks) and not vrep(r.path).errors,
               ([c for c in r.checks if not c[1]], [str(f)[:90] for f in vrep(r.path).errors]))
-        sv = vrep(r.path, "strict")
+        sv = vrep(r.path)
         bad = [f for f in sv.findings if f.rule in LISTRULES and f.level in ("error", "warning")]
-        check("[%s] strict validator: no list-size finding (R5 R6 R7 R8 R11 R14 R35)" % form, not bad, [str(f)[:90] for f in bad[:3]])
+        check("[%s] validator: no list-size finding (R5 R6 R7 R8 R11 R14 R35)" % form, not bad, [str(f)[:90] for f in bad[:3]])
         check("[%s] the new slots hold the preset and the colour; the old four are unchanged" % form,
               o["filament_settings_id"] == i["filament_settings_id"] + [PETG, PLA] and o["filament_colour"] == i["filament_colour"] + ["#FF8800", "#00AA55"]
               and o["filament_multi_colour"][:4] == i["filament_multi_colour"] and o["nozzle_temperature"][:len(i["nozzle_temperature"])] == i["nozzle_temperature"])
@@ -228,9 +228,9 @@ for form, base in B.items():
     ver = form.split()[1]
     r = run_job(base, '[[filament]]\nslot = 4\nremove = true\n', "rm_" + form.replace(" ", "_"))
     o, i = cfg_of(r.path), cfg_of(base)
-    sv = vrep(r.path, "strict")
+    sv = vrep(r.path)
     bad = [f for f in sv.findings if f.rule in LISTRULES and f.level in ("error", "warning")]
-    check("[%s] remove the last slot (unused): 3 slots, every list cut, default 0 errors, strict has no list-size finding, post-checks pass" % form,
+    check("[%s] remove the last slot (unused): 3 slots, every list cut, 0 errors, no list-size finding, post-checks pass" % form,
           len(o["filament_colour"]) == 3 and o["filament_colour"] == i["filament_colour"][:3] and len(o["flush_volumes_matrix"]) == 9 and not vrep(r.path).errors and not bad and all(c[1] for c in r.checks),
           ([c for c in r.checks if not c[1]], [str(f)[:90] for f in bad[:3]]))
     r5 = run_job(base, ADD5, "rt_add_" + form.replace(" ", "_"))
@@ -524,9 +524,9 @@ check("mutation, whole run: an editor that builds a wrong value for the new slot
 # ---- D2: post-checks do not use the editor's own helpers ---------------------------------------------------------------------------
 # an input that already has an R3 (an edited flow ratio with no diff-list entry), then a slot add whose new slot has a wrong flow ratio
 r3in = edit_zip(BASE, "r3in", jedit(lambda c: c["filament_flow_ratio"].__setitem__(0, "0.93") if c["filament_flow_ratio"][0] != "0.93" else c["filament_flow_ratio"].__setitem__(0, "0.94")))
-rep3 = validate._validate(r3in, False)
-check("D2 setup: the input has an R3 finding and still validates (no error in default mode)",
-      any(f.rule == "R3" for f in rep3.findings) and not validate.validate(r3in).errors, [str(f)[:80] for f in rep3.findings][:3])
+rep3 = validate.validate(r3in)
+check("D2 setup: the input has an R3 finding and still validates (no error)",
+      any(f.rule == "R3" for f in rep3.findings) and not rep3.errors, [str(f)[:80] for f in rep3.findings][:3])
 real_ext2 = patch_slots.extend_config
 
 

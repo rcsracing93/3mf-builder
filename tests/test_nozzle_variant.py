@@ -84,7 +84,7 @@ def r7(variant, fmap):
                 c["filament_extruder_variant"], c["filament_self_index"], c["filament_map"] = [variant], ["1"], [fmap]
                 d = json.dumps(c, indent=4).encode()
             zo.writestr(i, d)
-    return [(f.level, f.msg) for f in validate(dst, "strict").findings if f.rule == "R7"]
+    return [(f.level, f.msg) for f in validate(dst).findings if f.rule == "R7"]
 
 
 got = r7(BW, "1")

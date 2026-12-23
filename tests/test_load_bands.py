@@ -298,7 +298,7 @@ if good:
     with zipfile.ZipFile(good) as zi, zipfile.ZipFile(vf, "w", zipfile.ZIP_DEFLATED) as zo:
         for i in zi.infolist():
             zo.writestr(i, t2.encode() if i.filename == "3D/3dmodel.model" else zi.read(i.filename))
-    f = [str(x) for x in validate.validate(vf, mode="strict").errors if x.rule == "R41"]
+    f = [str(x) for x in validate.validate(vf).problems if x.rule == "R41"]
     check("(i) F-P1-1 validator: A moved to x 230..250, B to y 220..240: one R41 naming the right-most part at x 230.0..250.0, x 248.5",
           len(f) == 1 and "right-most part is at x 230.0..250.0" in f[0] and "Move the right-most part" in f[0]
           and "right edge is at x 248.5 or less" in f[0], f)
@@ -323,7 +323,7 @@ def moved(src, x, y, name):
 
 
 def r41(path):
-    return [str(f) for f in validate.validate(path, mode="strict").errors if f.rule == "R41"]
+    return [str(f) for f in validate.validate(path).problems if f.rule == "R41"]
 
 
 for printer, bad, okp, word in (("Bambu Lab P1P 0.4 nozzle", (128.0, 15.0), (128.0, 21.0), "P1P"),

@@ -118,7 +118,7 @@ class JobTests(unittest.TestCase):
             xml = z.read("Metadata/custom_gcode_per_layer.xml").decode()
         want = "M900 K0.02&#10;M117 &quot;hi&quot;"
         self.assertEqual(re.findall(r'<layer top_z="([^"]*)" type="(\d+)"[^>]* extra="([^"]*)" gcode="([^"]*)"', xml), [("4.2", "4", want, want)])
-        self.assertEqual(validate.validate(s.path, mode="strict").findings, [])
+        self.assertEqual(validate.validate(s.path).findings, [])
         self.assertIn("custom G-code: 'M900 K0.02", summary.format_summary_md(j, s))
 
     def test_unknown_option_builds_nothing(self):

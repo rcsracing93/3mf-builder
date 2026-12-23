@@ -18,7 +18,7 @@ tmp = tempfile.mkdtemp()
 try:
     good = os.path.join(tmp, "good.3mf")
     package.build(load_job(os.path.join(H, "jobs", "p1s_two_color.toml")), good)   # has wall_loops, infill, flow and temperature overrides
-    r = validate.validate(good, mode="strict", privacy=True)
+    r = validate.validate(good, privacy=True)
     check("good file passes with no findings", r.findings == [], [str(x) for x in r.findings])
 
     def broken(name, entry, fn):
@@ -28,7 +28,7 @@ try:
                 d = zin.read(i.filename)
                 if i.filename == entry: d = fn(d)
                 zo.writestr(i.filename, d)
-        return validate.validate(p, mode="strict", privacy=True)
+        return validate.validate(p, privacy=True)
 
     def cfgedit(fn):
         def f(d):
@@ -44,14 +44,14 @@ try:
         ("5 sub-model not listed in the relationships", "3D/_rels/3dmodel.model.rels", lambda d: re.sub(rb" <Relationship [^>]*/>\n", b"", d), "R20", False),
         ("6 account id left in the file", "3D/3dmodel.model", lambda d: d.replace(b'<metadata name="DesignerUserId"></metadata>', b'<metadata name="DesignerUserId">12505641</metadata>'), "R33", False),
     ]
-    for name, entry, fn, rule, sim in cases:
+    for name, entry, fn, rule, sim in cases:      # R3, R5: Studio loads the file and resets the value, so a warning
         rep = broken(name.replace(" ", "_"), entry, fn)
-        if rule == "R33":                      # class PRIVACY: reported as a warning, never an error
+        if rule == "R33":                      # personal data: reported as a warning, never an error
             check("broken: %s -> %s (warning, rc 0)" % (name, rule), rep.ok and any(f.rule == rule and f.level == "warning" for f in rep.findings), [str(f)[:80] for f in rep.findings])
             continue
-        check("broken: %s -> %s" % (name, rule), (not rep.ok) and rule in rep.rules_failed(), rep.rules_failed())
+        check("broken: %s -> %s" % (name, rule), rep.ok == (rule in ("R3", "R5")) and rule in rep.rules_found(), rep.rules_found())
         if sim:
-            check("   load simulator flags it (S1)", "S1" in rep.rules_failed(), rep.rules_failed())
+            check("   load simulator flags it (S1)", "S1" in rep.rules_found(), rep.rules_found())
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failed" % len(fails) if fails else "\nall passed")

@@ -25,6 +25,11 @@ old code.
   `[calibration]` now stops with one error that names Bambu Studio's Calibration tab. The temperature tower stays
   (`[temperature_tower]`, also with `shape = "calibration"`).
 - `--orca-lint`.
+- The validator's `--strict` and its finding classes. Each finding now has one level (error, warning or note), as without `--strict`
+  before, except: a list that holds only Studio's default no longer counts toward the limit of 25 list problems that turns warnings into an
+  error; a support setting the check cannot read (`nan`, `inf`) is an error in every file. A script that passes `--strict` gets exit 2. The `--json` output has no `mode` and no `class` field.
+- Validator checks on form only, which Studio loads the same: UUID scheme and object numbering (R22), `requiredextensions` (R21),
+  coordinates with more than 9 digits (R24), a thumbnail entry without its picture (R33).
 - The printer change in patch mode (`printer = "..."`). Such a job now stops with one error: change the printer in Bambu Studio.
 - The developer tools `scripts/gen_version_diff.py` and `scripts/check_options_vs_project.py`.
 - `docs/examples.md` and `docs/gallery/`, with the scripts that made them. `docs/support-matrix.md` stays and is edited by hand.
@@ -40,6 +45,8 @@ old code.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. An older project is refused: open it in Studio 2.9.2, save it and patch that file.
 - Patch mode checks less after writing: no byte comparison of the entries it copied and no strict comparison with the input. It still
   checks that only what you asked for changed and that the file has no error, and now also that Studio keeps the settings you asked for.
+- The validator now warns (R21) when the objects of the model and of `model_settings.config` do not match, when a component is not an object,
+  and when an object has no components.
 - `--list` always lists the bundled version; `--studio` is ignored there.
 - `build_bambu_3mf.py` refuses an option it does not know when it builds or patches (exit 2) and writes no file. Before, it ignored the
   option and built the job.

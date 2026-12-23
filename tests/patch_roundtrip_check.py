@@ -88,8 +88,8 @@ def main(argv):
         check("3 patch summary names the change %s" % word, word.lower() in r.stdout.lower(), r.stdout[-300:])
     if not os.path.exists(out):
         return finish(report, tmp)
-    v = validate.validate(out, mode="strict")
-    check("3 strict validation of the patched file: 0 findings", v.ok and not v.findings, [(f.rule, f.msg[:80]) for f in v.findings])
+    v = validate.validate(out)
+    check("3 strict validation of the patched file: 0 findings", not v.problems and not v.findings, [(f.rule, f.msg[:80]) for f in v.findings])
     zs, zo = zipfile.ZipFile(saved), zipfile.ZipFile(out)
     geo = [n for n in zs.namelist() if n.startswith("3D/")]
     same = [n for n in geo if n in zo.namelist() and zs.read(n) == zo.read(n)]
@@ -117,7 +117,7 @@ def main(argv):
     ok = p.returncode == 0 and zipfile.is_zipfile(saved2)
     check("5 Studio saves the patched file again", ok, "exit %d" % p.returncode)
     if ok:
-        v2 = validate.validate(saved2, mode="strict")
+        v2 = validate.validate(saved2)
         errs = [f for f in v2.findings if f.level == "error"]
         check("5 the second save validates (strict, 0 errors)", not errs, [(f.rule, f.msg[:80]) for f in errs])
         _a, _v, cfg2 = app_and_version(saved2)

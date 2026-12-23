@@ -104,9 +104,9 @@ def child(size, work):
         return
     os.remove(stl)
     t = time.time()
-    v = validate.validate(out, mode="strict", privacy=True)
+    v = validate.validate(out, privacy=True)
     r["validate_s"] = time.time() - t
-    r["validate_errors"] = [str(f)[:120] for f in v.errors]
+    r["validate_errors"] = [str(f)[:120] for f in v.problems]
     r["peak_mb"] = peak_rss_mb()
     print(json.dumps(r))
 

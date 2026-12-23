@@ -135,7 +135,7 @@ try:
             lj = load_job(j)
             f3 = os.path.join(d, job + ".3mf")
             package.build(lj, f3)
-            ok, det = studio_slice.t2_result(job, validate.validate(f3, mode="strict", privacy=True).findings)
+            ok, det = studio_slice.t2_result(job, validate.validate(f3, privacy=True).findings)
             check("(z4) %s built for %s: studio %s, T2 passes" % (job, ver, lj.studio), lj.studio == tag and ok, "%s %s" % (lj.studio, det))
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z4) ran to the end", False, "%s: %s" % (type(e).__name__, e))

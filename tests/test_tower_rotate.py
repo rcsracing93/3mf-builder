@@ -96,8 +96,8 @@ for turn in (0, 90, 180, 270):
     s = package.build(j, out)
     text = summary.format_summary(j, s)
     check("rotate %d: the summary says so" % turn, ("Turned %d degrees" % turn in text) if turn else ("Turned" not in text), text[-300:])
-    rep = validate.validate(out, mode="strict")
-    check("rotate %d: validates clean (strict)" % turn, not rep.errors and not rep.warnings, [str(f) for f in rep.errors + rep.warnings][:3])
+    rep = validate.validate(out)
+    check("rotate %d: validates clean (strict)" % turn, not rep.problems, [str(f) for f in rep.problems][:3])
 
 # ---- refused values -------------------------------------------------------------------------------------
 for bad in ("45", "-90", "360", "\"90\"", "90.0", "true"):
@@ -125,8 +125,8 @@ x, y = ob.inst[0]
 bed = package.bed_rect(j.profiles.resolve("machine", j.printer)[0])
 check("15 bands turned 90: 10 x 44.49 x 150 mm", abs(ob.w - 10.0) < 1e-9 and abs(ob.d - 44.487) < 0.05 and abs(ob.h - 150) < 1e-9, (ob.w, ob.d, ob.h))
 check("15 bands turned 90: inside the bed", x - ob.w / 2 >= bed[0] and x + ob.w / 2 <= bed[2] and y - ob.d / 2 >= bed[1] and y + ob.d / 2 <= bed[3], (x, y))
-rep = validate.validate(out, mode="strict")
-check("15 bands turned 90: validates strict, no error", not rep.errors, [str(f) for f in rep.errors][:3])
+rep = validate.validate(out)
+check("15 bands turned 90: validates strict, no error", not rep.problems, [str(f) for f in rep.problems][:3])
 
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

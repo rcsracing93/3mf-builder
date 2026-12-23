@@ -84,8 +84,8 @@ check("1 example: different_settings_to_system has 3 entries", len(diff) == 3, d
 fil = (diff[1].split(";") if len(diff) > 1 else [])
 check("1 example: effect_plate_temp is a changed filament setting", "effect_plate_temp" in fil, diff)
 check("1 example: effect_plate_temp_initial_layer is a changed filament setting", "effect_plate_temp_initial_layer" in fil, diff)
-r = validate.validate(out, mode="strict")
-check("1 example: strict validation has 0 findings", r.ok and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
+r = validate.validate(out)
+check("1 example: strict validation has 0 findings", not r.problems and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
 
 # ---- 2. the real keys work, and the preset value is not marked as changed ---------------------------------------------------------
 o2 = build("2.9.2", fset="[filament.settings]\neffect_plate_temp = 58\neffect_plate_temp_initial_layer = 59")
@@ -104,8 +104,8 @@ res, err = patch_run(base, 'plate_type = "3D Effect Plate"\n')
 check("4 patch on a 2.9.2 file, top level: works", res is not None, err)
 if res:
     check("4 patched file: curr_bed_type is 3D Effect Plate", cfg_of(res).get("curr_bed_type") == "3D Effect Plate", cfg_of(res).get("curr_bed_type"))
-    r = validate.validate(res, mode="strict")
-    check("4 patched file: strict validation has 0 findings", r.ok and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
+    r = validate.validate(res)
+    check("4 patched file: strict validation has 0 findings", not r.problems and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
 res, err = patch_run(base, '[[plate]]\nid = 1\nplate_type = "3D Effect Plate"\n')
 check("4 patch on a 2.9.2 file, [[plate]]: works", res is not None, err)
 res, err = patch_run(build("2.9.2", plate='plate_type = "3D Effect Plate"'), 'plate_type = "3D Effect Plate"\n[[filament]]\nslot = 1\n[filament.settings]\neffect_plate_temp = 0\n')

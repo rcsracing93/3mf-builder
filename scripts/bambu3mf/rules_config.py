@@ -49,19 +49,19 @@ def load_profiles(cfg, app, rep):
     try:
         ps = ProfileSet(v)
     except ProfileError as e:
-        rep.warn("R16", "profiles", str(e), cls="SKIPPED")
+        rep.warn("R16", "profiles", str(e))
         return None
     ps.build_other = build_other
     ps.file_kind = kind
     if kind == "older":
         rep.warn("R16", "project_settings version", "Studio %s is older than the bundled version; the file is checked against the rules of %s. A key that one of the two versions does not know is a warning, not an error" % (
-            build_other, ps.tag_version), cls="CHANGE")
+            build_other, ps.tag_version))
     elif kind == "newer":
         rep.warn("R16", "project_settings version", "Studio %s is newer than the newest supported version; the file is checked against the rules of %s (supported: %s). A key that %s does not know is a warning, not an error. A builder update may follow" % (
-            build_other, ps.tag_version, ", ".join(STUDIO_VERSIONS), ps.tag_version), cls="CHANGE")
+            build_other, ps.tag_version, ", ".join(STUDIO_VERSIONS), ps.tag_version))
     elif build_other:
         rep.warn("R16", "project_settings version", "Studio build %s is not a supported build (supported: %s); the tables of %s are applied (the system presets of the other build can differ, and Studio resets unlisted values to its own), so a key that build does not know is a warning, not an error (%s)" % (
-            build_other, ", ".join(STUDIO_VERSIONS), ps.tag_version, LOAD_EXTERNAL_PRESET), cls="CHANGE")
+            build_other, ", ".join(STUDIO_VERSIONS), ps.tag_version, LOAD_EXTERNAL_PRESET))
     stamp = str(cfg.get("version")) if build_other else ps.tag_version
     if app and app != "BambuStudio-" + stamp:
         rep.err("R15", "project_settings version", "Application is %s but project_settings says version %s" % (app, cfg.get("version")))
@@ -224,7 +224,7 @@ def check(cfg, rep, ps, nplates):
     # keeps its own sizes (Studio wrote and sliced them), so those rules are skipped with one note
     multi = len(_lst(cfg.get("nozzle_diameter", ["0.4"]))) > 1
     if multi:
-        rep.warn("R16", where, "multi-nozzle printer, table rules skipped (list sizes R5 R6 R8 R14 R35, difference to the system presets R3 R38, load simulation S1)", cls="SKIPPED")
+        rep.warn("R16", where, "multi-nozzle printer, table rules skipped (list sizes R5 R6 R8 R14 R35, difference to the system presets R3 R38, load simulation S1)")
         rep.tables_applied = False
     # ---- R15 header
     if cfg.get("name") != "project_settings":
@@ -242,11 +242,8 @@ def check(cfg, rep, ps, nplates):
         return older and "outside the range" in why and lo <= float(v) <= hi
 
     def absent(rule, keys, text, tail=""):
-        """An error; for a file of an older Studio, only a warning for the settings that Studio did not have yet (it fills them in)."""
-        new = [k for k in keys if older and k in versions.ADDED_SINCE_OLDEST]
-        for put, ks in ((rep.err, [k for k in keys if k not in new]), (rep.warn, new)):
-            if ks:
-                put(rule, where, text % len(ks) + ", ".join(ks[:8]) + (" ..." if len(ks) > 8 else "") + tail)
+        if keys:                                             # Studio loads the file and fills them in
+            rep.warn(rule, where, text % len(keys) + ", ".join(keys[:8]) + (" ..." if len(keys) > 8 else "") + tail)
     absent("R15", gone, "%d setting(s) of this Studio version are missing from the config (the Studio app takes the system preset value for each of them, Preset.cpp load_external_preset; the command-line slicer keeps its built-in default): ")
     # ---- R4 filament count
     fc = cfg.get("filament_colour")
@@ -289,27 +286,28 @@ def check(cfg, rep, ps, nplates):
     for ent in (dl0 if isinstance(dl0, list) else []):
         listed_any |= set(filter(None, (ent or "").split(";")))
 
+    bad_rules = set()                                        # rules with a finding that is not only a build difference: R3 cannot compare then
+
     def report(rule, msg, warn=False, key=None, val=None, opt=None):
         nonlocal bad_report
-        if multi and rule in ("R5", "R6", "R8", "R35"):
+        size = rule in ("R5", "R6", "R8", "R35")
+        if multi and size:
             return                                           # list sizes of a multi-nozzle printer are not modelled (one note above)
-        cls = None
-        if key is not None and rule in ("R5", "R6", "R8", "R35") and key not in listed_any and _studio_default_entry(val, opt):
-            # one entry holding the option's own default: Studio fills a key the file did not have with that value and writes it back as it is
-            # (a CLI re-export of a 2.8.2 file into 2.9.1 does this for the keys that version added; a native 2.9.1 save has full lists)
-            cls = "FORM"
-            if rule == "R35":
-                msg = re.sub(r"; Studio \S+ misreads it", "", msg)
-        elif key is not None and rule in ("R5", "R6", "R8", "R35") and key not in listed_any:
-            # a list of the wrong size in a key that is not in different_settings_to_system: the Studio app replaces the whole key with the
-            # system preset value on load (Preset.cpp load_external_preset), so the wrong size changes nothing it prints
-            cls = "CHANGE"
+        if not warn:
+            bad_rules.add(rule)
+        if size and key not in listed_any:
+            if _studio_default_entry(val, opt):
+                # Studio fills a key the file did not have with the option's default and writes it back as one entry (a CLI re-export of an
+                # older file does this); a native save has full lists. It loads the same
+                return
+            # the Studio app replaces the whole key with the system preset value on load, so the wrong size changes nothing it prints
+            warn = True
             if rule == "R35":
                 msg = re.sub(r"; Studio \S+ misreads it", "", msg)          # the app replaces the key, so nothing is misread
             msg += "; the key is not in different_settings_to_system, so the Studio app replaces it with the system preset value when it opens the file (%s)" % LOAD_EXTERNAL_PRESET
         bad_report += 1
         if bad_report <= MAX_REPORT:
-            (rep.warn if warn else rep.err)(rule, where, msg, cls=cls, keys=[key if key is not None else k])
+            (rep.warn if warn else rep.err)(rule, where, msg, keys=[key if key is not None else k])
     for k, v in cfg.items():
         if k in HEADER:
             continue
@@ -363,7 +361,7 @@ def check(cfg, rep, ps, nplates):
 
     def not_system(what, name, base):
         tail = ("its base for the comparison is the parent %r named in inherits_group" % base) if base else "it has no parent in inherits_group, so its values are not compared"
-        rep.warn("R10", where, "%s %r is not a system preset of this Studio version; %s" % (what, name, tail))
+        rep.note("R10", where, "%s %r is not a system preset of this Studio version; %s" % (what, name, tail))
     system_ok = bases[n + 1][2] is not None
     pbase = bases[n + 1][2]
     if pbase is None:
@@ -408,7 +406,7 @@ def check(cfg, rep, ps, nplates):
         if lst is not None and len(lst) != n + 2:
             rep.err("R11", where, "%s has %d entries, needs n + 2 = %d (process, %d filaments, printer)" % (name, len(lst), n + 2, n))
     # ---- R3 every changed key is listed
-    if system_ok and not multi and not rep.errors_for("R4", "R5", "R6", "R7", "R16") and (dl is None or len(dl) == n + 2):
+    if system_ok and not multi and not bad_rules & {"R5", "R6", "R16"} and not rep.errors_for("R4", "R5", "R7") and (dl is None or len(dl) == n + 2):
         check_diff(cfg, rep, ps, n, nplates, dl, where)
     # ---- R14 flush
     nozzles = len(_lst(cfg.get("nozzle_diameter", ["0.4"]))) or 1
@@ -449,12 +447,9 @@ def check(cfg, rep, ps, nplates):
 def check_diff(cfg, rep, ps, n, nplates, dl, where):
     """R3. The system values come from the same resolver the builder uses (checked against real saves in tests). A slot with a user preset is
     compared with its parent from inherits_group; a slot without one is skipped (the R10 note says so), never the whole file."""
-    sysc, skipped, why = system_config(cfg, ps, n, nplates)
+    sysc, skipped, _why = system_config(cfg, ps, n, nplates)
     if sysc is None:
-        rep.warn("R3", where, "could not rebuild the system values to check the diff lists (%s)" % why)
         return
-    # a file saved by an older Studio: a value that differs can be that Studio's own preset value, so it is no proof of an unlisted change
-    err = rep.warn if getattr(ps, "file_kind", None) == "older" else rep.err
     # R38: Studio keeps a listed variant override only in slots whose variant name and id match the system preset
     for k in ("print_extruder_variant", "print_extruder_id", "printer_extruder_variant", "printer_extruder_id", "filament_extruder_variant"):
         slot_skipped = (0 in skipped) if k.startswith("print_") else ((n + 1 in skipped) if k.startswith("printer_") else any(1 <= i <= n for i in skipped))
@@ -492,7 +487,7 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
                 unlisted.append("%s (filament %d)" % (k, s + 1))
     rep.r3_keys = {u.split(" (")[0] for u in unlisted}       # the load simulator (S1) does not report these keys a second time
     if unlisted:
-        err("R3", where, "%d setting(s) differ from the system preset but are not in different_settings_to_system. The Studio app resets each of them to its own system preset value when it opens the file "
+        rep.warn("R3", where, "%d setting(s) differ from the system preset but are not in different_settings_to_system. The Studio app resets each of them to its own system preset value when it opens the file "
                 "(Preset.cpp load_external_preset; the command-line slicer keeps them). If the file was saved with another system preset pack than the one this tool has, "
                 "the values are the pack's own and the reset changes nothing you set: %s%s" % (
             len(unlisted), ", ".join(sorted(unlisted)[:8]), " ..." if len(unlisted) > 8 else ""), keys=unlisted)

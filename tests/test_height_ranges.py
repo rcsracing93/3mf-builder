@@ -83,7 +83,7 @@ try:
     txt = z.read(ranges.FILE).decode()
     check("keys in Studio's order (sorted)", txt.index("extruder") < txt.index("layer_height") < txt.index("wall_loops"), txt)
     check("friendly name walls -> wall_loops in the range", r and r[1][2].get("wall_loops") == "4", r)
-    rep = validate.validate(s.path, mode="strict")
+    rep = validate.validate(s.path)
     check("example validates clean (strict)", not rep.findings, [str(f) for f in rep.findings])
     check("no ranges file without ranges", ranges.FILE not in zipfile.ZipFile(build(HEAD % ("", obj("A", ""))).path).namelist())
 
@@ -139,7 +139,7 @@ try:
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
             for i in src.infolist():
                 zo.writestr(i, xml_text if i.filename == ranges.FILE else src.read(i.filename))
-        return [f for f in validate.validate(out, mode="strict").findings if f.rule == "R40"]
+        return [f for f in validate.validate(out).findings if f.rule == "R40"]
 
     def has(fs, needle):
         return any(needle in f.msg for f in fs)
