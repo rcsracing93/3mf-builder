@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Validate a Bambu Studio project 3MF.
-Usage: validate_bambu_3mf.py FILE.3mf [--json] [--strict] [--privacy]      (flags may come before or after the file)
+Usage: validate_bambu_3mf.py FILE.3mf [--json] [--strict] [--privacy] [--profiles DIR]      (flags may come before or after the file)
   default   errors only for what Studio rejects or misreads; what Studio changes on load or keeps is a warning;
             what only differs from Studio's own form is not reported; limits of this tool are notes
   --strict  every class except PRIVACY and TOOL is an error (the v1.0 behaviour)
   --privacy also scan for personal data (reported as warnings; never changes the exit code)
+  --profiles DIR  the system presets to compare with (default: your installed Studio's, else the bundled copy)
   --json    print one JSON object: {"mode", "studio_version", "tables_applied", "findings": [...]}
 Exit 0 = no errors, 1 = errors found, 2 = usage. Every finding names its rule (R1-R40) or guard (G1-G6)."""
 import json
@@ -12,7 +13,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bambu3mf import validate    # noqa: E402
+from bambu3mf import profiles, validate    # noqa: E402
 
 FLAGS = ("--json", "--strict", "--privacy")
 
@@ -20,6 +21,10 @@ FLAGS = ("--json", "--strict", "--privacy")
 def main(argv):
     if not argv or "-h" in argv or "--help" in argv:
         print(__doc__.strip()); return 2
+    try:
+        argv = profiles.use_argv(argv)
+    except profiles.ProfileError as e:
+        print(e, file=sys.stderr); return 2
     flags = [a for a in argv if a.startswith("--")]
     files = [a for a in argv if not a.startswith("--")]
     bad = [a for a in flags if a not in FLAGS]

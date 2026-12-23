@@ -35,6 +35,11 @@ Read from Bambu Studio v02.08.02.61, v02.09.01.70 and v02.09.02.62 (`src/libslic
   the project options `project_support_top/bottom_z_distance`; `filament_dev_value_count`). The plate type "3D Effect Plate". The
   nozzle temperature minimum is 165 °C (was 0). Embedded presets are saved without the "(file.3mf)" suffix, and Studio reads the
   build item `p:UUID` into the instance (the builder already writes it). The flush data files are unchanged.
+- **Where the system presets come from.** The first place that works: `--profiles DIR` or `BAMBU_STUDIO_PROFILES` (an error if it does not
+  work), the Studio data folder (`BambuStudio/system`), the installed app (`resources/profiles`), the bundled copy. One place per run, never
+  mixed. The build summary names it: `Profiles 02.09.00.89 from the Studio data folder`. That number is the presets' own version; the
+  option table (Studio 2.9.2) decides the settings and the file version. The validator uses the same order, so it compares with the
+  presets your Studio will use. To get the same file on every computer, point `--profiles` at `studio/2.9.2.62/profiles.zip`.
 - **One bundled Studio.** The repo and the release hold the profiles of one Studio version, in `studio/<version>/profiles.zip`. A project
   saved by an older 2.x (2.8.2 or newer) is read with the same tables: what the older Studio did not have yet, or set to another preset
   value, is a warning and not an error. Patch mode needs a project of 2.9.2 or newer.

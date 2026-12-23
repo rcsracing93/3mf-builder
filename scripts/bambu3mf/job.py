@@ -774,4 +774,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
 
     if chk.errors:
         raise JobError(chk.errors)
+    note = ps.left_out([("machine", job.printer), ("process", job.process)] + [("filament", f["preset"]) for f in job.filaments])
+    if note:
+        chk.warn("profiles", note)
     return job

@@ -77,6 +77,8 @@ def _is_system(ps, kind, name):
         ps.resolve(kind, name)
         return True
     except ProfileError:
+        if name in ps.names(kind, instantiated_only=False):
+            raise                                            # listed, but its file is broken: say so, do not call it a user preset
         return False
 
 
@@ -194,7 +196,7 @@ _SHIPPED = {}
 def shipped_values(ps, key):
     """Every value the vendored system presets of this version hold for key. Studio checks min/max only in the settings editor; a system
     preset may ship a value outside them (2.9.1 Bambu PETG HF @BBL P2S 0.4 nozzle: filament_retraction_distances_when_cut 0, range 10-18)."""
-    ck = (ps.version, key)
+    ck = (ps.dir, key)
     if ck not in _SHIPPED:
         o = ps.options.get(key) or {}
         kind = {"print": "process", "filament": "filament", "printer": "machine"}.get(o.get("preset"))

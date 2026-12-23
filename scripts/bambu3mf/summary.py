@@ -43,6 +43,7 @@ def format_summary(job, s):
     L = []
     L.append("Built %s" % os.path.abspath(s.path))
     L.append("  Bambu Studio %s | %s | %s" % (job.studio, job.printer, job.process))
+    L.append("  " + job.profiles.source_line())
     L.append("  Plate type: %s" % (cfg.get("curr_bed_type") or "default"))
     L.append("  Walls %s, infill %s %s, layer %s mm" % (cfg.get("wall_loops"), cfg.get("sparse_infill_density"), {"zig-zag": "rectilinear", "alignedrectilinear": "aligned rectilinear"}.get(cfg.get("sparse_infill_pattern"), cfg.get("sparse_infill_pattern")), cfg.get("layer_height")))
     L.append("")
@@ -138,6 +139,7 @@ def format_summary_md(job, s, slice_info=None):
     L = ["# Build summary: %s" % out, ""]
     L += ["- Printer: %s" % job.printer, "- Process: %s" % job.process,
           "- Plate type: %s" % (cfg.get("curr_bed_type") or "default"), "- Bambu Studio: %s" % _studio_text(job.studio),
+          "- Profiles: %s from %s" % (_studio_text(job.profiles.source.version), job.profiles.source.label),
           "- Job file: %s" % os.path.basename(job.path), ""]
     if job.settings:
         L += ["## Job settings (overrides of the process preset)", ""]

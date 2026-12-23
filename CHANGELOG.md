@@ -10,6 +10,10 @@ old code.
   own Studio filament presets changed against its system parent, and the next calibration step. `--high-flow` reads the values for the
   high-flow nozzle, `--printer` also checks that the preset is made for that printer. Other settings the preset changed are listed by
   name. The Flow Dynamics K is stored on the printer, so it is never shown.
+- System presets from your installed Studio: its data folder first, then the app, then the bundled copy. A new or changed Bambu preset
+  works without a builder update. The summary names the place and the presets' version. `--profiles DIR` or `BAMBU_STUDIO_PROFILES` names
+  another folder, for building, `--list`, `--calib-status`, patch mode and the validator. The Windows and Linux folders are tested with
+  fake folders only.
 - The calibration tower summary says what to do with the result (two lines, on the console and in the summary file).
 
 ### Deprecated

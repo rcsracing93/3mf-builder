@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from . import modes, privacy, wipetower
-from .profiles import RANGE_EXCLUDED
+from .profiles import RANGE_EXCLUDED, ProfileError
 
 MAX_ENTRIES = 5000
 MAX_TOTAL = 6 * 1024 ** 3          # uncompressed bytes in the whole archive
@@ -924,6 +924,9 @@ def _guarded(rep, rule, fn, *a):
         return fn(*a)
     except (MemoryError, KeyboardInterrupt):
         raise
+    except ProfileError as e:                                # the presets on this computer, not the file
+        rep.err(rule, "validator", "this check could not run: %s" % e)
+        return None
     except Exception as e:                                   # noqa: BLE001 - untrusted input
         rep.err(rule, "validator", "the file is malformed in a way this check cannot read (%s: %s)" % (type(e).__name__, str(e)[:120]))
         return None

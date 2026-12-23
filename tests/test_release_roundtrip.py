@@ -20,7 +20,9 @@ fails = []
 
 
 def run(*a):
-    return subprocess.run([sys.executable, "-I", *a], capture_output=True, text=True, env=ENV, cwd=tempfile.gettempdir())
+    tree = os.path.dirname(os.path.dirname(a[0]))                    # each tree with its own presets: the release must carry them
+    env = dict(ENV, BAMBU_STUDIO_PROFILES=os.path.join(tree, "studio", VERS_FULL[-1], "profiles.zip"))
+    return subprocess.run([sys.executable, "-I", *a], capture_output=True, text=True, env=env, cwd=tempfile.gettempdir())
 
 
 def check(name, cond, extra=""):
@@ -39,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(os.path.join(rel, "3mf-builder-skill.zip")) as z:
         names = z.namelist()
         check("SKILL.md at top", "3mf-builder/SKILL.md" in names)
+        check("the presets are in the release", "3mf-builder/studio/%s/profiles.zip" % VERS_FULL[-1] in names)
         z.extractall(un, [n for n in names if not n.endswith("/SKILL.md")])     # no script reads it; some sandboxes refuse to write one
     examples = list_examples()
     check("examples found", len(examples) >= 10)

@@ -94,7 +94,8 @@ def run(name, printer=None, user_presets=None, high_flow=False):
     print('Calibration status of "%s" (%s preset)' % (name, "user" if user else "system"))
     if user:
         print("File: user/<id>/filament/%s.json" % name)
-        print("Parent: %s (system, Studio %s profiles)" % (meta["parent"], ps.version))
+        print("Parent: %s (system)" % meta["parent"])
+    print(ps.source_line())
     has = cfg.get("filament_extruder_variant") or ["Direct Drive Standard"]
     print("Slot: %s%s" % (variant, "" if variant in has else " (this preset has no such slot; it has: %s)" % ", ".join(has)))
     made_for = cfg.get("compatible_printers")

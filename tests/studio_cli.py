@@ -4,6 +4,7 @@ Usage: python3 tests/studio_cli.py --studio-dir DIR"""
 import argparse, os, shutil, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
+import harness  # noqa: E402,F401  (it sets the bundled presets for the builds)
 import mutations as M  # noqa: E402
 
 ap = argparse.ArgumentParser()

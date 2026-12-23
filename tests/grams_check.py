@@ -8,6 +8,8 @@ import glob, json, os, re, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import harness  # noqa: E402,F401  (it sets the bundled presets for the builds)
 from bambu3mf import studio_detect
 
 CLI = os.path.join(ROOT, "scripts", "build_bambu_3mf.py")

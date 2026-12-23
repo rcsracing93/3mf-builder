@@ -1,4 +1,5 @@
-"""Profile resolver for the bundled Bambu system presets.
+"""Profile resolver for Bambu's system presets: the installed Studio's, else the bundled copy (use()). One place per run, never mixed.
+Two numbers: the option table (STUDIO_VERSIONS) decides the keys and the 3MF version; the version in BBL.json only names the presets.
 
 Follows PresetBundle::load_vendor_configs_from_json (Studio 2.8.2 to 2.9.2):
   1. start from the parent preset (`inherits`), fully resolved; no parent = nothing (defaults are
@@ -7,13 +8,15 @@ Follows PresetBundle::load_vendor_configs_from_json (Studio 2.8.2 to 2.9.2):
   3. apply the preset's own keys (whole-value replace; a "nil" slot stays "nil").
 Keys that are not Studio options are dropped (Preset::remove_invalid_keys).
 """
+import collections
 import difflib
 import json
 import os
 import unicodedata
 import zipfile
+import zlib
 
-from . import userpresets
+from . import studio_detect, userpresets
 
 STUDIO_VERSIONS = ("2.9.2.62",)          # one bundled option table and profile set; a new Studio release replaces it
 KINDS = ("machine", "process", "filament")
@@ -49,13 +52,81 @@ def read_profile(where, rel):
     return _ZIPS[where].read(rel)
 
 
+# what a missing or damaged folder, zip or file raises
+BROKEN = (OSError, ValueError, KeyError, EOFError, NotImplementedError, zipfile.BadZipFile, zlib.error)
+
+
+def _read_table(where, rel):
+    d = json.loads(read_profile(where, rel).decode("utf-8"))
+    if not isinstance(d, dict):
+        raise ValueError("it does not hold a JSON object")
+    return d
+
+
+ENV_VAR = "BAMBU_STUDIO_PROFILES"
+BUNDLED = "the bundled copy"
+# keys in Bambu's own 2.9.2 presets that Studio 2.9.2 has no option for (it drops them too)
+KNOWN_DROPPED = {"deretract_speed_extruder_change", "extruder_clearance_radius", "extruder_height_gap", "unprintable_filament_types",
+                 "filament_extruder_id", "filament_support_printable", "adaptive_layer_height", "filament_contact_safe", "filament_emission_safe",
+                 "filament_ingredients_safe", "filament_long_retractions_when_ec", "filament_retraction_distances_when_ec",
+                 "layer_time_smoothing", "layer_time_smoothing_threshold", "only_one_wall_top", "wall_infill_order"}
+Source = collections.namedtuple("Source", "path version label")
+_source = None
+
+
+def _works(path, label):
+    """The Source for this place, or None: BBL.json must list presets, and the first printer's file must be there (a copy that stopped halfway)."""
+    try:
+        d = _read_table(path, "BBL.json")
+        for kind in KINDS:
+            lst = d.get(kind + "_list")
+            if not isinstance(lst, list) or not all(isinstance(i, dict) and isinstance(i.get("name"), str) and isinstance(i.get("sub_path"), str) for i in lst):
+                return None
+        if not d["machine_list"]:
+            return None
+        _read_table(path, "BBL/" + d["machine_list"][0]["sub_path"])
+    except BROKEN:
+        return None
+    return Source(path, str(d.get("version", "?")), label)
+
+
+def use(given=None):
+    """Choose the presets for this run: `given` (--profiles), BAMBU_STUDIO_PROFILES, the installed Studio, the bundled copy. A place the user
+    named must work; an installed one that does not is skipped."""
+    global _source
+    for path, label in ((given, "--profiles"), (os.environ.get(ENV_VAR) or None, ENV_VAR)):
+        if path is not None:
+            _source = _works(os.path.abspath(os.path.expanduser(path)), label) if path else None
+            if _source is None:
+                raise ProfileError("%s %r holds no Bambu system presets (a folder or zip with BBL.json, which lists the printers, and BBL/)" % (label, path))
+            return _source
+    for path, label in list(studio_detect.profile_roots()) + [(os.path.join(studio_root(), STUDIO_VERSIONS[-1], "profiles.zip"), BUNDLED)]:
+        _source = _works(path, label)
+        if _source:
+            return _source
+    raise ProfileError("the bundled presets cannot be read: %s" % path)
+
+
+def use_argv(argv):
+    """Take --profiles DIR out of a command line and choose the presets. Returns the other arguments."""
+    given = None
+    if "--profiles" in argv:
+        i = argv.index("--profiles")
+        if i + 1 >= len(argv):
+            raise ProfileError("--profiles needs a folder with Bambu system presets")
+        given, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+    use(given)
+    return argv
+
+
 class ProfileSet:
     def __init__(self, version, root=None):
         if version not in STUDIO_VERSIONS:
             raise ProfileError("Studio version %r is not supported. Supported: %s" % (version, ", ".join(STUDIO_VERSIONS)))
         self.version = version
         base = os.path.join(root or studio_root(), version)
-        self.dir = os.path.join(base, "profiles.zip")
+        self.source = _source or use()
+        self.dir = self.source.path
         with open(os.path.join(base, "options.json")) as f:
             opts = json.load(f)
         self.options = {o["key"]: o for o in opts["options"]}
@@ -74,6 +145,28 @@ class ProfileSet:
         self._cache = {}
         self.user_enabled = False        # off unless the builder turns it on: the validator never reads the Studio data folder
         self.user_override = None
+
+    def source_line(self):
+        return "Profiles %s from %s" % (self.source.version, self.source.label)
+
+    def left_out(self, names):
+        """A warning for what these (kind, name) presets hold that the option table does not know (a newer Studio's presets), or None."""
+        gone, odd = set(), set()
+        for kind, name in names:
+            cfg, meta = self.resolve(kind, name)
+            if meta.get("user"):
+                cfg, meta = self.resolve(kind, meta["parent"])
+            gone |= set(meta["dropped"])
+            for k, v in cfg.items():
+                o = self.options[k]                          # a number setting can have a list too (suggestions; other numbers are fine)
+                known = (o.get("enum_keys") or o.get("enum_values")) if o["type"] in ("coEnum", "coEnums") else None
+                odd |= {"%s = %s" % (k, x) for x in (v if isinstance(v, list) else [v]) if known and x not in known and x != "nil"}
+        gone, out = sorted(gone - KNOWN_DROPPED), []
+        if gone:
+            out.append("%d setting(s) of the system presets were left out, because this builder does not know them: %s." % (len(gone), ", ".join(gone)))
+        if odd:
+            out.append("%d value(s) of the system presets are not known to this builder: %s." % (len(odd), ", ".join(sorted(odd))))
+        return " ".join(out + ["(%s) A builder update may follow." % self.source_line()]) if out else None
 
     # ---- lookup -------------------------------------------------------------------------
     def names(self, kind, instantiated_only=True):
@@ -148,10 +241,14 @@ class ProfileSet:
             sub = self._index[kind].get(name)
             if sub is None:
                 hint = self.suggest(kind, name) if kind in self._index else []
-                raise ProfileError("No %s preset named %r in Studio %s.%s%s" % (
-                    kind, name, self.version, self._miss_note(kind, name, hint),
+                raise ProfileError("No %s preset named %r in Studio %s%s.%s%s" % (
+                    kind, name, self.version, "" if self.source.label == BUNDLED else " (%s)" % self.source_line(), self._miss_note(kind, name, hint),
                     (" Closest: " + "; ".join(hint)) if hint else ""))
-            data = json.loads(read_profile(self.dir, "BBL/" + sub).decode("utf-8"))
+            try:
+                data = _read_table(self.dir, "BBL/" + sub)
+            except BROKEN as e:
+                raise ProfileError("The %s preset %r is listed in the presets of %s (%s), but its file cannot be read: %s" % (
+                    kind, name, self.source.label, self.dir, e))
             self._file_cache[key] = self._aux_fan_fallback(data)
         return self._file_cache[key]
 
@@ -241,9 +338,9 @@ class ProfileSet:
             cfg, pmeta = self._resolve(kind, parent, stack + (name,))
             cfg = dict(cfg)
             filament_id = pmeta.get("filament_id", "")
-            chain = [name] + pmeta["chain"]
+            chain, dropped = [name] + pmeta["chain"], set(pmeta["dropped"])
         else:
-            cfg, filament_id, chain = {}, "", [name]
+            cfg, filament_id, chain, dropped = {}, "", [name], set()
         includes = raw.get("include") or []
         if isinstance(includes, str):
             includes = [includes]
@@ -261,10 +358,10 @@ class ProfileSet:
             cfg[k] = v
         if raw.get("filament_id"):
             filament_id = raw["filament_id"]
-        dropped = sorted(k for k in cfg if k not in self.valid_keys)
-        for k in dropped:
+        for k in [k for k in cfg if k not in self.valid_keys]:
             del cfg[k]
+            dropped.add(k)
         meta = {"name": name, "kind": kind, "setting_id": raw.get("setting_id", ""), "filament_id": filament_id,
                 "chain": chain, "instantiation": raw.get("instantiation", ""), "from": raw.get("from", ""),
-                "dropped": dropped}
+                "dropped": sorted(dropped)}
         return cfg, meta

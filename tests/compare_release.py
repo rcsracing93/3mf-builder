@@ -6,7 +6,7 @@ Usage: python3 tests/compare_release.py REF_TREE [--versions 2.9.2] [--report FI
   git worktree add ../ref-1.2.0 v1.2.0 && python3 tests/compare_release.py ../ref-1.2.0
 -j N builds N examples at a time (default: the CPU count). The report lines keep the version and example order.
 Exit 0 when every pair is identical and at least one pair was compared."""
-import atexit, hashlib, os, re, shutil, subprocess, sys, tempfile
+import atexit, glob, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
@@ -65,6 +65,9 @@ def job_copy(tree, example, studio):
 
 def build(tree, job, out, extra=()):
     env = dict(os.environ, SOURCE_DATE_EPOCH="1700000000")
+    own = glob.glob(os.path.join(tree, "studio", "*", "profiles.zip"))      # each tree with its own presets (older trees read theirs anyway)
+    if own:
+        env["BAMBU_STUDIO_PROFILES"] = max(own)
     r = subprocess.run([sys.executable, "-I", os.path.join(tree, "scripts", "build_bambu_3mf.py"), job, "--out", out, "--no-summary"] + list(extra),
                        capture_output=True, text=True, env=env)
     return r

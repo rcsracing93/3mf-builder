@@ -21,6 +21,7 @@ v = studio_detect.detect()
 check("studio_detect.detect() gives None under the test runner (the real Studio is not read)", v is None, v)
 j = load_job(os.path.join(ROOT, "examples", "single_p1s.toml"))
 check("a job loaded under the runner has studio_installed None", getattr(j, "studio_installed", "unset") is None, getattr(j, "studio_installed", "unset"))
+check("the presets are the bundled ones (no installed Studio is read)", j.profiles.dir == os.path.join(ROOT, "studio", "2.9.2.62", "profiles.zip"), j.profiles.dir)
 studio_detect.detect = lambda: "2.9.2.65"        # a test that needs a version sets its own value
 j = load_job(os.path.join(ROOT, "examples", "single_p1s.toml"))
 check("a test's own value wins over the runner's stub", j.studio_installed == "2.9.2.65", j.studio_installed)

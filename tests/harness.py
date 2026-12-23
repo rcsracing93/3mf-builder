@@ -5,6 +5,9 @@ so a builder bug cannot make a wrong file look right. Each function returns (ok,
 import json, math, os, re, zipfile
 import xml.etree.ElementTree as ET
 
+# every check script and the builders it starts use the bundled presets, never those of a Studio that is installed or that just ran (CI)
+os.environ.setdefault("BAMBU_STUDIO_PROFILES", os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "studio", "2.9.2.62", "profiles.zip")))
+
 
 def list_examples(tree=None, paths=False):
     """The example jobs of a tree (default: this repo), sorted: file names (name.toml), or full paths with paths=True. Every test

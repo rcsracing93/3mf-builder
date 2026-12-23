@@ -631,7 +631,7 @@ def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
             entries.append(idx)
             kind, nm, _b = ctx.bases[idx]
             name_now = cfg["print_settings_id"] if idx == 0 else cfg["filament_settings_id"][idx - 1]
-            if _is_system(ctx.ps, "process" if idx == 0 else "filament", name_now):
+            if rules_config._is_system(ctx.ps, "process" if idx == 0 else "filament", name_now):
                 new_inh[idx] = ""
     res.diff_entries = entries
     if not entries:
@@ -653,14 +653,6 @@ def _keeps(req, idx):
     if idx == 0:
         return bool(req.keep_process)
     return bool(req.slots.get(idx - 1, {}).get("keep"))
-
-
-def _is_system(ps, kind, name):
-    try:
-        ps.resolve(kind, name)
-        return True
-    except ProfileError:
-        return False
 
 
 def _put_sorted(cfg, key, value):

@@ -74,6 +74,16 @@ def detect():
     return None
 
 
+def profile_roots():
+    """(folder, name) of each place an installed Studio keeps its system presets, best first. The folders may not exist.
+    The data folder comes first: Studio updates the presets there between releases. Tested with fake folders only on Windows and Linux."""
+    for d in data_dirs():
+        yield os.path.join(d, "system"), "the Studio data folder"
+    for p in default_places():
+        if not p.endswith(".AppImage"):
+            yield os.path.join(p, *((["Contents", "Resources"] if p.endswith(".app") else ["resources"]) + ["profiles"])), "the installed Studio app"
+
+
 ENV_VAR = "BAMBU_STUDIO_PATH"
 
 

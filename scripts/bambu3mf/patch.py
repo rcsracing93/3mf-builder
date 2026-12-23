@@ -289,6 +289,9 @@ def run(job, out_path=None, log=None):
     say("validating the input (default and strict) ...")
     d_def, d_strict = patch_verify.validate_both(src.path)
     errs = [f for f in d_def if f.level == "error"]
+    broken = [f.msg for f in errs if "this check could not run" in f.msg]       # the presets on this computer, not the file
+    if broken:
+        raise PatchRefused(broken[:1])
     if errs:
         raise PatchRefused(["The input does not validate (%d error(s)): %s. Open it in Studio and save it first." % (
             len(errs), "; ".join("%s %s" % (f.rule, f.msg[:90]) for f in errs[:3]))])
@@ -482,6 +485,9 @@ def run(job, out_path=None, log=None):
         r.changes.append("custom G-code: %d colour/tool-change layer(s) given the new slot colour" % recolored)
     r.dropped, r.kept = res.dropped, res.kept
     r.warnings = list(src.warnings) + path_warns + list(ext_warns) + list(res.warnings) + warns + ([SLICED_NOTE % len(src.gcode)] if src.sliced else []) + [PICTURE_NOTE]
+    note = ps.left_out([(kind, base) for kind, _name, base in patch_cfg.rules_config.slot_bases(cfg, ps, n) if base])
+    r.warnings += [note] if note else []
+    r.profiles = ps.source
     r.credit = credit
     r.checks = ck.rows
     r.printer = cfg.get("printer_settings_id")
@@ -527,7 +533,8 @@ def _rm(path):
 
 # ---- summary ---------------------------------------------------------------------------------------------------------
 def format_summary(r):
-    L = ["Patched %s" % os.path.abspath(r.path), "  from %s | Bambu Studio %s (build %s) | %s | %s" % (r.source, r.tag, r.build, r.printer, r.process), ""]
+    L = ["Patched %s" % os.path.abspath(r.path), "  from %s | Bambu Studio %s (build %s) | %s | %s" % (r.source, r.tag, r.build, r.printer, r.process),
+         "  Profiles %s from %s" % (r.profiles.version, r.profiles.label), ""]
     L.append("Changes (%d)" % len(r.changes))
     L += ["  - " + c for c in r.changes] or ["  none"]
     for title, lst in (("Designer's changes dropped (the preset was swapped; keep_changes = true keeps them)", r.dropped),
@@ -549,8 +556,10 @@ def format_summary(r):
 
 
 def format_summary_md(r, slice_info=None):
+    from .summary import _studio_text
     L = ["# Patch summary: %s" % os.path.basename(r.path), "",
          "- Source file: %s" % r.source, "- Bambu Studio: %s (build %s)" % (r.tag, r.build),
+         "- Profiles: %s from %s" % (_studio_text(r.profiles.version), r.profiles.label),
          "- Printer: %s" % r.printer, "- Process: %s" % r.process, "", "## Changes", ""]
     L += ["- " + c for c in r.changes] or ["None."]
     L += ["", "## Designer's changes dropped (a preset was swapped)", ""]

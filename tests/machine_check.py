@@ -14,6 +14,8 @@ import argparse, json, os, platform, shutil, struct, subprocess, sys, tempfile, 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import harness  # noqa: E402,F401  (it sets the bundled presets for the builds)
 
 # what each size must do (plan: warn above 2M, strong warning above 5M, stop above 10M unless allow_large)
 EXPECT = {1_000_000: "none", 2_000_000: "none", 5_000_000: "warn", 10_000_000: "strong"}

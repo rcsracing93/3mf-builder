@@ -10,6 +10,8 @@ grams). --no-summary turns it off.
 A job may name one of your own Studio presets (process or filament) in place of a system preset. It is read at run time from
 your Studio data folder, or from --user-presets DIR (or the BAMBU_STUDIO_USER_DIR variable): the data folder, its user folder
 or one id folder. Only the file of the preset the job names is read. The preset needs a parent (made from a system preset).
+The system presets come from your installed Studio (its data folder, then the app), else from the bundled copy. --profiles DIR (or
+the BAMBU_STUDIO_PROFILES variable) names another folder; it works with every command here.
 With studio = "auto" and an installed Studio newer than the newest supported version, the file is built for the newest supported
 version with a warning (a newer major version also runs the slice check by itself). --strict-version (or strict_version = true in the
 job) stops instead.
@@ -24,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bambu3mf.job import load_job, JobError          # noqa: E402
 from bambu3mf import package, summary                # noqa: E402
 from bambu3mf import patch, patch_job                # noqa: E402
+from bambu3mf import profiles                        # noqa: E402
 
 
 def _opt(argv, name, default=None):
@@ -112,7 +115,12 @@ def main(argv):
     if not argv or "-h" in argv or "--help" in argv:
         print(__doc__.strip())
         return 0 if argv else 2
-    if argv[0] == "--list":
+    try:
+        argv = profiles.use_argv(argv)
+    except profiles.ProfileError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if argv and argv[0] == "--list":
         return list_presets(argv[1:])
     if "--calib-status" in argv:
         return calib_status(argv)
