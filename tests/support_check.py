@@ -89,7 +89,7 @@ def faces(raw, root, f3mf, first_layer, offset=(0.0, 0.0)):
     Overhangs face down and sit above the first layer; upward faces sit above the plate. The boxes are plate positions minus offset, the
     printer's extruder_offset: Studio writes its G-code that way (B3: P1S 0x2, the part at plate y 128 prints at y 126).
     shortcut: horizontal faces only. Limit: G2 and G6 see no tilted overhang of a turned part, so a job turned by another angle with
-    support fails T16 as NOT CHECKED; such jobs run in the RECORD step. Upgrade with tilted faces when a probe job turns by another
+    support fails T16 as NOT CHECKED; such jobs run in no CI step. Upgrade with tilted faces when a probe job turns by another
     angle under support."""
     out = []
     for (px, py), o in zip(_placements(f3mf), raw.get("object", [])):

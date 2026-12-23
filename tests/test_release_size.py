@@ -1,5 +1,5 @@
 """Release size test. Run: python3 -I tests/test_release_size.py
-Fails if the skill zip or the plugin zip is over 10 MB unpacked (the Claude app limit is not published; the API limit is 30 MB)."""
+Fails if a skill zip or the plugin zip is over 10 MB unpacked (the Claude app limit is not published; the API limit is 30 MB)."""
 import os, subprocess, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as out:
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "scripts", "make_release.py"), "--out", out], capture_output=True, text=True)
     if r.returncode:
         print(r.stdout, r.stderr); sys.exit(1)
-    for n in ("3mf-builder-skill.zip", "3mf-builder-plugin.zip"):
+    for n in ("3mf-builder-skill.zip", "3mf-builder-skill-slim.zip", "3mf-builder-plugin.zip"):
         z = zipfile.ZipFile(os.path.join(out, n))
         size = sum(i.file_size for i in z.infolist())
         ok = size <= LIMIT

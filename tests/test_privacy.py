@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.join(H, "..", "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
 from bambu3mf import privacy, validate, package, summary
 from bambu3mf.job import load_job
+sys.path.insert(0, H)
+from studio_slice import T2_ALLOW  # noqa: E402
 
 def _hit(p):          # a privacy finding is a warning (class PRIVACY): it never makes the file fail
     r = validate.validate(p, privacy=True)
@@ -55,8 +57,7 @@ try:
         _md = open(_sp, encoding="utf-8").read()
         check("summary file clean: " + os.path.basename(f), not privacy.scan_text(os.path.basename(_sp), _md) and tmp not in _md
               and not re.search(r"(^|[\s`(\"'=])(/[A-Za-z0-9_.~-]+){2,}|[A-Za-z]:\\", _md), privacy.scan_text(os.path.basename(_sp), _md))
-        # the graded support probe jobs fire R43 by design (design 2.0a2 5.3, the studio_slice T2 allow dict): only R43 is allowed there
-        allow = {"R43"} if os.path.basename(f) in ("support_t2.toml", "support_t4.toml", "support_t6.toml") else set()
+        allow = T2_ALLOW.get(os.path.basename(f)[:-5], set())
         check("output validates: " + os.path.basename(f), not [x for x in rep.problems if x.rule not in allow], [str(x) for x in rep.problems if x.rule not in allow])
 
     # 4. teeth: each of these must be caught

@@ -137,6 +137,9 @@ MISSING_OK_291 = {"filament_retract_length_toolchange", "filament_retract_restar
 # 2.9.1 prints filament_diameter_map empty (";;;") although the file holds one diameter per slot: same in a real 2.9.1 save
 # (tests/data/four-color-autocalc-291.3mf holds 0.4 x4, its G-code prints ";;;"; PresetBundle.cpp leaves a single-diameter map empty)
 EMPTY_IN_GCODE_291 = {"filament_diameter_map"}
+# Options that came with 2.9.2: every file holds them, and an older Studio does not know them, so it cannot print them
+NEW_IN_292 = {"cross_part_color_penetration", "effect_plate_temp", "effect_plate_temp_initial_layer", "filament_dev_value_count",
+              "process_nozzle_diameter_mode", "project_support_bottom_z_distance", "project_support_top_z_distance", "seam_embedded_headroom"}
 # Nullable filament keys the config block leaves out when every written value is "nil" (a filament preset that does not set
 # them: Generic PLA inherits ["nil"] from fdm_filament_common; Studio 2.9.2 slicing P1S + Generic PLA prints neither, NOTE-P8).
 # A real Studio save writes them as "nil" too (tests/data/two-color-project-settings-282.json, slot 1). With a value set
@@ -161,7 +164,10 @@ def compare_config(written, blk, options, n, version=None):
     """The builder's config must reach the G-code. Returns (differ, missing) lists of key names."""
     differ, missing = [], []
     v291 = _at_least(version, (2, 9, 1))                 # the 2.9.1 behaviour below is also seen in 2.9.2 (checked on macOS (Apple silicon) with Studio 2.9.2.62)
+    old = version is not None and not _at_least(version, (2, 9, 2))
     for k, v in written.items():
+        if old and k in NEW_IN_292:
+            continue
         if k in SKIP_KEYS or k in MISSING_OK or (v291 and k in MISSING_OK_291):
             continue
         if k not in blk:

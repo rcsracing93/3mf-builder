@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 """Build the release zips.  Usage: python3 scripts/make_release.py [--out DIR]
   3mf-builder-skill.zip   folder 3mf-builder/ with SKILL.md at its top
-  3mf-builder-plugin.zip  .claude-plugin/plugin.json and skills/3mf-builder/ (same content)
+  3mf-builder-skill-slim.zip   the same folder for claude.ai (under 200 files): no docs, changelog or generators, a few examples
+  3mf-builder-plugin.zip  .claude-plugin/plugin.json and skills/3mf-builder/ (the content of 3mf-builder-skill.zip)
 Fixed timestamps and sorted entries, so the same source gives the same zip."""
 import os, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INCLUDE = ["SKILL.md", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "scripts", "references", "examples", "docs", "studio"]
+# the slim zip: whole folders end in "/"
+SLIM = ("SKILL.md", "LICENSE", "NOTICE", "scripts/build_bambu_3mf.py", "scripts/validate_bambu_3mf.py", "scripts/sanitize_3mf.py",
+        "scripts/bambu3mf/", "references/", "studio/", "examples/single_p1s.toml", "examples/colors_4.toml", "examples/height_ranges.toml",
+        "examples/calibration_tower.toml",
+        # named in references/
+        "examples/effect_plate.toml", "examples/inlay_no_penetration.toml", "examples/purge_matrix.toml", "examples/recipe_visible_face.toml",
+        "examples/ledger_spool.toml", "examples/ledger/calibration.toml",
+        "examples/data/cube20.stl", "examples/data/slab1.stl", "examples/data/slab2.stl",
+        "examples/data/slab3.stl", "examples/data/slab4.stl")
 SKIP_DIRS = {"__pycache__", ".git"}
 STAMP = (2000, 1, 1, 0, 0, 0)
 
@@ -27,9 +37,13 @@ def files():
     return out
 
 
-def write(zpath, prefix, extra=None):
+def slim_files():
+    return [f for f in files() if any(f.replace(os.sep, "/") == s or s.endswith("/") and f.replace(os.sep, "/").startswith(s) for s in SLIM)]
+
+
+def write(zpath, prefix, rels, extra=None):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in sorted(files(), key=lambda r: r.replace(os.sep, "/")):
+        for rel in sorted(rels, key=lambda r: r.replace(os.sep, "/")):
             i = zipfile.ZipInfo(prefix + rel.replace(os.sep, "/"), STAMP)
             i.compress_type = zipfile.ZIP_DEFLATED
             i.external_attr = (0o755 if rel.endswith(".py") and rel.startswith("scripts" + os.sep) else 0o644) << 16
@@ -57,10 +71,11 @@ def main(argv):
         return 2
     out = argv[argv.index("--out") + 1] if "--out" in argv else os.path.join(ROOT, "dist")
     os.makedirs(out, exist_ok=True)
-    write(os.path.join(out, "3mf-builder-skill.zip"), "3mf-builder/")
-    write(os.path.join(out, "3mf-builder-plugin.zip"), "skills/3mf-builder/",
+    write(os.path.join(out, "3mf-builder-skill.zip"), "3mf-builder/", files())
+    write(os.path.join(out, "3mf-builder-skill-slim.zip"), "3mf-builder/", slim_files())
+    write(os.path.join(out, "3mf-builder-plugin.zip"), "skills/3mf-builder/", files(),
           [(".claude-plugin/plugin.json", os.path.join(ROOT, ".claude-plugin", "plugin.json"))])
-    for n in ("3mf-builder-skill.zip", "3mf-builder-plugin.zip"):
+    for n in ("3mf-builder-skill.zip", "3mf-builder-skill-slim.zip", "3mf-builder-plugin.zip"):
         print("%s  %.1f MB" % (os.path.join(out, n), os.path.getsize(os.path.join(out, n)) / 1e6))
     return 0
 

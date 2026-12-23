@@ -1,0 +1,23 @@
+# CI: slice check for a printer no one here owns (studio.yml, newest Studio row)
+printer = "Bambu Lab H3C 0.4 nozzle"
+process = "0.20mm Standard @BBL H3C"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL H3C"
+color = "#C12E1F"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL H3C"
+color = "#0A2989"
+
+[[object]]
+name = "Cube 1"
+[[object.part]]
+mesh = "../data/cube20.stl"
+filament = 1
+
+[[object]]
+name = "Cube 2"
+[[object.part]]
+mesh = "../data/cube20.stl"
+filament = 2

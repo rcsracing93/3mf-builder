@@ -73,7 +73,10 @@ def read_result(outdir):
 
 
 
-T2_ALLOW = {"support_t2": {"R43"}, "support_t4": {"R43"}, "support_t6": {"R43"}}   # design 2.0a2 5.3: these probe jobs fire R43 by design
+# design 2.0a2 5.3: the support probe jobs fire R43 by design; R16 on a two-nozzle printer says that the table rules were skipped
+T2_ALLOW = {"support_t2": {"R43"}, "support_t4": {"R43"}, "support_t6": {"R43"}, "friend_h2c": {"R16"}, "friend_h2d": {"R16"}}
+# examples of functions that Studio 2.9.1 does not have (color penetration, 3D Effect Plate, seam headroom, purge volumes above 900)
+NEEDS_292 = {"inlay_no_penetration", "effect_plate", "seam_headroom", "purge_matrix"}
 
 
 def t2_result(name, findings):
@@ -382,18 +385,16 @@ def main():
     os.makedirs(work, exist_ok=True)
     rep = Report()
     other = (a.other_studio_dir, a.other_version) if a.other_studio_dir else None
-    from compare_release import needs, pinned
     for j in jobs:
-        # an example made for a newer Studio (its studio pin) is not built for, or sliced in, an older one
-        if not needs(j, a.version) or (a.build_version and not needs(j, a.build_version)):
-            print("== %s: skipped, the example is for Studio %s and newer" % (os.path.basename(j)[:-5], pinned(j)))
+        if os.path.basename(j)[:-5] in NEEDS_292 and not H._at_least(a.version, (2, 9, 2)):
+            print("== %s: skipped, it uses a function that is new in Studio 2.9.2" % os.path.basename(j)[:-5])
             continue
         check_job(j, a.studio_dir, a.version, work, rep, other, a.build_version)
     bad = [r for r in rep.rows if not r["ok"]]
     print("\n%d checks, %d failed" % (len(rep.rows), len(bad)))
     if a.report:
         json.dump({"studio": a.version, "build": a.build_version or "job default (2.9.2)", "rows": rep.rows}, open(a.report, "w"), indent=1)
-    return 1 if bad else 0
+    return 1 if bad or not rep.rows else 0                       # a run that checked nothing is not a pass
 
 
 if __name__ == "__main__":
