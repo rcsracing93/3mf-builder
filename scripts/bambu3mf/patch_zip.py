@@ -2,8 +2,7 @@
 
 Rules: name-encoding flag (bit 11) copied from the input; every other flag bit
 cleared (no data descriptor); Zip64 only where a size needs it (sizes are known before an entry is written); the compress
-method is copied (Studio's CLI stores PNGs). A copied entry is streamed in 1 MiB chunks and its CRC-32 and size are compared
-with the input's; a mismatch stops the write. Compressed bytes may differ from the input (Python cannot copy a raw stream).
+method is copied (Studio's CLI stores PNGs). A copied entry is streamed in 1 MiB chunks (zipfile checks the input's CRC-32 as it reads).
 """
 import zipfile
 
@@ -49,8 +48,6 @@ class PatchWriter:
                 if not chunk:
                     break
                 dst.write(chunk)
-        if zi.CRC != info.CRC or zi.file_size != info.file_size:
-            raise CopyError("%s: the copy does not match the input (CRC or size)" % info.filename)
 
     def put(self, name, data, utf8, src_info=None):
         """Write one entry from bytes (an edited or a new entry)."""

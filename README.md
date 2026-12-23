@@ -208,7 +208,7 @@ The validator rules are in [references/rules.md](references/rules.md).
 
 A job with `patch = "file.3mf"` changes a project that Studio saved and writes a new file: another process or filament preset, a new
 colour, a setting (project, object or part), the plate type, a pause or a temperature change. The geometry is never touched and every
-other entry is copied byte for byte. The result is checked after writing. It can also add a filament slot, remove the last one if nothing uses it, and patch a sliced file (its G-code is dropped). The designer's credit stays; local ids and paths are removed. It can also change the printer to another one with the same bed (X1 Carbon, X1, X1E, P1S, P1P; A1 and P2S). See "Patch mode" in [references/job-format.md](references/job-format.md).
+other entry is copied byte for byte. The result is checked after writing. It can also add a filament slot, remove the last one if nothing uses it, and patch a sliced file (its G-code is dropped). The designer's credit stays; local ids and paths are removed. It does not change the printer: do that in Bambu Studio. See "Patch mode" in [references/job-format.md](references/job-format.md).
 
 ```toml
 patch = "bracket.3mf"
@@ -233,8 +233,8 @@ for colors, purge cost, the prime tower and the pause.
 - Multi-color jobs: the real prime tower is bigger than the box the builder keeps free (about 2 mm lower in Y, about 3 mm wider per side in the first 6 layers, up to 3 mm deeper with supports). Keep parts about 6 mm clear of the tower until the next release.
 - Not supported yet, coming in 2.1:
   - patch mode for printers with more than one nozzle;
-  - per-nozzle (per-extruder variant) overrides of print settings;
-  - printer change for two-nozzle printers.
+  - per-nozzle (per-extruder variant) overrides of print settings.
+- Patch mode does not change the printer. Do that in Bambu Studio.
 - Objects are placed in a grid or at the `position` you give. There is no nesting.
 
 ## Privacy

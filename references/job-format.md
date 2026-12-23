@@ -605,12 +605,11 @@ Not lint rules:
 
 A job with `patch` changes an existing Bambu Studio project and writes a new file. The input is never touched. Geometry is never
 changed: `mesh`, `position`, `copies` and part `type` are refused. The Studio version comes from the file, so `studio`, `title`,
-`purge` and `allow_large` are refused too.
+`purge`, `allow_large` and `printer` are refused too. To change the printer, open the project in Bambu Studio, pick the printer there and save.
 
 The input must be saved by a supported Bambu Studio version (any build; a build other than the supported one gives a warning), with one nozzle,
 and must validate with 0 errors in default mode. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
-rules of the newest supported version, a setting that version does not know is a warning and is kept as it is, and every entry the patch
-does not change stays byte-identical. A file from a newer MAJOR version (3.x) is refused. Orca Slicer, PrusaSlicer, older Studio versions and X2D / H2D
+rules of the newest supported version, a setting that version does not know is a warning and is kept as it is. A file from a newer MAJOR version (3.x) is refused. Orca Slicer, PrusaSlicer, older Studio versions and X2D / H2D
 files are refused with "open and save it in Bambu Studio 2.9.2 first". A sliced file (it holds G-code) is accepted: the G-code and
 everything that belongs to it is dropped and a warning says so (see "Sliced input" below).
 A project that already holds user presets (a slot with a name that is not a system preset) is accepted.
@@ -619,8 +618,7 @@ A project that already holds user presets (a slot with a name that is not a syst
 patch  = "in.3mf"                        # required; the output must be another file
 output = "out.3mf"                       # --out on the command line wins
 process = "0.16mm Optimal @BBL X1C"     # optional: swap the process preset
-printer = "Bambu Lab P1S 0.4 nozzle"    # optional: change the printer (same bed only, see "Printer change")
-keep_changes = false                     # optional: with process (or printer), keep the designer's process changes
+keep_changes = false                     # optional: with process, keep the designer's process changes
 plate_type = "Textured PEI Plate"       # optional: every plate
 reset_to_preset = false                  # optional: drop the designer's project-level changes (process and filament slots)
 
@@ -631,7 +629,7 @@ sparse_infill_density = "15%"
 slot = 2
 preset = "Bambu PETG HF @BBL P1S 0.4 nozzle"   # optional
 color = "#FF8800"                        # optional
-keep_changes = false                     # optional, with preset (or a printer change): keep this slot's designer changes
+keep_changes = false                     # optional, with preset: keep this slot's designer changes
 [filament.settings]
 nozzle_temperature = 250
 
@@ -705,38 +703,15 @@ What happens:
 - **Sliced input.** A file with G-code is patched as an unsliced project: `Metadata/plate_N.gcode`, its `.md5`,
   `Metadata/_rels/model_settings.config.rels`, the `gcode_file` key of each plate, the plate entries of `slice_info.config` and the
   sequence lists of `filament_sequence.json` are removed or emptied. A warning says to slice the output again in Studio.
-- **Printer change** (`printer = "..."`, the exact name of a Bambu system printer preset). Allowed only between single-nozzle printers with
-  the same `printable_area`, `printable_height` and `bed_exclude_area` and the same nozzle diameter, because another bed moves every plate
-  cell (plate origin = column x bed width x 1.2) and parts are never moved. The groups come from the profiles: X1 Carbon, X1, X1E, P1S and
-  P1P (0.4 nozzle: `Bambu Lab X1 Carbon 0.4 nozzle` and so on) can be changed to each other, and A1 and P2S. A1 mini, H2S, H2C, H2D and X2D
-  have no partner. A2L and H3C (2.9.1 only) have the same bed, but the H3C filament presets carry 2 extruder variants for the printer's 3,
-  so that change is refused. A refusal says which of the checks failed and lists the printers the file can go to.
-  **Another extruder variant count (A1: 1, P2S: 3).** Every list with one value per variant (`printer_extruder_variant`,
-  `filament_extruder_variant` and the settings of each kind) is cut again for the new printer: the values are the new presets'. A designer
-  change that is kept (`keep_changes = true`, or a preset that stays) is carried over by variant name: A1 -> P2S keeps the
-  `Direct Drive Standard` value and the two High Flow variants take the preset's value; P2S -> A1 keeps the Standard value and drops the
-  High Flow ones (the summary says so). Object, part and plate settings that hold one value per variant are refused, because they would not
-  fit.
-  What changes: every printer setting becomes the new preset's value (the printer entry of the diff lists is empty afterwards; the
-  designer's own printer settings are dropped and listed); `printer_settings_id` follows. Presets are matched the way the Studio app does it
-  when you pick another printer: a process or filament preset that is made for the new printer too stays as it is; one that is not is
-  replaced by the preset made for the new printer with the same alias (the name up to `@`, for example `Bambu PLA Basic`), and the swap
-  follows the rule above (the designer's changes on that slot are dropped, `keep_changes = true` on the slot keeps them; at the top of the job
-  it belongs to the process). Exactly one candidate is required: with none or several the patch is refused, naming the slot and the
-  candidates, and you resolve it with `process = "..."` or `preset = "..."` for the slot (an explicit preset is only checked against the
-  new printer). A slot with a user preset that has no system parent cannot be matched and needs an explicit preset. The purge matrix is
-  recalculated for the cells that change when the file's values are Studio's automatic ones, otherwise kept with a warning. The tower
-  position (R37) and the plates (R23) are checked again on the new printer; if anything no longer fits the patch is refused. A printer
-  change cannot be combined with adding or removing a slot, and a file that stores its printer preset inside it is refused.
 - **Print-host settings (rule 5).** The keys `print_host`, `printhost_apikey`, `printhost_user`, `printhost_password`, `printhost_port`,
   `printhost_cafile` and `print_host_webui` are blanked when they hold a value (they belong to the
   designer's own printer). The summary names the keys, never the values. A setting whose value holds an absolute path is not changed;
   a warning names the key so you can clear it in Studio before sharing the file.
 - **Plate pictures, thumbnails and plate JSON** are copied as they are and may show the old colours until Studio saves the project again.
 
-Every other entry of the 3MF is copied with the same bytes, name, order and name-encoding flag. After writing, the patcher checks
-the output file: it validates with 0 errors in default mode, adds no strict finding the input did not have, every untouched entry
-is byte-identical, and the settings that differ are exactly the ones the job asked for. If a check fails, nothing is written.
+Every other entry of the 3MF is copied as it is. After writing, the patcher checks the output file: it validates with 0 errors, the
+entries are the input's, the settings, plates and layers that differ are exactly the ones the job asked for, and Studio keeps the
+settings you asked for when it opens the file. If a check fails, nothing is written.
 The summary file `<output name>.summary.md` names the source file and lists every change, the dropped or kept designer changes and the warnings.
 
 ## Summary file

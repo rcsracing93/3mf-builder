@@ -1,6 +1,6 @@
 """Patch mode orchestrator: read -> plan -> edit -> write <out>.part -> verify -> rename.
 
-Step 8c adds the printer change (patch_printer.py) and the print-host privacy edit (patch_cfg._privacy).
+Step 8c adds the print-host privacy edit (patch_cfg._privacy).
 Scope of 8a: process preset, filament preset and colour of existing slots, settings (project, object, part), plate type, layer G-code
 (pause, temperature, custom). Step 8b adds: a new slot at the end, removal of the last slot (only if nothing uses it), the root-model
 privacy edit (rule 5) and sliced input (G-code, its md5 and the plate entries of slice_info.config are dropped). The mesh models are copied, never parsed here; the input validator and the post-write validator read them as for any file.
@@ -8,7 +8,7 @@ privacy edit (rule 5) and sliced input (G-code, its md5 and the plate entries of
 import os
 import tempfile
 
-from . import patch_cfg, patch_printer, patch_slots, patch_verify, patch_xml, patch_zip
+from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, validate
 from .job import _Check, _settings_table
 from .package import _value, gs
 from .patch_job import PatchRefused
@@ -106,14 +106,6 @@ def build_request(job, src, ps):
                 req.slots[slot - 1] = {"preset": None, "color": None, "settings": st, "keep": False}
         else:
             req.slots[slot - 1] = {"preset": f["preset"], "color": f["color"], "settings": st, "keep": f["keep"]}
-    if job.printer:
-        if adds or removal:
-            chk.err("printer", "a printer change cannot be combined with adding or removing a slot. Make the printer change in its own patch.")
-        else:
-            try:
-                patch_printer.plan(src, ps, req, job.printer)
-            except PatchRefused as e:
-                chk.errors.extend(e.problems)
     # ---- model_settings: objects, parts, plates --------------------------------------------------
     ms = src.ms
     objs = {o["id"]: o for o in ms["objects"]}
@@ -286,9 +278,9 @@ def run(job, out_path=None, log=None):
         raise PatchRefused(["output is the same file as the input. Patch mode always writes a new file: give another name in output (or --out)."])
     say("reading %s" % os.path.basename(job.patch))
     src = open_source(job.patch)
-    say("validating the input (default and strict) ...")
-    d_def, d_strict = patch_verify.validate_both(src.path)
-    errs = [f for f in d_def if f.level == "error"]
+    say("validating the input ...")
+    before = validate.validate(src.path)
+    errs = before.errors
     broken = [f.msg for f in errs if "this check could not run" in f.msg]       # the presets on this computer, not the file
     if broken:
         raise PatchRefused(broken[:1])
@@ -399,7 +391,7 @@ def run(job, out_path=None, log=None):
     cfg_changed = cfg != src.cfg
     plan = Plan()
     plan.n, plan.n_old, plan.req, plan.flush_slots = n, n_old, req, res.flush_slots
-    plan.input_default = d_def
+    plan.before, plan.left = before, res.left
     plan.ms_edits = [(s, k, v) for s, k, v in ms_edits]
     plan.ms_deletes = list(deletes)
     plan.layers, plan.recolored = layers, recolored
@@ -461,7 +453,7 @@ def run(job, out_path=None, log=None):
     w.close()
     say("checking the output (validator runs on the whole file) ...")
     try:
-        ck = patch_verify.verify(src, tmp, plan, d_strict, ps)
+        ck = patch_verify.verify(src, tmp, plan, ps)
     except Exception:
         _rm(tmp)
         raise
@@ -487,6 +479,8 @@ def run(job, out_path=None, log=None):
     r.warnings = list(src.warnings) + path_warns + list(ext_warns) + list(res.warnings) + warns + ([SLICED_NOTE % len(src.gcode)] if src.sliced else []) + [PICTURE_NOTE]
     note = ps.left_out([(kind, base) for kind, _name, base in patch_cfg.rules_config.slot_bases(cfg, ps, n) if base])
     r.warnings += [note] if note else []
+    had = {(f.rule, f.where, f.msg) for f in before.findings}       # R3 and S1: a new key there has refused the patch already
+    r.warnings += ["%s [%s]: %s" % (f.rule, f.where, f.msg) for f in ck.report.findings if f.rule not in ("R3", "S1") and (f.rule, f.where, f.msg) not in had]
     r.profiles = ps.source
     r.credit = credit
     r.checks = ck.rows

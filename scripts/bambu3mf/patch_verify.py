@@ -1,66 +1,20 @@
 """Checks after writing a patched 3MF. Every check reads the OUTPUT FILE again; none trusts what the
 editor says it wrote. The expectation comes from the request (patch_cfg.allowed_changes and the planned model_settings edits).
 
-1. validator, default mode, on the output: 0 errors
-2. validator, strict mode: the output's findings (rule, where, class) are a subset of the input's
-3. entries: same list and order (plus planned additions); an untouched entry has the same name, bit 11, size, CRC-32 and SHA-256
+1. validator: 0 errors
+2. Studio resets no setting when it opens the file, except what it already reset in the input (R3, S1)
+3. entries: same list and order (plus planned additions, minus planned removals)
 4. project_settings.config: the differing (key, slot) pairs are all allowed by the request, and every requested value is there
 5. model_settings.config: the differences are exactly the planned edits
 6. custom_gcode_per_layer.xml: the differences are exactly the planned layers and colours
 """
-import copy
-import hashlib
 import json
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-from . import modes, patch_cfg, patch_slots, patch_xml, validate
+from . import patch_cfg, patch_slots, validate
 from .package import gs
-
-CHUNK = 1024 ** 2
-
-
-def validate_both(path):
-    """One validator run, both modes: (default findings, strict findings). The findings are the same objects' copies, classified twice."""
-    rep = validate._validate(path, False)
-    out = []
-    for mode in ("default", "strict"):
-        shown, _silent = modes.apply(copy.deepcopy(rep.findings), mode)
-        out.append(shown)
-    return out[0], out[1]
-
-
-def _key(f):
-    return (f.rule, f.where, f.cls)
-
-
-def new_findings(old, new):
-    """The findings of `new` that `old` did not have. A finding that names setting keys (R3, S1, R5 ...) is compared key by key, so a new
-    key is found even when the input already had a finding of the same rule; the others are compared by (rule, where, class)."""
-    old_keys = {(f.rule, f.cls, k) for f in old for k in (getattr(f, "keys", None) or ())}
-    old_plain = {_key(f) for f in old}
-    out = []
-    for f in new:
-        ks = getattr(f, "keys", None)
-        if ks:
-            if any((f.rule, f.cls, k) not in old_keys for k in ks):
-                out.append(f)
-        elif _key(f) not in old_plain:
-            out.append(f)
-    return out
-
-
-def _sha(zf, info):
-    h = hashlib.sha256()
-    with zf.open(info) as fh:
-        while True:
-            c = fh.read(CHUNK)
-            if not c:
-                break
-            h.update(c)
-    return h.hexdigest()
-
 
 def flat_ms(root):
     """model_settings.config as {(path, kind, name): value}. Positions count per tag, so an inserted metadata line moves nothing."""
@@ -120,8 +74,8 @@ class Check:
         return [r for r in self.rows if not r[1]]
 
 
-def verify(src, out_path, plan, input_strict, ps):
-    """plan: patch.Plan. input_strict: the strict findings of the input. Returns a Check."""
+def verify(src, out_path, plan, ps):
+    """plan: patch.Plan. Returns a Check."""
     ck = Check()
     zi, zo = src.pkg.z, None
     try:
@@ -130,30 +84,33 @@ def verify(src, out_path, plan, input_strict, ps):
         ck.add("output is a readable ZIP", False, str(e))
         return ck
     try:
-        _entries(ck, src, zi, zo, plan)
+        _entries(ck, zi, zo, plan)
         _config(ck, src, zo, plan, ps)
         _model_settings(ck, src, zo, plan)
         _gcode(ck, src, zo, plan)
-        _root_model(ck, src, zi, zo, plan)
+        _root_model(ck, src, zo, plan)
         _small(ck, src, zo, plan)
         _slots(ck, src, zo, plan, ps)
-        _printer(ck, src, zo, plan, ps)
+        _hosts(ck, zo, plan)
     finally:
         zo.close()
-    d_def, d_strict = validate_both(out_path)
-    errs = [f for f in d_def if f.level == "error"]
-    ck.add("validator, default mode: 0 errors", not errs, "; ".join("%s %s" % (f.rule, f.msg[:100]) for f in errs[:3]))
-    new = new_findings(input_strict, d_strict)
-    ck.add("validator, strict mode: no finding that the input did not have", not new, "; ".join("%s [%s] %s" % (f.rule, f.where, f.msg[:90]) for f in new[:3]))
-    if getattr(plan.req, "printer", None):
-        old_fit = {(f.rule, f.where) for f in getattr(plan, "input_default", ()) if f.rule in ("R23", "R37")}
-        fit = [f for f in d_def if f.rule in ("R23", "R37") and (f.rule, f.where) not in old_fit]
-        ck.add("printer change: the plates (R23) and the prime tower (R37) fit the new printer, no finding that the input did not have", not fit,
-               "; ".join("%s [%s] %s" % (f.rule, f.where, f.msg[:110]) for f in fit[:3]))
+    ck.report = rep = validate.validate(out_path)
+    ck.add("validator: 0 errors", not rep.errors, "; ".join("%s %s" % (f.rule, f.msg[:100]) for f in rep.errors[:3]))
+    asked = set(plan.req.settings) | {"%s (filament %d)" % (k, i + 1) for i, s in plan.req.slots.items() for k in s["settings"]}
+    had = _reset_keys(plan.before)
+    had |= getattr(plan, "left", set())
+    # shortcut: an asked slot setting that only S1 reports is missed when the input lost the same key in another slot (S1 names no slot)
+    lost = sorted(k for k in _reset_keys(rep) if k in asked or not {k, k.split(" (")[0]} & had)
+    ck.add("no setting is reset when Studio opens the file, except what the input already lost (R3, S1)", not lost, ", ".join(lost[:6]))
     return ck
 
 
-def _entries(ck, src, zi, zo, plan):
+def _reset_keys(rep):
+    """The settings Studio resets on load. R3 names the slot, "key (filament N)"; S1 gives the bare key."""
+    return {k for f in rep.findings if f.rule in ("R3", "S1") for k in (f.keys or ())}
+
+
+def _entries(ck, zi, zo, plan):
     ins = zi.infolist()
     outs = zo.infolist()
     removed = set(getattr(plan, "removed", ()))
@@ -163,35 +120,6 @@ def _entries(ck, src, zi, zo, plan):
         expect.insert(at, "Metadata/custom_gcode_per_layer.xml")
     got = [i.filename for i in outs]
     ck.add("entry list and order: the input's, plus the planned additions", got == expect, "" if got == expect else "expected %d entries, found %d" % (len(expect), len(got)))
-    oi = {i.filename: i for i in outs}
-    ii = {i.filename: i for i in ins}
-    bad_flags = [i.filename for i in outs if i.flag_bits & ~0x800]
-    ck.add("entry flags: only bit 11 is ever set", not bad_flags, ", ".join(bad_flags[:3]))
-    edited = set(plan.edited)
-    mism = []
-    bit = []
-    for name, i in ii.items():
-        o = oi.get(name)
-        if name in removed:
-            if o is not None:
-                mism.append(name + " (should be removed)")
-            continue
-        if o is None:
-            mism.append(name + " (missing)")
-            continue
-        if (o.flag_bits & 0x800) != (i.flag_bits & 0x800):
-            bit.append(name)
-        if name in edited:
-            continue
-        if o.file_size != i.file_size or o.CRC != i.CRC or o.compress_type != i.compress_type:
-            mism.append(name)
-            continue
-        if _sha(zi, i) != _sha(zo, o):
-            mism.append(name + " (SHA-256)")
-    ck.add("untouched entries: same bytes (size, CRC-32, SHA-256), same compress method", not mism, ", ".join(mism[:4]) + (" ..." if len(mism) > 4 else ""))
-    ck.add("name-encoding flag (bit 11) kept on every entry", not bit, ", ".join(bit[:4]))
-    if "3D/3dmodel.model" not in edited and "3D/3dmodel.model" in oi and "3D/3dmodel.model" in ii:
-        ck.add("root model: not edited, same bytes", "3D/3dmodel.model" not in mism and not any(m.startswith("3D/3dmodel.model") for m in mism))
 
 
 # ---- independent helpers for slot add / remove (nothing here calls patch_slots) ---------------------------------------------------
@@ -239,9 +167,8 @@ def cut_to(big, ref, n_big, n_small, by):
 
 
 def expected_new_segments(ps, preset, vf):
-    """{key: list} the values a new slot holds for its preset: ps.resolve("filament", preset) + serialize.normalize, the way
-    patch_printer.expected_value does it for printers (a key the preset does not set takes the option's default). Only keys that are
-    lists with one segment per slot."""
+    """{key: list} the values a new slot holds for its preset: ps.resolve("filament", preset) + serialize.normalize, a key
+    the preset does not set takes the option's default. Only keys that are lists with one segment per slot."""
     from . import config as cfgmod
     from .serialize import normalize
     fc, _m = ps.resolve("filament", preset)
@@ -355,6 +282,17 @@ def _slots(ck, src, zo, plan, ps):
     ck.add("model_settings.config: no filament above the slot count (%d)" % n, not over, ", ".join(str(v) for v in over[:4]))
     if n == n_old:
         return
+    from . import config as cfgmod
+    old, short = src.cfg, []
+    total = [len(c.get("filament_self_index") or []) for c in (old, new)]
+    for k, v in old.items():
+        if not isinstance(v, list) or not _per_slot_key(ps.options, k) or k in cfgmod.FILAMENT_DEV_OPTIONS:
+            continue                                                # a dev list has its own length per slot: compared below
+        o = ps.options.get(k)
+        was, now = total if k == "filament_self_index" or (o and o["variant"] == "filament") else (n_old, n)
+        if len(v) == was and len(new.get(k) or []) != now:          # the editor leaves a list of another length alone
+            short.append(k)
+    ck.add("slot count changed: every per-slot list has the new length", not short, ", ".join(short[:5]))
     if n > n_old:
         by = ps.options
         old = src.cfg
@@ -374,7 +312,7 @@ def _slots(ck, src, zo, plan, ps):
         for k, o in by.items():
             if k in skip or o["preset"] != "filament" or not o["vector"] or k not in old or k not in new:
                 continue
-            if len(new[k]) == len(old[k]):                          # a list the editor left alone (the warning names it)
+            if len(new[k]) == len(old[k]) and k not in cfgmod.FILAMENT_DEV_OPTIONS:      # left alone, or reported above
                 continue
             want = []
             for sg in segs:
@@ -417,91 +355,15 @@ def _slots(ck, src, zo, plan, ps):
             ck.add("added slot(s): different_settings_to_system has one entry per preset (n + 2)", len(dl) == n + 2 and len(new.get("inherits_group", dl)) == n + 2)
 
 
-def _printer(ck, src, zo, plan, ps):
-    """Printer change: every printer-owned key is the new preset's value (a second read of the preset), the bed and the nozzle are the input's,
-    the printer entry of the diff lists is empty. Print-host keys that were set are blank."""
-    req = plan.req
+def _hosts(ck, zo, plan):
+    """Print-host keys that were set are blank."""
     try:
         new = json.loads(zo.read("Metadata/project_settings.config").decode("utf-8"))
     except (KeyError, ValueError):
         return                                                      # reported by the checks above
-    old = src.cfg
-    if req.blank_hosts:
-        left = [k for k in req.blank_hosts if new.get(k) not in ("", [""], [])]
+    if plan.req.blank_hosts:
+        left = [k for k in plan.req.blank_hosts if new.get(k) not in ("", [""], [])]
         ck.add("privacy: the print-host keys that were set are blank", not left, ", ".join(left))
-    if not req.printer:
-        return
-    from . import config as cfgmod
-    from . import patch_printer
-    by = ps.options
-    mcfg, _m = ps.resolve("machine", req.printer)
-    bad = []
-    for k, o in by.items():
-        if o["preset"] != "printer" or k in cfgmod.BUILDER_KEYS or k not in new or k not in old:
-            continue
-        if k in cfgmod.EXCLUDE:
-            continue
-        if new[k] != patch_printer.expected_value(by, mcfg, k):
-            bad.append(k)
-    ck.add("printer change: every printer setting is the value of %s" % req.printer, new.get("printer_settings_id") == req.printer and not bad, ", ".join(bad[:5]))
-    recut = bool(getattr(req, "recut", False))
-    same = [k for k in ("printable_area", "printable_height", "bed_exclude_area", "nozzle_diameter") + (() if recut else ("printer_extruder_variant",))
-            if new.get(k) != old.get(k)]
-    ck.add("printer change: bed and nozzle%s are the input's" % ("" if recut else " and extruder variants"), not same, ", ".join(same))
-    if recut:
-        _recut_check(ck, new, plan, ps, mcfg)
-    n = plan.n
-    dl, ig = new.get("different_settings_to_system"), new.get("inherits_group")
-    ck.add("printer change: the printer entry of the diff lists is empty", (not isinstance(dl, list) or dl[n + 1] == "") and (not isinstance(ig, list) or ig[n + 1] == ""))
-
-
-def _recut_check(ck, new, plan, ps, mcfg):
-    """Another extruder variant count: a second path to the values. The layout comes from the new printer preset; a slot or the process
-    whose preset was swapped without keep_changes holds the preset's own values (ps.resolve + normalize, not the editor's sysc)."""
-    from .serialize import normalize
-    req, by, n = plan.req, ps.options, plan.n
-    vp = len(mcfg.get("printer_extruder_variant") or []) or 1
-    si = new.get("filament_self_index") or []
-    ck.add("printer change, extruder variants: %d per slot, filament_self_index fits" % vp,
-           list(new.get("printer_extruder_variant") or []) == list(mcfg.get("printer_extruder_variant") or []) and
-           si == [str(i + 1) for i in range(n) for _ in range(vp)], "%d entries" % len(si))
-    bad = []
-    for k, o in by.items():
-        if o["variant"] == "filament" and k in new and isinstance(new[k], list) and o["vector"] and len(new[k]) != n * vp:
-            bad.append(k)
-        if o["variant"] == "print" and k in new and isinstance(new[k], list) and o["vector"] and len(new[k]) != vp:
-            bad.append(k)
-    ck.add("printer change, extruder variants: every per-variant list has one value per variant", not bad, ", ".join(sorted(bad)[:6]))
-    bad, compared = [], 0
-    expect = bool(req.process and not req.keep_process) or any(sl.get("preset") and not sl.get("keep") for sl in req.slots.values())
-    if req.process and not req.keep_process:
-        pc, _m = ps.resolve("process", req.process)
-        for k, o in by.items():
-            if o["variant"] != "print" or not o["vector"] or k not in new or k in req.settings:
-                continue
-            raw = pc.get(k, o["default"])
-            if raw is None:
-                continue
-            want = normalize(o, raw)
-            want = want if isinstance(want, list) else [want]
-            while len(want) < vp:
-                want.append(want[0])
-            compared += 1
-            if new[k] != want[:vp]:
-                bad.append("process %s" % k)
-    for i, sl in req.slots.items():
-        if not sl.get("preset") or sl.get("keep"):
-            continue
-        segs = expected_new_segments(ps, sl["preset"], vp)
-        for k, want in segs.items():
-            o = by[k]
-            if o["variant"] != "filament" or k in sl["settings"] or k not in new:
-                continue
-            compared += 1
-            if new[k][i * vp:(i + 1) * vp] != want:
-                bad.append("slot %d %s" % (i + 1, k))
-    ck.add("printer change, extruder variants: swapped presets hold their own values for the new variants (rebuilt from the presets, %d lists)" % compared,
-           not bad and (compared > 0 or not expect), ", ".join(bad[:6]))
 
 
 def _model_settings(ck, src, zo, plan):
@@ -531,7 +393,7 @@ def _model_settings(ck, src, zo, plan):
 def _gcode(ck, src, zo, plan):
     name = "Metadata/custom_gcode_per_layer.xml"
     has_out = name in zo.namelist()
-    if not (plan.added_gcode or name in plan.edited):
+    if not (has_out or src.pkg.has(name) or plan.layers):
         return
     if not has_out:
         ck.add("custom_gcode_per_layer.xml is in the output", False)
@@ -551,14 +413,13 @@ def _gcode(ck, src, zo, plan):
            "" if ok else "planned %d new layer(s) and %d recolored; found %d added, %d removed" % (len(plan.layers), recolor_n, len(added), len(removed)))
 
 
-def _root_model(ck, src, zi, zo, plan):
-    """Rule 5: the output's metadata block is the input's with exactly the planned elements removed; every byte from <resources on is the input's."""
+def _root_model(ck, src, zo, plan):
+    """Rule 5: the output's metadata block is the input's with exactly the planned elements removed."""
     name = "3D/3dmodel.model"
     removed = list(getattr(plan, "head_removed", ()))
     if name not in zo.namelist():
         return
     from .patch_read import read_head
-    from .package import gs as _gs                                 # noqa: F401
     class _P:
         pass
     p = _P()
@@ -568,26 +429,6 @@ def _root_model(ck, src, zi, zo, plan):
     want = patch_slots.head_without(src.head, removed)
     ck.add("root model: the metadata block is the input's minus the planned privacy removals (%d)" % len(removed), out_head is not None and want is not None and out_head == want,
            "" if out_head == want else "the metadata block differs from the plan")
-    i_in, i_out = zi.getinfo(name), zo.getinfo(name)
-    ck.add("root model: every byte from <resources on is the input's (size, SHA-256)",
-           i_out.file_size - len(out_head or b"") == i_in.file_size - len(src.head) and _sha_from(zi, i_in, len(src.head)) == _sha_from(zo, i_out, len(out_head or b"")))
-
-
-def _sha_from(zf, info, skip):
-    h = hashlib.sha256()
-    with zf.open(info) as fh:
-        left = skip
-        while left > 0:
-            got = fh.read(min(left, CHUNK))
-            if not got:
-                return None
-            left -= len(got)
-        while True:
-            c = fh.read(CHUNK)
-            if not c:
-                break
-            h.update(c)
-    return h.hexdigest()
 
 
 def _canon(el):

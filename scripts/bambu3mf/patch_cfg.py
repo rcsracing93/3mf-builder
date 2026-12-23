@@ -32,13 +32,10 @@ class Request:
     plate_type = None
     adds = None            # [{"slot", "preset", "color"}] slots appended at the end (8b)
     remove = None          # slot number of the last slot to remove (8b)
-    printer = None         # the new printer preset (8c); patch_printer.plan fills process / slot presets that Studio's alias match picks
-    old_printer = None
-    mapped = None          # summary lines of the presets that the alias match picked
     blank_hosts = None     # print-host keys that held a value and were blanked (rule 5, 8c); set by apply_config
 
     def __init__(self):
-        self.settings, self.slots, self.adds, self.mapped, self.blank_hosts = {}, {}, [], [], []
+        self.settings, self.slots, self.adds, self.blank_hosts = {}, {}, [], []
 
     def swapped(self):
         return {i for i, s in self.slots.items() if s.get("preset")}
@@ -126,7 +123,7 @@ def _compat_check(ctx, kind, name, label):
         raise PatchRefused(["%s: %s" % (label, e)])
     if meta["instantiation"] != "true":
         raise PatchRefused(["%s: %r is a base template, not a selectable preset" % (label, name)])
-    printer = getattr(ctx, "printer", None) or ctx.bases[ctx.n + 1][2]
+    printer = ctx.bases[ctx.n + 1][2]
     if printer is None:
         raise PatchRefused(["%s: the printer preset of this file is a user preset with no parent in inherits_group, so the new preset cannot be checked against it. Open the file in Studio and save it first." % label])
     cp = cfg.get("compatible_printers")
@@ -162,6 +159,7 @@ def apply_config(src, ps, req):
     res = CfgResult()
     res.changes, res.dropped, res.kept, res.warnings = [], [], [], []
     res.touched, res.flush_slots = set(), []
+    res.left = set()                                        # filament_dev_* keys a preset swap could not place
     swapped = req.swapped()
     if req.reset and ((req.process and req.keep_process) or any(s.get("keep") for s in req.slots.values())):
         raise PatchRefused(["reset_to_preset and keep_changes cannot be used together (one drops the designer's changes, the other keeps them)."])
@@ -185,10 +183,6 @@ def apply_config(src, ps, req):
         if s.get("preset"):
             fsid[i] = s["preset"]
             ig_nm[1 + i] = ""
-    if req.printer:
-        nm["printer_settings_id"] = req.printer
-        ig_nm[n + 1] = ""
-        ctx.printer = req.printer
     nm["filament_settings_id"], nm["inherits_group"] = fsid, ig_nm
     if req.process:
         _compat_check(ctx, "process", req.process, "process")
@@ -284,32 +278,6 @@ def apply_config(src, ps, req):
         if kept:
             res.kept.append(("process", kept))
 
-    # ---- printer change (8c): the printer-owned keys are the new preset's -------------------------------------------------------------
-    if req.printer:
-        from . import patch_printer
-        keys = patch_printer.printer_keys(by, cfg, sysc)
-        gone, count = [], 0
-        for k in keys:
-            if k in ctx.old_diff[n + 1] and cfg[k] != sysc[k]:
-                gone.append((k, _val_text(cfg[k])))
-            if cfg[k] != sysc[k]:
-                count += 1
-            cfg[k] = copy.deepcopy(sysc[k])
-        old_pn = cfg["printer_settings_id"]
-        cfg["printer_settings_id"] = req.printer
-        res.touched.add(n + 1)
-        res.changes.append("printer: %s -> %s (%d printer setting values replaced by the new preset's)" % (old_pn, req.printer, count))
-        for line in req.mapped:
-            res.changes.append("preset match for the new printer, " + line)
-        if gone:
-            res.dropped.append(("printer", gone))
-
-    # ---- printer change with another extruder variant count (A1 <-> P2S): cut every per-variant list again ------------------------
-    recut = bool(req.printer and getattr(req, "recut", False))
-    if recut:
-        _recut_variants(ctx, cfg_in, cfg, sysc, lay, lay_s, req, res, swapped)
-        lay = lay_s                                                 # from here on every list has the new printer's layout
-
     # ---- filament slots: preset swap ------------------------------------------------------------------
     for i in sorted(swapped):
         s = req.slots[i]
@@ -319,21 +287,6 @@ def apply_config(src, ps, req):
         skipped_keys = []
         for k, o in by.items():
             if o["preset"] != "filament" or not o["vector"] or k in BUILDER_KEYS or k not in cfg or k not in sysc:
-                continue
-            if recut and o["variant"] == "filament":                  # already cut by _recut_variants; only report it here
-                a = ctx.seg(k, i, cfg_in[k], ctx.lay, dev_old)
-                b = ctx.seg(k, i, sysc[k], lay_s, dev_new)
-                if a is None or b is None:
-                    continue
-                old_seg, new_seg = cfg_in[k][a[0]:a[1]], sysc[k][b[0]:b[1]]
-                if k in ctx.old_diff[idx]:
-                    if s.get("keep"):
-                        kept.append((k, _val_text(old_seg)))
-                        continue
-                    if old_seg != new_seg:
-                        gone.append((k, _val_text(old_seg)))
-                if old_seg != new_seg:
-                    count += 1
                 continue
             a = ctx.seg(k, i, cfg[k], lay, dev_old)
             b = ctx.seg(k, i, sysc[k], lay_s, dev_new)
@@ -356,6 +309,7 @@ def apply_config(src, ps, req):
             _set_seg(cfg, k, a, new_seg)
             if k in FILAMENT_DEV_OPTIONS:
                 dev_old[k] = _recut(dev_old[k], i, len(new_seg))
+        res.left |= set(skipped_keys) & FILAMENT_DEV_OPTIONS
         if skipped_keys:
             res.warnings.append("slot %d: %s left as they were (the list layout in the file is not the one the preset gives)" % (i + 1, ", ".join(sorted(skipped_keys))))
         cfg["filament_settings_id"][i] = s["preset"]
@@ -430,10 +384,8 @@ def apply_config(src, ps, req):
 
     # ---- purge volumes ----------------------------------------------------------------------------------------
     flush_trigger = sorted(set(colour_slots) | swapped)
-    if req.printer:
-        flush_trigger = list(range(n))                              # the printer's own values (nozzle volume, retraction) enter the automatic matrix
     if flush_trigger and n >= 2:
-        _flush(src, ps, cfg_in, cfg, n, flush_trigger, res, quiet=bool(req.printer))
+        _flush(src, ps, cfg_in, cfg, n, flush_trigger, res)
 
     # ---- diff lists and inherits_group -----------------------------------------------------------------------------
     _diff_lists(ctx, cfg, req, res, swapped, base_equal)
@@ -441,84 +393,6 @@ def apply_config(src, ps, req):
     res.cfg = cfg
     res.sysc = sysc
     return res
-
-
-def _by_name(new_vals, new_names, old_vals, old_names):
-    """new_vals with the value of every variant that old_names also has taken from old_vals. None if old_vals does not fit old_names."""
-    if len(old_vals) == 1 and len(old_names) > 1:
-        old_vals = list(old_vals) * len(old_names)
-    if len(old_vals) != len(old_names) or len(new_vals) != len(new_names):
-        return None
-    out = list(new_vals)
-    for j, nm in enumerate(new_names):
-        if nm in old_names:
-            out[j] = old_vals[old_names.index(nm)]
-    return out
-
-
-def _recut_variants(ctx, cfg_in, cfg, sysc, lay, lay_s, req, res, swapped):
-    """Printer change between printers with another extruder variant count (patch_printer.plan sets req.recut). Every list with one value per
-    variant takes the new presets' values (sysc, built like the builder builds the new state); a designer change that stays (the process or a
-    slot that was not swapped, or keep_changes) is carried over by variant name. The printer's own lists were set by the printer block."""
-    n, by = ctx.n, ctx.by
-    vkeys = [k for k, o in by.items() if o["variant"] in ("print", "filament") and k not in BUILDER_KEYS]
-    stray = sorted(k for k in vkeys if k in cfg_in and k not in sysc)
-    if stray:
-        raise PatchRefused(["printer change: %s hold one value per extruder variant but the new presets do not set them, so they cannot be cut for the new printer. Open the file in Studio, save it, and patch again." % ", ".join(stray[:6])])
-    p_old = list(cfg_in.get("print_extruder_variant") or [])
-    p_new = list(sysc.get("print_extruder_variant") or [])
-    f_old = cfg_in.get("filament_extruder_variant") or []
-    f_new = sysc.get("filament_extruder_variant") or []
-    if len(f_old) != lay.total or len(f_new) != lay_s.total:
-        raise PatchRefused(["printer change: filament_extruder_variant does not match filament_self_index, so the per-variant lists cannot be cut again. Open the file in Studio and save it first."])
-    keep_proc = (not req.process) or bool(req.keep_process)
-    dropped_var, unfit = set(), []
-    for k in vkeys:
-        if k not in cfg_in or k not in sysc:
-            continue
-        o = by[k]
-        if o["variant"] == "print":
-            new = copy.deepcopy(sysc[k]) if isinstance(sysc[k], list) else sysc[k]
-            if keep_proc and k in ctx.old_diff[0] and isinstance(new, list) and isinstance(cfg_in[k], list):
-                got = _by_name(new, p_new, cfg_in[k], p_old)
-                if got is None:
-                    unfit.append(k)
-                else:
-                    new = got
-                    dropped_var |= {v for v in p_old if v not in p_new}
-            cfg[k] = new
-            continue
-        if not o["vector"] or not isinstance(sysc[k], list) or len(sysc[k]) != lay_s.total or not isinstance(cfg_in[k], list) or len(cfg_in[k]) != lay.total:
-            if isinstance(sysc[k], list) and len(sysc[k]) == lay_s.total:
-                cfg[k] = copy.deepcopy(sysc[k])                     # the file's list had no clean layout: the presets' values
-                res.warnings.append("printer change: %s had no clean per-slot layout in the file; it now holds the presets' values" % k)
-                continue
-            unfit.append(k)
-            continue
-        out = []
-        for i in range(n):
-            a0, a1 = lay.starts[i], lay.starts[i] + lay.widths[i]
-            b0, b1 = lay_s.starts[i], lay_s.starts[i] + lay_s.widths[i]
-            seg = list(sysc[k][b0:b1])
-            keep_slot = (i not in swapped) or bool(req.slots.get(i, {}).get("keep"))
-            if keep_slot and k in ctx.old_diff[1 + i]:
-                on, nn = list(f_old[a0:a1]), list(f_new[b0:b1])
-                got = _by_name(seg, nn, cfg_in[k][a0:a1], on)
-                if got is None:
-                    unfit.append("%s (slot %d)" % (k, i + 1))
-                else:
-                    seg = got
-                    dropped_var |= {v for v in on if v not in nn}
-            out += seg
-        cfg[k] = out
-    if unfit:
-        raise PatchRefused(["printer change: these kept settings do not hold one value per extruder variant, so they cannot be carried to the new printer by variant name: %s. Use keep_changes = false or reset them in Studio first." % ", ".join(unfit[:6])])
-    cfg["filament_self_index"] = copy.deepcopy(sysc["filament_self_index"])
-    res.changes.append("extruder variants: %s -> %s; every list with one value per variant was cut again for the new printer" % (
-        ", ".join(p_old) or "none", ", ".join(p_new) or "none"))
-    if dropped_var:
-        res.warnings.append("printer change: kept settings had values for %s, which %s does not have; those values are dropped" % (
-            ", ".join(sorted(dropped_var)), req.printer))
 
 
 def _privacy(cfg, req, res):
@@ -560,7 +434,7 @@ def _slot_val(ctx, k, idx, vals, lay, dev):
     return vals[r[0]:r[1]] if r else vals
 
 
-def _flush(src, ps, cfg_in, cfg, n, trigger, res, quiet=False):
+def _flush(src, ps, cfg_in, cfg, n, trigger, res):
     """Studio recomputes the purge row and column of a slot whose colour or preset changed (Sidebar::auto_calc_flushing_volumes) unless the
     designer edited them. Compare the file's cells with the automatic values of the OLD state: equal = not edited = recompute."""
     key = "flush_volumes_matrix"
@@ -582,8 +456,6 @@ def _flush(src, ps, cfg_in, cfg, n, trigger, res, quiet=False):
         return float(arr[r * n + c])
     ok = []
     for i in trigger:
-        if quiet and all(cell(old_auto, i, j) == cell(new_auto, i, j) and cell(old_auto, j, i) == cell(new_auto, j, i) for j in range(n) if j != i):
-            continue                                                # printer change: this row and column do not change, nothing to say
         same = all(cell(mine, i, j) == cell(old_auto, i, j) and cell(mine, j, i) == cell(old_auto, j, i) for j in range(n) if j != i)
         if same:
             ok.append(i)
@@ -612,11 +484,6 @@ def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
     new_lists = [set(x) for x in ctx.old_diff]
     new_inh = list(ctx.inh)
     for idx in sorted(res.touched):
-        if idx == n + 1:                                            # printer change: every value is the new preset's, so nothing differs
-            new_lists[idx] = set()
-            entries.append(idx)
-            new_inh[idx] = ""
-            continue
         is_swap = idx > 0 and (idx - 1) in swapped or (idx == 0 and bool(req.process))
         is_reset = req.reset and idx <= n and not is_swap
         if is_reset or (is_swap and not _keeps(req, idx)):
@@ -703,12 +570,6 @@ def allowed_changes(req, n, by, flush_slots):
                 ok.add((k, i))
     if req.plate_type:
         ok.add(("curr_bed_type", None))
-    if req.printer:
-        ok |= {(k, None) for k, o in by.items() if o["preset"] == "printer"}
-        ok.add(("printer_settings_id", None))
-        if getattr(req, "recut", False):                            # every per-variant list is cut again (another variant count)
-            ok |= {(k, None) for k, o in by.items() if o["variant"]}
-            ok.add(("filament_self_index", None))
     for k in req.blank_hosts:
         ok.add((k, None))
     trig = set(flush_slots)

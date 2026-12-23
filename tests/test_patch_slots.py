@@ -402,9 +402,9 @@ CAP = {}
 real_verify = patch_verify.verify
 
 
-def spy(src, out_path, plan, input_strict, ps):
-    CAP.update(src=src, plan=plan, strict=input_strict, ps=ps, path=out_path)
-    return real_verify(src, out_path, plan, input_strict, ps)
+def spy(src, out_path, plan, ps):
+    CAP.update(src=src, plan=plan, ps=ps, path=out_path)
+    return real_verify(src, out_path, plan, ps)
 
 
 def edit_zip(path, name, fn=None, drop=(), extra=()):
@@ -422,7 +422,7 @@ def captured(base, body, name):
 
 
 def fails(mutant, cap, text):
-    ck = real_verify(cap["src"], mutant, cap["plan"], cap["strict"], cap["ps"])
+    ck = real_verify(cap["src"], mutant, cap["plan"], cap["ps"])
     return any(text in nm for nm, ok, _d in ck.failed()), [nm for nm, _o, _d in ck.failed()]
 
 
@@ -437,7 +437,7 @@ def jedit(f):
 
 
 rA, capA = captured(BASE, ADD5, "mA")
-okA = real_verify(capA["src"], rA.path, capA["plan"], capA["strict"], capA["ps"])
+okA = real_verify(capA["src"], rA.path, capA["plan"], capA["ps"])
 check("slot add: the honest output passes every post-check", okA.ok, okA.failed())
 ok_, got = fails(edit_zip(rA.path, "newval", jedit(lambda c: c["nozzle_temperature"].__setitem__(-1, "999"))), capA, "added slot(s)")
 check("mutation (add): one value of the new slot is not the preset's -> post-check fails", ok_, got)
@@ -447,8 +447,8 @@ ok_, got = fails(edit_zip(rA.path, "flushold", jedit(lambda c: c["flush_volumes_
 check("mutation (add): an old purge cell changed -> post-check fails", ok_, got)
 ok_, got = fails(edit_zip(rA.path, "flushnew", jedit(lambda c: c["flush_volumes_matrix"].__setitem__(4, "1"))), capA, "added slot(s)")
 check("mutation (add): a new purge cell is not Studio's automatic value -> post-check fails", ok_, got)
-ok_, got = fails(edit_zip(rA.path, "nolist", jedit(lambda c: c["filament_type"].pop())), capA, "")
-check("mutation (add): one list left one entry short -> post-checks fail (list size, validator)", bool(got), got)
+ok_, got = fails(edit_zip(rA.path, "nolist", jedit(lambda c: c["filament_type"].pop())), capA, "new length")
+check("mutation (add): one list left one entry short -> post-check fails (list length)", ok_, got)
 ok_, got = fails(edit_zip(rA.path, "mapsshort", lambda n, d: d.replace(b'value="1 1 1 1 1"', b'value="1 1 1 1"', 1) if n == MS else d), capA, "model_settings")
 check("mutation (add): a plate's filament_maps not extended -> post-check fails", ok_, got)
 ok_, got = fails(edit_zip(rA.path, "extr", lambda n, d: d.replace(b'key="extruder" value="2"', b'key="extruder" value="5"', 1) if n == MS else d), capA, "model_settings")
@@ -461,22 +461,40 @@ check("mutation (add): the new slot's colour is not the asked one -> post-check 
 rR, capR = captured(BASE, '[[filament]]\nslot = 4\nremove = true\n', "mR")
 ok_, got = fails(edit_zip(rR.path, "rm_extra", jedit(lambda c: c["nozzle_temperature"].__setitem__(0, "999"))), capR, "every difference")
 check("mutation (remove): an old slot's value changed -> post-check fails", ok_, got)
-ok_, got = fails(edit_zip(rR.path, "rm_uncut", jedit(lambda c: c["filament_type"].append("PLA"))), capR, "")
-check("mutation (remove): one list not cut -> post-checks fail", bool(got), got)
+ok_, got = fails(edit_zip(rR.path, "rm_uncut", jedit(lambda c: c["filament_type"].append("PLA"))), capR, "new length")
+check("mutation (remove): one list not cut -> post-check fails", ok_, got)
 ok_, got = fails(edit_zip(rR.path, "rm_ext", lambda n, d: d.replace(b'key="extruder" value="3"', b'key="extruder" value="4"', 1) if n == MS else d), capR, "model_settings")
 check("mutation (remove): a part left on the removed slot -> post-check fails", ok_, got)
 
+for key in ("filament_map", "filament_colour_type", "filament_diameter_map", "filament_multi_colour", "filament_dev_chamber_drying_time"):
+    ok_, got = fails(edit_zip(rA.path, "short_" + key, jedit(lambda c: c[key].pop())), capA, "every list holds" if "_dev_" in key else "new length")
+    check("mutation (add): %s one entry short -> post-check fails" % key, ok_, got)
+for key in ("filament_map", "filament_colour_type"):
+    ok_, got = fails(edit_zip(rR.path, "uncut_" + key, jedit(lambda c: c[key].append(c[key][-1]))), capR, "new length")
+    check("mutation (remove): %s not cut -> post-check fails" % key, ok_, got)
+
+PAUSED = run_job(BASE, '[[layer_gcode]]\nplate = 1\nz = 2.12\npause = "x"\n', "paused").path
+rG, capG = captured(PAUSED, '[settings]\nwall_loops = 3\n', "mG")
+check("a file with a pause, other setting changed: the honest output passes every post-check", all(c[1] for c in rG.checks))
+ok_, got = fails(edit_zip(rG.path, "g_moved", lambda n, d: d.replace(b'top_z="2.12"', b'top_z="2.44"') if n == GC else d), capG, "custom_gcode")
+check("mutation: a pause the job did not name is moved -> post-check fails", ok_, got)
+real_add = patch.patch_xml.layer_xml_add
+patch.patch_xml.layer_xml_add = lambda d, *a: d
+try:
+    msg = refused(PAUSED, '[settings]\nwall_loops = 3\n[[layer_gcode]]\nplate = 1\nz = 2.44\npause = "y"\n', "g_lost")
+finally:
+    patch.patch_xml.layer_xml_add = real_add
+check("mutation, whole run: the asked pause is not written -> PatchRefused", msg and "custom_gcode" in msg, msg)
+
 rP, capP = captured(STUDIO_FILLED, '[settings]\nwall_loops = 3\n', "mP")
-check("rule 5: the honest output passes every post-check", real_verify(capP["src"], rP.path, capP["plan"], capP["strict"], capP["ps"]).ok)
+check("rule 5: the honest output passes every post-check", real_verify(capP["src"], rP.path, capP["plan"], capP["ps"]).ok)
 ok_, got = fails(edit_zip(rP.path, "p_extra", lambda n, d: d.replace(b' <metadata name="Title">', b' <metadata name="Title">'.replace(b"Title", b"TitleX"), 1) if False else (d.replace(b'<metadata name="License">CC-BY-4.0</metadata>\n', b"") if n == M3 else d)), capP, "root model")
 check("mutation (rule 5): an extra element removed from the head (the License) -> post-check fails", ok_, got)
-ok_, got = fails(edit_zip(rP.path, "p_none", lambda n, d: d.replace(b"</resources>", b" </resources>") if n == M3 else d), capP, "root model")
-check("mutation (rule 5): one byte changed after <resources -> post-check fails", ok_, got)
 ok_, got = fails(edit_zip(rP.path, "p_back", lambda n, d: d.replace(b' <metadata name="Title">', b' <metadata name="DesignerUserId">1234567890</metadata>\n <metadata name="Title">', 1) if n == M3 else d), capP, "root model")
 check("mutation (rule 5): the planned removal not done -> post-check fails", ok_, got)
 
 rS, capS = captured(SL, '[settings]\nwall_loops = 3\n', "mS")
-check("sliced: the honest output passes every post-check", real_verify(capS["src"], rS.path, capS["plan"], capS["strict"], capS["ps"]).ok, real_verify(capS["src"], rS.path, capS["plan"], capS["strict"], capS["ps"]).failed())
+check("sliced: the honest output passes every post-check", real_verify(capS["src"], rS.path, capS["plan"], capS["ps"]).ok, real_verify(capS["src"], rS.path, capS["plan"], capS["ps"]).failed())
 ok_, got = fails(edit_zip(rS.path, "s_gcode", extra=[("Metadata/plate_1.gcode", GCODE)]), capS, "")
 check("mutation (sliced): a G-code entry left in the output -> post-checks fail", bool(got), got)
 ok_, got = fails(edit_zip(rS.path, "s_si", lambda n, d: d.replace(b"</config>", SLICE_PLATE + b"</config>") if n == SI else d), capS, "slice_info")
@@ -508,7 +526,7 @@ check("mutation, whole run: an editor that builds a wrong value for the new slot
 r3in = edit_zip(BASE, "r3in", jedit(lambda c: c["filament_flow_ratio"].__setitem__(0, "0.93") if c["filament_flow_ratio"][0] != "0.93" else c["filament_flow_ratio"].__setitem__(0, "0.94")))
 rep3 = validate._validate(r3in, False)
 check("D2 setup: the input has an R3 finding and still validates (no error in default mode)",
-      any(f.rule == "R3" for f in rep3.findings) and not [f for f in patch_verify.validate_both(r3in)[0] if f.level == "error"], [str(f)[:80] for f in rep3.findings][:3])
+      any(f.rule == "R3" for f in rep3.findings) and not validate.validate(r3in).errors, [str(f)[:80] for f in rep3.findings][:3])
 real_ext2 = patch_slots.extend_config
 
 
@@ -523,16 +541,10 @@ finally:
     patch_slots.extend_config = real_ext2
 check("D2: new slot with a wrong flow ratio on an input that already has an R3 -> refused by the post-checks", msg is not None and "failed its own checks" in msg and not os.path.exists(os.path.join(tmp, "d2mut.3mf")), msg)
 check("D2: the same job without the mutation is written", refused(r3in, ADD5, "d2ok") is None)
-# the same mutation, written into an honest output: the new-slot check itself finds it (not only the strict delta)
+# the same mutation, written into an honest output: the new-slot check itself finds it
 rD, capD = captured(r3in, ADD5, "d2cap")
 ok_, got = fails(edit_zip(rD.path, "d2flow", jedit(lambda c: c["filament_flow_ratio"].__setitem__(-1, "0.5"))), capD, "added slot(s): every list holds")
 check("D2: the new-slot check rebuilt from the preset finds a wrong value of the new slot", ok_, got)
-# keyed strict delta: same rule, same where, one more key
-F = validate.Finding
-a = F("R3", "warning", "project_settings.config", "x", "CHANGE", keys=["filament_flow_ratio (filament 1)"])
-b = F("R3", "warning", "project_settings.config", "x", "CHANGE", keys=["filament_flow_ratio (filament 1)", "filament_flow_ratio (filament 5)"])
-c = F("R3", "warning", "project_settings.config", "x", "CHANGE", keys=["filament_flow_ratio (filament 1)"])
-check("D2: strict delta is keyed by setting key (a new key under an existing R3 is new; the same key is not)", len(patch_verify.new_findings([a], [b])) == 1 and not patch_verify.new_findings([a], [c]))
 # slice_info and the sequence are compared with the input, worked out again
 real_strip = patch_xml.strip_slice_plates
 

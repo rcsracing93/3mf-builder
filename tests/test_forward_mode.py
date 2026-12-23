@@ -8,7 +8,7 @@ import contextlib, io, json, os, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, "..", "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
-from bambu3mf import job as jobmod, package, patch, patch_job, patch_verify, studio_detect, versions  # noqa: E402
+from bambu3mf import job as jobmod, package, patch, patch_job, studio_detect, validate, versions  # noqa: E402
 from bambu3mf.profiles import STUDIO_VERSIONS  # noqa: E402
 import build_bambu_3mf as cli  # noqa: E402
 
@@ -196,7 +196,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(newer, "w", zipfile.ZIP_DEFLATED
                                 b'<metadata key="extruder" value="1"/>\n    <metadata key="future_object_key" value="1"/>', 1)
         zo.writestr(i, data)
 
-d_def, d_strict = patch_verify.validate_both(newer)
+d_def = validate.validate(newer).findings
 errs = [f for f in d_def if f.level == "error"]
 check("D1 validator: a newer-2.x file has no errors in default mode", not errs, ["%s %s" % (f.rule, f.msg[:120]) for f in errs])
 check("D2 validator: the note says it is checked against the newest supported rules",
@@ -224,8 +224,7 @@ if r is not None:
         same = [n for n in a.namelist() if n not in (PS,) and n in b.namelist()]
         diff = [n for n in same if a.read(n) != b.read(n)]
         check("D10 every untouched entry is byte-identical (%d entries)" % len(same), same and not diff, diff)
-    d_def2, _ = patch_verify.validate_both(outp)
-    errs2 = [f for f in d_def2 if f.level == "error"]
+    errs2 = validate.validate(outp).errors
     check("D11 the patched file validates with warnings only", not errs2, ["%s %s" % (f.rule, f.msg[:120]) for f in errs2])
 
 too_new = os.path.join(tmp, "saved-by-3x.3mf")

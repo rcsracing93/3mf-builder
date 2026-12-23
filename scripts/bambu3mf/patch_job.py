@@ -8,10 +8,11 @@ import os
 
 from .job import JobError, PLATE_KEY, _Check, _closest, read_raw
 
-TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "printer", "settings", "filament",
+TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
 NOT_IN_PATCH = {"studio": "the Studio version comes from the file", "title": "the title is kept as it is in the file",
-                "purge": "the purge volumes follow Studio's own rule for the slots that change", "allow_large": "no mesh is read"}
+                "purge": "the purge volumes follow Studio's own rule for the slots that change", "allow_large": "no mesh is read",
+                "printer": "the file keeps its printer. To change it, open the project in Bambu Studio, pick the printer there and save"}
 FILAMENT_KEYS = {"slot", "preset", "color", "settings", "keep_changes", "remove"}
 OBJECT_KEYS = {"name", "plate", "filament", "settings", "part"}
 PART_KEYS = {"name", "filament", "settings"}
@@ -64,6 +65,8 @@ def load_patch_job(path):
         raise PatchRefused(["%s could not be read: %s" % (os.path.basename(path), e)])
     if not isinstance(raw, dict):
         raise PatchRefused(["The job file must hold a table of settings"])
+    if "printer" in raw:                                # alone: the rest of such a job only makes sense with the printer change
+        raise PatchRefused(["printer: not used in patch mode (%s). Remove it." % NOT_IN_PATCH["printer"]])
     for k in raw:
         if k in NOT_IN_PATCH:
             chk.err(k, "not used in patch mode (%s). Remove it." % NOT_IN_PATCH[k])
@@ -83,10 +86,6 @@ def load_patch_job(path):
         job.patch = full
     out = raw.get("output") or os.path.splitext(os.path.basename(path))[0] + ".3mf"
     job.output = str(out)
-    job.printer = raw.get("printer")
-    if job.printer is not None and (not isinstance(job.printer, str) or not job.printer.strip()):
-        chk.err("printer", "must be the exact name of a Bambu system printer preset, e.g. \"Bambu Lab P1S 0.4 nozzle\"")
-        job.printer = None
     job.process = raw.get("process")
     if job.process is not None and (not isinstance(job.process, str) or not job.process):
         chk.err("process", "must be a process preset name")
@@ -99,8 +98,8 @@ def load_patch_job(path):
             chk.err(k, "must be true or false")
             v = False
         setattr(job, k.replace("reset_to_preset", "reset"), v)
-    if job.keep_changes and not job.process and not job.printer:
-        chk.err("keep_changes", "at the top of the job it belongs to a process change. Set process (or printer, which can change the process), or put keep_changes in the [[filament]] table of the slot.")
+    if job.keep_changes and not job.process:
+        chk.err("keep_changes", "at the top of the job it belongs to a process change. Set process, or put keep_changes in the [[filament]] table of the slot.")
     job.settings = raw.get("settings", {}) or {}
     if not isinstance(job.settings, dict):
         chk.err("[settings]", "must be a table of Studio setting names")
@@ -142,8 +141,8 @@ def load_patch_job(path):
         if not isinstance(keep, bool):
             chk.err(w + ".keep_changes", "must be true or false")
             keep = False
-        if keep and not preset and not job.printer:
-            chk.err(w + ".keep_changes", "it belongs to a preset change. Set preset (or printer, which can change the preset), or remove keep_changes.")
+        if keep and not preset:
+            chk.err(w + ".keep_changes", "it belongs to a preset change. Set preset, or remove keep_changes.")
         st = f.get("settings", {}) or {}
         if not isinstance(st, dict):
             chk.err(w + ".settings", "must be a table of Studio setting names")
@@ -154,7 +153,7 @@ def load_patch_job(path):
             rem = False
         if rem and (preset or col or st or keep):
             chk.err(w, "remove = true cannot be combined with preset, color, settings or keep_changes")
-        if slot is not None and not (preset or col or st or rem or (keep and job.printer)):
+        if slot is not None and not (preset or col or st or rem):
             chk.err(w, "nothing to change for slot %d. Give preset, color or settings (or remove = true for the last slot)." % slot)
         job.filaments.append({"slot": slot, "preset": preset, "color": col, "settings": st, "keep": keep, "remove": rem, "where": w})
 
@@ -281,9 +280,9 @@ def load_patch_job(path):
     if job.plate_type is not None and job.plate_type not in PLATE_KEY and not chk.errors:
         pass                                            # checked against the file's Studio version later
 
-    changes = (job.printer or job.process or job.plate_type or job.reset or job.settings or job.filaments or job.objects or job.plates or job.layer_gcode)
+    changes = (job.process or job.plate_type or job.reset or job.settings or job.filaments or job.objects or job.plates or job.layer_gcode)
     if not changes and not chk.errors:
-        chk.err("job", "the job changes nothing. Give printer, process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].")
+        chk.err("job", "the job changes nothing. Give process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].")
     if chk.errors:
         raise PatchRefused(chk.errors)
     return job

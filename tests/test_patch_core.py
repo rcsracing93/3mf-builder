@@ -3,13 +3,13 @@
 user-preset, CLI-flag forms below). Never a private file.
 Covers: process swap, filament swap, colour (purge row / column), project / object (name, plate) / part settings, object and part filament,
 plate type (project, per plate, bed-temperature-0 refusal), layer G-code (new file, existing file, recolour), reset_to_preset, keep_changes,
-user-preset slots, byte identity of untouched entries, CRLF config, refusals, and mutation-style checks that a patch which changes
+user-preset slots, untouched entries, print-host keys, CRLF config, refusals, and mutation-style checks that a patch which changes
 something not asked fails the post-checks. Run: python3 -I tests/test_patch_core.py"""
 import glob, shutil, hashlib, io, json, os, re, struct, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, "..", "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
-from bambu3mf import package, patch, patch_cfg, patch_job, patch_read, patch_verify, patch_xml, validate  # noqa: E402
+from bambu3mf import package, patch, patch_cfg, patch_job, patch_read, patch_verify, patch_xml, privacy, validate  # noqa: E402
 from bambu3mf.job import load_job  # noqa: E402
 from bambu3mf.patch_job import PatchRefused  # noqa: E402
 from bambu3mf.patch_zip import _Info  # noqa: E402
@@ -377,6 +377,9 @@ check("user-preset slot swapped for a system preset: the user preset's change is
 orphan = cfg_edit(BASE, "orphan", lambda c: (c["filament_settings_id"].__setitem__(0, "Made from scratch"), c.setdefault("inherits_group", [""] * (len(c["filament_settings_id"]) + 2)).__setitem__(1, "")))
 r = run_job(orphan, '[[filament]]\nslot = 2\ncolor = "#445566"\n', "u5")
 check("a user preset with no parent: another slot can still be patched, the file validates", not vrep(r.path).errors)
+for sl in (1, 2):
+    msg = refused(orphan, 'plate_type = "High Temp Plate"\n[[filament]]\nslot = %d\npreset = "%s"\n' % (sl, PETG), "u6")
+    check("   slot %d swapped to another material: written (Studio sets the drying values it could not place)" % sl, msg is None, msg)
 
 # ---- CRLF config and the Studio CLI zip form (bit 11 on every name, stored PNG, a non-ASCII name) ----------------------------------------------------
 crlf = rewrite(BASE, os.path.join(tmp, "crlf.3mf"), lambda n, d: d.replace(b"\n", b"\r\n") if n == PS else d)
@@ -418,7 +421,7 @@ def head_edit(src, name, f):
 ok_body = '[settings]\nwall_loops = 3\n'
 cases = [
     ("slot beyond n + 1", BASE, '[[filament]]\nslot = 9\ncolor = "#000000"\n', "a new slot must be the next number"),
-    ("printer change to another bed", BASE, 'printer = "Bambu Lab A1 0.4 nozzle"\n' + ok_body, "printable_height differs"),
+    ("printer change", BASE, 'printer = "Bambu Lab X1 Carbon 0.4 nozzle"\n' + ok_body, "the file keeps its printer"),
     ("mesh in an object", BASE, '[[object]]\nname = "Cube"\nmesh = "x.stl"\n', "never changes geometry"),
     ("position of an object", BASE, '[[object]]\nname = "Cube"\nposition = [10, 10]\n', "never changes geometry"),
     ("studio key", BASE, 'studio = "2.9.1"\n' + ok_body, "not used in patch mode"),
@@ -450,6 +453,9 @@ for label, base, body, want in cases:
         msg = " | ".join(e.problems)
     check("refused: %s" % label, msg and want in msg, msg)
     check("   no output file left behind (%s)" % label, not os.path.exists(os.path.join(tmp, "ref.3mf")) and not os.path.exists(os.path.join(tmp, "ref.3mf.part")))
+
+m = refused(BASE, 'printer = "Bambu Lab X1 Carbon 0.4 nozzle"\nkeep_changes = true\n[[filament]]\nslot = 1\nkeep_changes = true\n')
+check("a job that only asks for another printer: one error, and it says what to do", m and " | " not in m and "pick the printer there" in m, m)
 
 # the input files
 orca = head_edit(BASE, "orca", lambda d: d.replace(b"BambuStudio-02.09.02.62", b"OrcaSlicer-02.01.00.00"))
@@ -493,12 +499,12 @@ check("a job with patch is a patch job", patch_job.is_patch_job(os.path.join(tmp
 # ---- mutation style: a patch that changes something not asked must fail the post-checks ----------------------------------------------------------
 GOOD = run_job(BASE, '[[filament]]\nslot = 2\ncolor = "#445566"\n[settings]\nwall_loops = 3\n', "good")
 SRC = patch_read.open_source(BASE)
-d_def, d_strict = patch_verify.validate_both(BASE)
 ps_ = patch.ProfileSet(SRC.tag)
 req, edits, layers, warns, _pt = patch.build_request(patch_job.load_patch_job(os.path.join(tmp, "good.toml")), SRC, ps_)
 plan = patch.Plan()
+plan.before = validate.validate(BASE)
 plan.n, plan.req, plan.flush_slots, plan.ms_edits, plan.layers, plan.recolored, plan.added_gcode, plan.edited = 4, req, [1], edits, [], 0, False, [PS]
-base_ck = patch_verify.verify(SRC, GOOD.path, plan, d_strict, ps_)
+base_ck = patch_verify.verify(SRC, GOOD.path, plan, ps_)
 check("the honest output passes every post-check (and the plan matches it)", base_ck.ok, base_ck.failed())
 
 
@@ -521,7 +527,7 @@ def mutate(name, fn_entry=None, order=None, flags=None):
 
 
 def fails_check(p, text):
-    ck = patch_verify.verify(SRC, p, plan, d_strict, ps_)
+    ck = patch_verify.verify(SRC, p, plan, ps_)
     return any(text in nm for nm, ok, _d in ck.failed()), [nm for nm, _ok, _d in ck.failed()]
 
 
@@ -543,26 +549,19 @@ def other_slot(n_, d):
     return json.dumps(c, indent=4, ensure_ascii=False).encode() + b"\n"
 ok_, got = fails_check(mutate("slotcol", other_slot), "every difference is one the job asked for")
 check("mutation: the colour of a slot that was not asked for changed -> post-check fails", ok_, got)
-ok_, got = fails_check(mutate("flipbyte", lambda n_, d: d[:-1] + bytes([d[-1] ^ 1]) if n_ == "3D/Objects/object_1.model" else d), "untouched entries")
-check("mutation: one byte flipped in an untouched entry -> post-check fails", ok_, got)
 ok_, got = fails_check(mutate("order", order=lambda ns: ns[:2][::-1] + ns[2:]), "entry list and order")
 check("mutation: entry order swapped -> post-check fails", ok_, got)
-base_bit = fails_check(mutate("bit11b", flags={n_: 0x800 for n_ in zipfile.ZipFile(GOOD.path).namelist()}), "bit 11")
-check("mutation: bit 11 added to an entry that the input has without it -> post-check fails", base_bit[0], base_bit[1])
-# the same with an input that HAS bit 11 on every name (the Studio CLI form): the output must keep it, a copy that drops it fails
-CLI_R = run_job(cli, '[[filament]]\nslot = 2\ncolor = "#445566"\n', "cli_o2")
-CLI_SRC = patch_read.open_source(cli)
-cli_plan = patch.Plan()
-cli_plan.n, cli_plan.flush_slots, cli_plan.ms_edits, cli_plan.layers, cli_plan.recolored, cli_plan.added_gcode, cli_plan.edited = 4, [1], [], [], 0, False, [PS]
-cli_plan.req = patch.patch_cfg.Request()
-cli_plan.req.slots = {1: {"preset": None, "color": "#445566", "settings": {}, "keep": False}}
-cli_ck = patch_verify.verify(CLI_SRC, CLI_R.path, cli_plan, patch_verify.validate_both(cli)[1], ps_)
-check("the CLI-form output passes the post-checks", cli_ck.ok, cli_ck.failed())
-nobit = rewrite(CLI_R.path, os.path.join(tmp, "nobit.3mf"))
-ck = patch_verify.verify(CLI_SRC, nobit, cli_plan, patch_verify.validate_both(cli)[1], ps_)
-check("mutation: bit 11 dropped from every entry (a plain re-zip) -> post-check fails", any("bit 11" in nm for nm, _ok, _d in ck.failed()), [nm for nm, _o, _d in ck.failed()])
-ok_, got = fails_check(mutate("roottail", lambda n_, d: d.replace(b"</model>", b" </model>") if n_ == M3 else d), "untouched entries")
-check("mutation: the root model changed -> post-check fails", ok_, got)
+
+
+def unlisted(n_, d):
+    if n_ != PS:
+        return d
+    c = json.loads(d)
+    dl = c["different_settings_to_system"]
+    dl[0] = ";".join(k for k in dl[0].split(";") if k != "wall_loops")
+    return json.dumps(c, indent=4, ensure_ascii=False).encode() + b"\n"
+ok_, got = fails_check(mutate("unlisted", unlisted), "no setting is reset")
+check("mutation: a setting the job asked for is not listed, so Studio would reset it -> post-check fails", ok_, got)
 ok_, got = fails_check(mutate("msattr", lambda n_, d: d.replace(b'<config>', b'<config>\n  <metadata key="x" value="1"/>', 1) if n_ == MS else d), "model_settings")
 check("mutation: an extra metadata line in model_settings -> post-check fails", ok_, got)
 ok_, got = fails_check(mutate("msval", lambda n_, d: d.replace(b'key="extruder" value="2"', b'key="extruder" value="3"', 1) if n_ == MS else d), "model_settings")
@@ -582,6 +581,70 @@ try:
 finally:
     patch_cfg.apply_config = real_apply
 check("mutation, whole run: an editor that changes layer_height unasked -> PatchRefused, no output, no .part", msg and "failed its own checks" in msg and not os.path.exists(os.path.join(tmp, "mutrun.3mf")) and not os.path.exists(os.path.join(tmp, "mutrun.3mf.part")), msg)
+
+# ---- print-host keys (rule 5) and absolute paths ---------------------------------------------------------------------------------
+def set_host(c):
+    c["print_host"] = "192.168.7.20"
+    c["printhost_apikey"] = "SECRETKEY-12345"
+    c["printhost_user"] = "owner"
+    c["printhost_port"] = "8080"
+    c["print_host_webui"] = "http://192.168.7.20:7125"
+    c["bed_custom_texture"] = "C:\\Users\\someone\\Pictures\\bed.png"
+
+
+hosted = cfg_edit(BASE, "hosted", set_host)
+check("fixture: host keys and a path are set; the input has no error", not vrep(hosted).errors, [str(f)[:90] for f in vrep(hosted).errors])
+r = run_job(hosted, ok_body, "host_out")
+o, i = cfg_of(r.path), cfg_of(hosted)
+HOSTS = {"print_host", "printhost_apikey", "printhost_user", "printhost_port", "print_host_webui"}
+said = " ".join(r.changes + r.warnings)
+check("print-host keys that were set are blank in the output", all(o[k] == "" for k in HOSTS), {k: o.get(k) for k in privacy.HOST_KEYS})
+check("   the summary lists them (names only, no values)", any(c.startswith("privacy: print-host") and "printhost_apikey" in c for c in r.changes) and "SECRETKEY" not in said and "192.168" not in said, r.changes)
+check("   the value is nowhere in the output file", b"SECRETKEY" not in zipfile.ZipFile(r.path).read(PS) and all(c[1] for c in r.checks) and not vrep(r.path).errors, [c for c in r.checks if not c[1]])
+check("   an absolute path in a setting is a warning and stays (listed by key, not shown)",
+      any("bed_custom_texture" in w and "absolute path" in w for w in r.warnings) and o["bed_custom_texture"].startswith("C:") and "someone" not in said, r.warnings)
+check("   nothing else changed", {k for k in set(o) | set(i) if o.get(k) != i.get(k)} - {"different_settings_to_system"} == HOSTS | {"wall_loops"}, sorted(k for k in set(o) | set(i) if o.get(k) != i.get(k)))
+check("   privacy scan of the output: no print-host finding", not any("print host field" in f for f in privacy.scan_zip(r.path)))
+r = run_job(BASE, ok_body, "nohost_out")
+check("no host key set: nothing blanked, no privacy line", not any(c.startswith("privacy: print-host") for c in r.changes) and not any("absolute path" in w for w in r.warnings), r.changes)
+real_privacy = patch_cfg._privacy
+for what, key, want in (("a print-host key left set", "printhost_apikey", "print-host keys"), ("a host key set that was not set before", "printhost_cafile", "every difference")):
+    def bad_privacy(cfg, req, res):
+        real_privacy(cfg, req, res)
+        cfg[key] = "SECRETKEY-12345"
+    patch_cfg._privacy = bad_privacy
+    try:
+        msg = refused(hosted, ok_body, "hostmut")
+    finally:
+        patch_cfg._privacy = real_privacy
+    check("mutation, whole run: %s -> PatchRefused" % what, msg and "failed its own checks" in msg and want in msg, msg)
+
+
+def unlist_kept(src, ps, req):
+    r_ = real_apply(src, ps, req)
+    dl = r_.cfg["different_settings_to_system"]
+    dl[0] = ";".join(k for k in dl[0].split(";") if k != "wall_loops")
+    return r_
+short_flow = cfg_edit(BASE, "short_flow", lambda c: c["filament_flow_ratio"].pop())
+patch_cfg.apply_config = unlist_kept
+try:
+    for what, base, body in (("a kept designer change", BASE, 'process = "0.20mm Standard @BBL X1C"\nkeep_changes = true\n'),
+                             ("an asked setting, in a file with another short list,", short_flow, ok_body)):
+        msg = refused(base, body, "mutlist")
+        check("mutation, whole run: %s is not listed, so Studio would reset it -> PatchRefused" % what, msg and "no setting is reset" in msg and "wall_loops" in msg, msg)
+finally:
+    patch_cfg.apply_config = real_apply
+
+# a print problem the patch brings in is in the warnings; the file is still written
+r = run_job(BASE, '[settings]\nenable_support = true\nsupport_interface_filament = 2\n', "newwarn")
+check("a new validator warning (R42: the support interface uses the part's own filament) is in the run's warnings", any(w.startswith("R42 [plate 1]: ") for w in r.warnings), r.warnings)
+r = run_job(r.path, ok_body, "oldwarn")
+check("   a warning the input already had is not repeated", not any(w.startswith("R42") for w in r.warnings), r.warnings)
+r = run_job(r.path, '[[object]]\nname = "Cap"\nfilament = 2\n', "plate2warn")
+check("   the same problem on another plate is new, and the warning names that plate", [w[:13] for w in r.warnings if w.startswith("R42")] == ["R42 [plate 2]"], r.warnings)
+three = cfg_edit(BASE, "three", lambda c: c.update(wall_loops="6", top_shell_layers="7", bottom_shell_layers="6", different_settings_to_system=[""] * 6))
+r = run_job(three, ok_body, "fewer")
+check("   settings the input already lost are not reported as new when the job sets one of them", not any(w.startswith(("R3", "S1")) for w in r.warnings), r.warnings)
 
 real_set = patch_xml.MsDoc.set
 

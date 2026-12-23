@@ -123,7 +123,7 @@ computer that has your Bambu Studio presets. The preset must be saved from a Bam
 
 | Area | You can ask Claude to |
 |---|---|
-| Printer | Pick the printer and nozzle; change the printer of an existing file with the same nozzle size (X1 Carbon, X1, X1E, P1S and P1P with each other; A1 with P2S). Other changes are refused, for example to an A1 mini or H2D, because the bed is different |
+| Printer | Pick the printer and nozzle of a new project. An existing file keeps its printer: change it in Bambu Studio |
 | Presets | List the exact preset names for a printer; pick or swap the process and filament presets; keep or drop the designer's own changes when a preset is swapped; use your own saved preset |
 | Filament | Set the color per slot; set which slot an object or a part uses; add a slot; remove the last slot if nothing uses it; use Studio's automatic purge volumes or one fixed value |
 | Settings | Set any Studio setting for the whole project, one object, or one part (walls, infill, speed, temperature, supports, seam, ironing, ...) |

@@ -25,6 +25,7 @@ old code.
   `[calibration]` now stops with one error that names Bambu Studio's Calibration tab. The temperature tower stays
   (`[temperature_tower]`, also with `shape = "calibration"`).
 - `--orca-lint`.
+- The printer change in patch mode (`printer = "..."`). Such a job now stops with one error: change the printer in Bambu Studio.
 - The developer tools `scripts/gen_version_diff.py` and `scripts/check_options_vs_project.py`.
 - `docs/examples.md` and `docs/gallery/`, with the scripts that made them. `docs/support-matrix.md` stays and is edited by hand.
 
@@ -37,6 +38,8 @@ old code.
 - The validator reads a file saved by an older 2.x (2.8.2 or newer) with the 2.9.2 tables. What only the version explains (a newer key that
   is missing, another preset value) is a warning.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. An older project is refused: open it in Studio 2.9.2, save it and patch that file.
+- Patch mode checks less after writing: no byte comparison of the entries it copied and no strict comparison with the input. It still
+  checks that only what you asked for changed and that the file has no error, and now also that Studio keeps the settings you asked for.
 - `--list` always lists the bundled version; `--studio` is ignored there.
 - `build_bambu_3mf.py` refuses an option it does not know when it builds or patches (exit 2) and writes no file. Before, it ignored the
   option and built the job.
