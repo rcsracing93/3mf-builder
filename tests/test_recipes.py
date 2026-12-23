@@ -36,7 +36,7 @@ name = "Block"
 mesh = "%s"
 filament = 1
 '''
-VERSIONS = ("2.8.2", "2.9.1", "2.9.2")
+VERSIONS = ("2.9.2",)
 tmp = tempfile.mkdtemp()
 
 
@@ -74,19 +74,14 @@ def has_key_in_diff(cfg, key):
 
 
 try:
-    # 1. every recipe, on every version: keys and values in project_settings.config, changed ones in different_settings_to_system
+    # 1. every recipe: keys and values in project_settings.config, changed ones in different_settings_to_system
     for name, rec in sorted(recipes.RECIPES.items()):
         if name in recipes.SUPPORT["recipes"]:
             continue                                  # a support recipe needs its own job (E3, E13): tests/test_support_recipes.py builds each
         for ver in VERSIONS:
             top = 'recipe = "%s"\n' % name
             err = refusal(job_text(ver, top), "r_%s_%s" % (name, ver.replace(".", "")))
-            missing = [k for k in rec["settings"] if k not in {o["key"] for o in json.load(open(os.path.join(ROOT, "studio", {
-                "2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}[ver], "options.json")))["options"]}]
-            if missing:
-                check("%s on %s is refused (key missing: %s)" % (name, ver, ", ".join(missing)),
-                      err is not None and all(m in err for m in missing) and "needs Studio" in err, err)
-                continue
+            check("%s on %s loads" % (name, ver), err is None, err)
             s = build(job_text(ver, top), "b_%s_%s" % (name, ver.replace(".", "")))
             cfg = cfg_of(s)
             for k, v in rec["settings"].items():
@@ -97,9 +92,8 @@ try:
                 check("%s on %s: %s = %s in project_settings.config" % (name, ver, k, v), got == want or recipe_check._norm(got) == recipe_check._norm(v), got)
             # a value that equals the system preset's value is not a change, so Studio does not need it listed
             from bambu3mf.profiles import ProfileSet
-            sysc = ProfileSet({"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}[ver]).resolve("process", "0.20mm Standard @BBL X1C")[0]
-            defaults = {o["key"]: o["default"] for o in json.load(open(os.path.join(ROOT, "studio", {
-                "2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}[ver], "options.json")))["options"]}
+            sysc = ProfileSet("2.9.2.62").resolve("process", "0.20mm Standard @BBL X1C")[0]
+            defaults = {o["key"]: o["default"] for o in json.load(open(os.path.join(ROOT, "studio", "2.9.2.62", "options.json")))["options"]}
             for k, v in rec["settings"].items():
                 base = sysc[k] if k in sysc else defaults[k]          # a key the preset lacks has Studio's default
                 differs = recipe_check._norm(base) != recipe_check._norm(v)
@@ -118,13 +112,7 @@ try:
           (c["sparse_infill_density"], c["bottom_shell_layers"]))
     s = build(job_text("2.9.2", 'recipe = "visible-face"\n[settings]\nwall_sequence = "outer wall/inner wall"\n'), "win2")
     check("job overrides one visible-face key", cfg_of(s)["wall_sequence"] == "outer wall/inner wall" and cfg_of(s)["wall_generator"] == "arachne")
-    # the recipe key that a job overrides is not refused on a version that lacks it
-    err = refusal(job_text("2.8.2", 'recipe = "visible-face"\n[settings]\nsub_top_surface_pattern = "monotonic"\n'))
-    check("a key the job sets itself is the job's problem, not the recipe's (2.8.2 still refuses the job key)", err is not None and "sub_top_surface_pattern" in err, err)
-
     # 3. refusals
-    err = refusal(job_text("2.8.2", 'recipe = "visible-face"\n'))
-    check("visible-face on 2.8.2 names the key and the version", err and "sub_top_surface_pattern" in err and "Studio 2.9.1 or newer" in err and "2.8.2" in err, err)
     err = refusal(job_text("2.9.2", 'recipe = "no-such-recipe"\n'))
     check("unknown recipe lists the recipes", err and "unknown recipe" in err and all(n in err for n in recipes.RECIPES), err)
     err = refusal(job_text("2.9.2", 'recipe = 5\n'))
@@ -137,22 +125,6 @@ try:
     c = cfg_of(s)
     check("a list of two recipes applies both; the job's wall_loops settles the clash", c["wall_loops"] == "4" and c["wall_generator"] == "arachne"
           and c["sparse_infill_pattern"] == "gyroid", (c["wall_loops"], c["wall_generator"], c.get("sparse_infill_pattern")))
-    # fake tables: the refusal for a missing key and for a value the version rejects, shown with made-up recipes
-    # (every real key exists in 2.9.1 and 2.9.2, and the real refusal on 2.8.2 is tested above)
-    saved = dict(recipes.RECIPES)
-    try:
-        recipes.RECIPES["fake-missing"] = {"purpose": "x", "settings": {"seam_embedded_headroom": 20}}      # new in 2.9.2
-        recipes.RECIPES["fake-value"] = {"purpose": "x", "settings": {"ironing_pattern": "ironingarchimedeanspiral"}}   # value new in 2.9.1
-        err = refusal(job_text("2.9.1", 'recipe = "fake-missing"\n'))
-        check("fake recipe, key missing in 2.9.1: names key and 2.9.2", err and "seam_embedded_headroom" in err and "Studio 2.9.2 or newer" in err, err)
-        err = refusal(job_text("2.8.2", 'recipe = "fake-value"\n'))
-        check("fake recipe, value not accepted in 2.8.2: names value and 2.9.1", err and "ironingarchimedeanspiral" in err and "Studio 2.9.1 or newer" in err, err)
-        err = refusal(job_text("2.9.2", 'recipe = "fake-missing"\n'))
-        check("fake recipe builds where the key exists", err is None, err)
-    finally:
-        recipes.RECIPES.clear()
-        recipes.RECIPES.update(saved)
-
     # 4. the example, and the check module on it (the G-code half runs in tests/forward_check.py)
     from bambu3mf.job import tomllib                  # tomllib, or the vendored tomli on Python 3.8-3.10
     ex = os.path.join(ROOT, "examples", "recipe_visible_face.toml")

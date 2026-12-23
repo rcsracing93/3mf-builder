@@ -1,5 +1,5 @@
 # Known-good job the mutation tests start from: two filaments, two parts, two job settings (so the diff lists are not empty).
-studio  = "2.8.2"
+studio  = "2.9.2"
 output  = "mutation_base.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

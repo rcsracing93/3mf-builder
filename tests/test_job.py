@@ -9,7 +9,7 @@ J = os.path.join(HERE, "jobs")
 class JobTests(unittest.TestCase):
     def test_good(self):
         j = load_job(os.path.join(J, "p1s_two_color.toml"))
-        self.assertEqual(j.studio, "2.8.2.61")
+        self.assertEqual(j.studio, "2.9.2.62")
         self.assertEqual(j.settings["sparse_infill_density"], "15%")
         self.assertEqual(j.filaments[1]["settings"]["nozzle_temperature"], "225")
 

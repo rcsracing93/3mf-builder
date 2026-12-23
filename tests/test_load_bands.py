@@ -3,7 +3,7 @@
 before the first layer; the others draw theirs off the plate or in a firmware macro. The expected boxes below are written out
 from the P0 scan of every extruding move of every vendored start G-code (BF/eng/out/P0-LOADLINES.md, accepted in REVIEW-P0),
 not taken from the module.
-Checked: (coverage) every vendored Bambu machine preset of Studio 2.8.2, 2.9.1 and 2.9.2 has exactly its boxes, or is in the
+Checked: (coverage) every vendored Bambu machine preset has exactly its boxes, or is in the
 no-band table with its reason; a preset in neither fails. (a)-(c), (j) per printer and nozzle: a part in the front band is an
 R41 error naming the printer, a part touching its back edge builds; (d) the printers without a line on the plate: no R41;
 (e) a line whose moves cannot be read gives no box and no error, the other lines keep theirs (1.5.3); (f) the conditional lines (X1 calibration, A1 flow
@@ -23,7 +23,7 @@ def check(name, cond, extra=""):
     print(("ok   " if cond else "FAIL ") + name + ((" - " + str(extra)[:300]) if (extra and not cond) else ""))
     if not cond: fails.append(name)
 
-VERSIONS = ("2.8.2.61", "2.9.1.70", "2.9.2.62")
+VERSIONS = ("2.9.2.62",)
 NOZZLES = ("0.2", "0.4", "0.6", "0.8")
 P1 = {"0.2": (18.0, 1.0, 240.0, 11.0), "0.4": (18.0, 1.0, 240.0, 11.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 15.0)}
 X1 = {"0.2": (18.0, 1.0, 240.0, 12.0), "0.4": (18.0, 1.0, 240.0, 12.0), "0.6": (18.0, 1.0, 240.0, 15.0), "0.8": (18.0, 0.5, 240.0, 12.0)}
@@ -71,7 +71,7 @@ for ver in VERSIONS:
             check("coverage %s %s: no band (%s)" % (ver, name, NO_BAND[m.group(1)]), got == [] and purgeline.band(cfg) is None, got)
         else:
             check("coverage %s %s: in the band table or the no-band table" % (ver, name), False, got)
-check("coverage: 180 vendored machine presets seen (56 + 60 + 64)", n_seen == 180, n_seen)
+check("coverage: 64 vendored machine presets seen", n_seen == 64, n_seen)
 
 # ---- (e) a line whose moves cannot be read: no box for it, no error ------------------------------------------------------
 ps = ProfileSet("2.9.2.62", os.path.join(ROOT, "studio"))

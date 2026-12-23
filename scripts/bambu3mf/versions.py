@@ -17,9 +17,33 @@ NEWER_2X = ("Built for Studio {built}. Your Studio is {installed}. Studio opens 
 NEWER_MAJOR = ("Built for Studio {built}. Your Studio is {installed}, a newer MAJOR version. Studio {major}.x may open a {built_major}.x "
                "project as geometry only and drop its settings. Check the settings after you open the file. A builder update is needed "
                "for full support.")
-BETWEEN = ("Built for Studio {built}, the nearest supported version below your Studio {installed}. Studio opens this as an older "
-           "project and keeps all settings.")
+OLDER = ("Built for Studio {built}. Your Studio is {installed}, which is older. It can warn about a newer file and ignore settings it does "
+         "not know. Update Studio if a setting is missing after you open the file.")
+OLDEST_FILE = (2, 8, 2)
+# Settings 2.9.2 has and 2.8.2 had not (from the two option tables). A file of an older 2.x may lack these and only these.
+# shortcut: one list for every older version, so a 2.9.1 file that lost a setting new in 2.9.1 gets a warning, not an error
+ADDED_SINCE_OLDEST = frozenset("""
+ams_nozzle_idx aux_fan_independent_control aux_fan_standard_side close_optional_fan_first_x_layers conformal_hub_radius conformal_infill
+conformal_link_flip_layers conformal_link_keep_layers conformal_pole conformal_ray_count conformal_stagger cross_part_color_penetration
+default_wipe_tower_pos effect_plate_temp effect_plate_temp_initial_layer extruder_nozzle_count extruder_nozzle_diameter extruder_nozzle_slot
+extruder_nozzle_volume_type filament_dev_value_count filament_diameter_map filament_idle_travel_cooling_enabled filament_pre_heating_enabled
+filament_prime_tower_speed_factor_curve filament_retract_length_toolchange filament_retract_restart_extra_toolchange fins_extrude_safe_temp
+first_x_layer_optional_fan_speed handle_hotend_as_extruder hotend_cooling_rate_on_rack initial_layer_infill_line_width min_temperature_when_ec
+modifier_ignore_infill multi_nozzle_diameter_mode optional_cooling_fan_speed optional_fan_full_speed_layer periodic_modifier
+periodic_modifier_apply_layers periodic_modifier_skip_layers prime_tower_acceleration prime_tower_feedrate_factor prime_tower_ironing_speed
+prime_tower_line_ironing prime_tower_line_width prime_tower_ramming_line_width prime_tower_side_scrape prime_tower_side_scrape_along_length
+prime_tower_side_scrape_face prime_tower_side_scrape_height prime_tower_side_scrape_length prime_tower_side_scrape_point_spacing
+prime_tower_side_scrape_speed prime_tower_side_scrape_wall_gap prime_tower_tail_slowdown_volume prime_tower_tail_speed_factor
+prime_tower_wipe_distance prime_tower_wipe_speed printer_nozzle_diameter_mode process_nozzle_diameter_mode project_support_bottom_z_distance
+project_support_top_z_distance seam_embedded_headroom sub_top_surface_pattern sync_auxiliary_fan_to_second_fan tree_support_tip_diameter
+""".split())
 UNREADABLE = "Could not read the installed Studio version ({text}). Built for Studio {built}."
+
+# Limits that were wider before 2.9.2 (from the option tables of 2.8.2 and 2.9.1): a value inside them is right in an older file.
+_T = (0, 1500)
+OLDER_RANGES = {"nozzle_temperature": _T, "nozzle_temperature_initial_layer": _T, "nozzle_temperature_range_low": _T,
+                "nozzle_temperature_range_high": _T, "filament_flush_temp": _T, "filament_flush_temp_fast": _T,
+                "standby_temperature_delta": (-1500, 1500)}
 
 
 class VersionError(Exception):
@@ -32,7 +56,7 @@ class Choice:
         self.note = note                          # plain information ("no Studio found")
         self.warning = warning                    # shown in the console and the summary file
         self.auto_slice_check = auto_slice_check  # newer major: run --slice-check when Studio is found
-        self.mode = mode                          # exact | none | newer | newer-major | between | pinned | unreadable
+        self.mode = mode                          # exact | none | newer | newer-major | older | pinned | unreadable
 
 
 def vtuple(text):
@@ -65,23 +89,19 @@ def choose(requested, detected, supported, strict=False):
         raise _strict_stop(detected, supported)
     if d is None:
         return Choice(newest, warning=UNREADABLE.format(text=detected, built=newest), mode="unreadable")
-    tups = [vtuple(s) for s in supported]
-    if d < tups[0]:
-        raise VersionError("Installed Bambu Studio is %s, older than the oldest supported version (%s). Update Studio, or pin a "
-                           "supported version in the job (studio = \"%s\") if you open the file on another computer. Supported: %s." % (
-                               detected, supported[0], ".".join(supported[0].split(".")[:3]), ", ".join(supported)))
-    if d[0] > tups[-1][0]:
-        return Choice(newest, warning=NEWER_MAJOR.format(built=newest, installed=detected, major=d[0], built_major=tups[-1][0]),
+    n = vtuple(newest)
+    if d[0] > n[0]:
+        return Choice(newest, warning=NEWER_MAJOR.format(built=newest, installed=detected, major=d[0], built_major=n[0]),
                       auto_slice_check=True, mode="newer-major")
-    if d > tups[-1]:
+    if d > n:
         return Choice(newest, warning=NEWER_2X.format(built=newest, installed=detected), mode="newer")
-    below = [s for s, t in zip(supported, tups) if t <= d][-1]
-    return Choice(below, warning=BETWEEN.format(built=below, installed=detected), mode="between")
+    return Choice(newest, warning=OLDER.format(built=newest, installed=detected), mode="older")
 
 
 def file_choice(file_version, supported):
-    """Validator and patch mode: the supported tag whose tables apply to a file saved by Studio file_version.
-    Returns (tag, kind) with kind exact | build (same x.y.z, other build) | newer (newer 2.x) | None when no tables apply."""
+    """The validator: the supported tag whose tables apply to a file saved by Studio file_version.
+    Returns (tag, kind) with kind exact | build (same x.y.z, other build) | newer (newer 2.x) | older (2.8.2 or later) | None when no
+    tables apply. 2.8.2 is the oldest file format this builder was checked against (tests/data)."""
     supported = tuple(supported)
     if file_version in supported:
         return file_version, "exact"
@@ -94,4 +114,6 @@ def file_choice(file_version, supported):
     newest = vtuple(supported[-1])
     if v[0] == newest[0] and v > newest:
         return supported[-1], "newer"
+    if v[0] == newest[0] and v[:3] >= OLDEST_FILE:
+        return supported[-1], "older"
     return None, None

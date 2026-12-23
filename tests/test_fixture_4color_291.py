@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test 3c-flush: a real Studio 2.9.1.70 save (4 filaments, purge volumes on Auto-Calc, unmodified presets).
-Builder must reproduce every key. wipe_tower_y is reported only (Studio's saved value depends on when the
+The builder (2.9.2 presets) must reproduce every key but the ones 2.9.2 added or changed, named below. wipe_tower_y is reported only (Studio's saved value depends on when the
 tower was last resized in the GUI). Run: python3 -I tests/test_fixture_4color_291.py"""
 import json, os, sys, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -12,12 +12,16 @@ real = json.loads(zipfile.ZipFile(os.path.join(H, "data", "four-color-autocalc-2
 job = load_job(os.path.join(H, "jobs", "four_color_291.toml"))
 job.plate_type = real["curr_bed_type"]
 mine = config.build_config(job, plates=1, max_height=25.6).config
-extra = set()   # a save with unmodified presets omits different_settings_to_system / inherits_group; so does the builder
+NEW_292 = {"cross_part_color_penetration", "effect_plate_temp", "effect_plate_temp_initial_layer", "filament_dev_value_count",
+           "process_nozzle_diameter_mode", "project_support_bottom_z_distance", "project_support_top_z_distance", "seam_embedded_headroom"}
+CHANGED_292 = {"eng_plate_temp", "eng_plate_temp_initial_layer", "filament_dev_ams_drying_heat_distortion_temperature",
+               "filament_dev_ams_drying_temperature", "filament_dev_drying_softening_temperature", "upward_compatible_machine", "version"}
+# a save with unmodified presets omits different_settings_to_system / inherits_group; so does the builder
 missing = sorted(set(real) - set(mine))
-unexpected = sorted(set(mine) - set(real) - extra)
-hard = [k for k in real if k in mine and mine[k] != real[k] and k not in ("wipe_tower_x", "wipe_tower_y")]
+unexpected = sorted((set(mine) - set(real)) ^ NEW_292)
+hard = sorted({k for k in real if k in mine and mine[k] != real[k] and k not in ("wipe_tower_x", "wipe_tower_y")} ^ CHANGED_292)
 print("keys real %d, built %d; missing %s; unexpected %s; differing %s" % (len(real), len(mine), missing, unexpected, hard))
 print("purge matrix identical:", mine["flush_volumes_matrix"] == real["flush_volumes_matrix"], "| wipe_tower x/y built %s/%s real %s/%s (soft)" % (mine["wipe_tower_x"], mine["wipe_tower_y"], real["wipe_tower_x"], real["wipe_tower_y"]))
-ok = not (missing or unexpected or hard)
+ok = not (missing or unexpected or hard) and mine["flush_volumes_matrix"] == real["flush_volumes_matrix"]
 print("OK" if ok else "FAIL")
 sys.exit(0 if ok else 1)

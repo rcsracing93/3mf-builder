@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Step 7, real Studio: build a file from a FAKE user-preset folder (invented names, made here), slice it in a real Bambu Studio and
 read the G-code config block. The values the user presets changed must be in the G-code, the system slot must keep its own.
-Usage: python3 tests/studio_user_preset.py --studio-dir DIR --version 2.8.2|2.9.1     (DIR holds bin/bambu-studio; needs a display or xvfb-run)
+Usage: python3 tests/studio_user_preset.py --studio-dir DIR --version 2.9.2|2.9.1     (DIR holds bin/bambu-studio; needs a display or xvfb-run)
 Exit 0 = all checks ok. Nothing is written into the repo."""
 import argparse, glob, json, os, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +16,7 @@ import studio_slice as SS  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--studio-dir", required=True)
-ap.add_argument("--version", required=True, choices=["2.8.2", "2.9.1", "2.9.2"])
+ap.add_argument("--version", required=True, choices=["2.9.1", "2.9.2"])
 a = ap.parse_args()
 
 fails = []

@@ -15,8 +15,7 @@ pause); none of it is print-tested.
   Auto-Calc, checked against a real save). `purge = "default"` uses 140 + 140 mm3 for every pair, which wastes more but never underpurges.
   The build summary prints the grams per change so the user can see the cost before slicing.
 - To set one change by hand, give `purge` a table: `purge = { "1>2" = 450 }` (mm3, from slot > to slot). Other pairs stay at the auto values.
-  Use it when a dark-to-light change shows the old color on the print. Raise that pair only. The limit is 900 mm3 on Studio 2.8.2 and 2.9.1,
-  and 2000 mm3 on 2.9.2. See `examples/purge_matrix.toml`.
+  Use it when a dark-to-light change shows the old color on the print. Raise that pair only. The limit is 2000 mm3. See `examples/purge_matrix.toml`.
 - The prime tower is on whenever more than one slot is used. The builder places it and reserves a conservative footprint (R37), so a part
   that would sit on it is refused with a message that says which object to move. The tower size grows with the number of colors and the
   tower width setting; `prime_tower_width` in `settings` changes it.
@@ -33,8 +32,7 @@ The setting acts only on color that is painted onto surfaces in Studio (the colo
 segmentation of painted triangles (`MultiMaterialSegmentation.cpp`). A job from this builder gives each color its own part and paints
 nothing, so the setting does not change its G-code: `examples/inlay_no_penetration.toml` sliced with and without it gives the same tool
 paths. Set it to `false` when a project has painted top or bottom surfaces next to another part, and you want the painted color to stop at
-that part (for example a painted project changed in patch mode). A job for Studio 2.8.2 or 2.9.1 gets an error: the setting needs
-Studio 2.9.2 or newer. It is not allowed on a modifier part or in a height range.
+that part (for example a painted project changed in patch mode). It is not allowed on a modifier part or in a height range.
 
 ## Seam headroom (Studio 2.9.2 and newer)
 
@@ -46,7 +44,7 @@ extrusion defects from unstable nozzle pressure after a filament change. 0 turns
 - In Studio's seam code (`SeamPlacer.cpp`) it applies only on layers where more than one region has walls, which is the case for
   parts of different colors that touch. A single-color object is not affected.
 - Set it as an object setting, in `[settings]` or `[object.settings]`. Studio reads it per object. A part or a height range cannot set it.
-- A job for Studio 2.8.2 or 2.9.1 that sets it is refused. Those versions have no such setting.
+- A Studio older than 2.9.2 has no such setting and leaves it out.
 - This was checked in the slicer source and in a headless slice. It is not print-tested.
 
 ## No AMS (single spool, change by hand)

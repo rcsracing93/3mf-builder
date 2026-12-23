@@ -118,7 +118,7 @@ for mode_flag, mode in (([], "default"), (["--strict"], "strict")):
     check("json is an object (%s)" % mode, isinstance(j, dict))
     check("json fields mode, studio_version, tables_applied, findings (%s)" % mode, set(j) == {"mode", "studio_version", "tables_applied", "findings"}, sorted(j))
     check("json mode is %s" % mode, j["mode"] == mode)
-    check("json studio_version is the version in the file", j["studio_version"] == "02.08.02.61", j["studio_version"])
+    check("json studio_version is the version in the file", j["studio_version"] == "02.09.02.62", j["studio_version"])
     check("json tables_applied is true for a supported version", j["tables_applied"] is True)
     check("json findings carry rule, class, level, where, message", all(set(f) == {"rule", "class", "level", "where", "message"} for f in j["findings"]) and j["findings"], j["findings"][:1])
 j = json.loads(cli(cases[4][2], "--json")[1])
@@ -172,7 +172,7 @@ FX = {   # (rule, pattern) -> (file or None, expected class). None: no file reac
     ("S1", r"would not survive opening.*not listed in different_settings_to_system"): (None, "CHANGE"),
     ("S1", r"would not survive opening.*project options missing"): (None, "CHANGE"),
     ("S1", r"system values could not be rebuilt"): (None, "FORM"),
-    ("S1", r"project options missing from the file"): (make(LISTS, {PS: drop_key("curr_bed_type")}, "s_s1.3mf"), "CHANGE"),
+    ("S1", r"project options missing from the file"): (make(LISTS, {PS: cfgedit(lambda c: (c.pop("project_support_top_z_distance"), c.update(version="02.09.01.70")))}, "s_s1.3mf"), "CHANGE"),
     ("R37", r"\(saved position\).*sticks out of the printable area"): (make(TL, {PS: cfgedit(lambda c: c.__setitem__("wipe_tower_x", ["250"]))}, "s_r37.3mf"), "CHANGE"),
     ("R33", r"Thumbnail\w* points to"): (make(GOOD, {M3: lambda b: b.replace(b" <resources>", b' <metadata name="Thumbnail_Middle">/Metadata/nothere.png</metadata>\n <resources>', 1)}, "s_thumb.3mf"), "FORM"),
     # R42, R43 (2.0.0-alpha.2): the two-slot file with soft TPU in both slots and support in slot 2 (2 used filaments); the tower file with

@@ -1,4 +1,4 @@
-studio  = "2.8.2"
+studio  = "2.9.2"
 output  = "tower.3mf"
 title   = "Temp tower"
 printer = "Bambu Lab P1S 0.4 nozzle"

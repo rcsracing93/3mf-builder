@@ -118,7 +118,7 @@ def vrep(path, mode="default"):
 # ---- same-bed groups, derived from the vendored profiles ---------------------------------------------------------------------------------
 G1 = sorted(["Bambu Lab P1P 0.4 nozzle", "Bambu Lab P1S 0.4 nozzle", "Bambu Lab X1 0.4 nozzle", "Bambu Lab X1 Carbon 0.4 nozzle", "Bambu Lab X1E 0.4 nozzle"])
 G2 = sorted(["Bambu Lab A1 0.4 nozzle", "Bambu Lab P2S 0.4 nozzle"])
-for tag in ("2.8.2.61", "2.9.1.70", "2.9.2.62"):
+for tag in ("2.9.2.62",):
     ps = ProfileSet(tag)
     check("[%s] same-bed group of the P1S: X1C, X1, X1E, P1S, P1P" % tag, patch_printer.same_bed_printers(ps, P1S) == G1, patch_printer.same_bed_printers(ps, P1S))
     check("[%s] same-bed group of the A1: A1, P2S (another height than the P1S)" % tag, patch_printer.same_bed_printers(ps, A1) == G2, patch_printer.same_bed_printers(ps, A1))
@@ -133,7 +133,7 @@ check("alias rule: the name up to the first @, right-trimmed; no @ = the whole n
 
 # ---- the printer change, every form -------------------------------------------------------------------------------------------------------------
 DIRECT = {}
-for ver in ("2.8.2", "2.9.1"):
+for ver in ("2.9.2",):
     t = ver.replace(".", "")
     for old, new in ((X1C, P1S), (P1S, X1C)):
         tag = "%s_%s_%s" % (NAME[old], NAME[new], t)
@@ -168,14 +168,14 @@ for ver in ("2.8.2", "2.9.1"):
                 check(label + " runs", False, "%s: %s" % (type(e).__name__, e))
         DIRECT[tag] = (split, direct)
 
-ps291 = ProfileSet("2.9.1.70")
+ps291 = ProfileSet("2.9.2.62")
 # ---- refusals --------------------------------------------------------------------------------------------------------------------------------------------
-BASE = build("base_p1s", "2.9.1", P1S)
-BASE282 = build("base_p1s282", "2.8.2", P1S)
-for lbl, base in (("2.9.1", BASE), ("2.8.2", BASE282)):
+BASE = build("base_p1s", "2.9.2", P1S)
+BASE282 = build("base_p1s282", "2.9.2", P1S)
+for lbl, base in (("2.9.2", BASE), ("2.9.2", BASE282)):
     m = refused(base, 'printer = "%s"\n' % A1, "r_a1")
     check("[%s] P1S -> A1 refused: another printable_height, groups named" % lbl, m and "printable_height differs" in m and "Printers this patch can change" in m and "X1 Carbon" in m, m)
-A1F = build("base_a1", "2.9.1", A1, fils=[("Bambu PLA Basic @BBL A1", "#111111"), ("Bambu PETG HF @BBL A1", "#FFFFFF")], process="0.20mm Standard @BBL A1")
+A1F = build("base_a1", "2.9.2", A1, fils=[("Bambu PLA Basic @BBL A1", "#111111"), ("Bambu PETG HF @BBL A1", "#FFFFFF")], process="0.20mm Standard @BBL A1")
 check("fixture: an A1 project validates", not vrep(A1F).errors, [str(f)[:90] for f in vrep(A1F).errors])
 m = refused(A1F, 'printer = "Bambu Lab P2S 0.4 nozzle"\n', "r_p2s")
 check("A1 -> P2S is allowed (same bed; 1 and 3 extruder variants are cut again, tests/test_patch_printer_variants.py)", m is None, m)
@@ -234,7 +234,7 @@ check("an explicit process for the new printer is used (the process swap rule ap
 # a process that Studio would replace: P1S file with a process made for the P1S only
 
 # ---- keep_changes (Studio's Transfer) and the default (Discard) -------------------------------------------------------------------------------------
-KEEP = build("keep_p1s", "2.9.1", P1S, f1_settings="nozzle_temperature = 225")
+KEEP = build("keep_p1s", "2.9.2", P1S, f1_settings="nozzle_temperature = 225")
 check("fixture: slot 1 carries a designer change in the diff list", "nozzle_temperature" in cfg_of(KEEP)["different_settings_to_system"][1], cfg_of(KEEP)["different_settings_to_system"])
 r = run_job(KEEP, 'printer = "%s"\n' % X1C, "keep_drop")
 o = cfg_of(r.path)

@@ -460,9 +460,9 @@ def _override(k, v, ps, where, rep, rule):
         return
     o = ps.options.get(k)
     if o is None:
-        if getattr(ps, "newer_file", False):
-            # a file from a newer 2.x than the newest supported: a key added after it is a warning (1.3.0 forward-compatible mode)
-            rep.warn(rule, where, "override %r is not a Studio %s setting (the file is from the newer Studio %s)" % (k, ps.tag_version, ps.build_other))
+        if getattr(ps, "file_kind", None) in ("newer", "older"):
+            # a key that the file's Studio has and the bundled table does not (forward-compatible mode)
+            rep.warn(rule, where, "override %r is not a Studio %s setting (the file is from Studio %s)" % (k, ps.tag_version, ps.build_other))
         else:
             rep.err(rule, where, "override %r is not a Studio %s setting" % (k, ps.tag_version))
         return

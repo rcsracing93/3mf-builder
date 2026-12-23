@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from . import patch_cfg, patch_printer, patch_slots, patch_verify, patch_xml, patch_zip
-from .job import PLATE_KEY, _Check, _settings_table
+from .job import _Check, _settings_table
 from .package import _value, gs
 from .patch_job import PatchRefused
 from .patch_read import dump_config, open_source
@@ -40,10 +40,7 @@ def _same_file(a, b):
 
 
 def _bad_plate(pt, ps):
-    names = ", ".join(sorted(ps.bed_types))
-    if pt in PLATE_KEY:                      # a plate of a newer Studio (3D Effect Plate needs 2.9.2)
-        return "%s needs Studio 2.9.2 or newer; this file is from Studio %s. Choose one of: %s" % (pt, ps.version, names)
-    return "%r is not a plate type. Choose one of: %s" % (pt, names)
+    return "%r is not a plate type. Choose one of: %s" % (pt, ", ".join(sorted(ps.bed_types)))
 
 
 # ---- the request, checked against the file -----------------------------------------------------------------------

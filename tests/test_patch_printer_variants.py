@@ -80,7 +80,7 @@ def seg(cfg, key, slot, width):
 
 
 OUT = {}
-for ver in ("2.8.2", "2.9.1", "2.9.2"):
+for ver in ("2.9.2",):
     for old, new in ((A1, P2S), (P2S, A1)):
         tag = "%s_%s_%s" % (SHORT[old], SHORT[new], ver.replace(".", ""))
         label = "[%s %s -> %s]" % (ver, SHORT[old], SHORT[new])
@@ -114,7 +114,7 @@ for ver in ("2.8.2", "2.9.1", "2.9.2"):
             check(label + " runs", False, "%s: %s" % (type(e).__name__, e))
 
 # ---- keep_changes for the process: the output is exactly the builder's own file for the new printer ---------------------------------------------
-for ver in ("2.8.2", "2.9.1", "2.9.2"):
+for ver in ("2.9.2",):
     t = ver.replace(".", "")
     for old, new in ((A1, P2S), (P2S, A1)):
         tag = "%s_%s_%s" % (SHORT[old], SHORT[new], t)
@@ -125,7 +125,7 @@ for ver in ("2.8.2", "2.9.1", "2.9.2"):
               diff == [] and all(c[1] for c in r.checks), (diff, [c for c in r.checks if not c[1]]))
 
 # ---- designer changes: kept by variant name, or dropped --------------------------------------------------------------------------------------
-for ver in ("2.8.2", "2.9.1", "2.9.2"):
+for ver in ("2.9.2",):
     t = ver.replace(".", "")
     a1 = build("dz_a1_" + t, ver, A1, f1_settings="nozzle_temperature = 231")
     r = run_job(a1, 'printer = "%s"\n[[filament]]\nslot = 1\nkeep_changes = true\n' % P2S, "keep_a1p2s_" + t)
@@ -165,11 +165,11 @@ A2L, H3C = "Bambu Lab A2L 0.4 nozzle", "Bambu Lab H3C 0.4 nozzle"
 SHORT.update({A2L: "A2L"})
 FILS.update({A2L: [("Bambu PLA Basic @BBL A2L 0.4 nozzle", "#111111"), ("Bambu PLA Basic @BBL A2L 0.4 nozzle", "#FFFFFF")]})
 PROC.update({A2L: "0.20mm Standard @BBL A2L"})
-m = refused(build("in_a2l", "2.9.1", A2L), 'printer = "%s"\n' % H3C, "ref_h3c")
+m = refused(build("in_a2l", "2.9.2", A2L), 'printer = "%s"\n' % H3C, "ref_h3c")
 check("A2L -> H3C refused: the H3C filament presets carry another variant count, the slots are named", m and "carry another number" in m and "slot 1" in m, m)
 
 # ---- refusals ---------------------------------------------------------------------------------------------------------------------------------------
-a1 = build("ref_a1", "2.9.1", A1)
+a1 = build("ref_a1", "2.9.2", A1)
 z = zipfile.ZipFile(a1)
 ms = z.read("Metadata/model_settings.config").decode()
 ms2 = ms.replace('<metadata key="name" value="Cube"/>', '<metadata key="name" value="Cube"/>\n    <metadata key="outer_wall_speed" value="200,180"/>', 1)
@@ -194,7 +194,7 @@ def spy(src, out_path, plan, input_strict, ps):
 
 
 patch_verify.verify = spy
-GOOD = run_job(build("mut_in", "2.9.1", A1), 'printer = "%s"\n' % P2S, "mut_good")
+GOOD = run_job(build("mut_in", "2.9.2", A1), 'printer = "%s"\n' % P2S, "mut_good")
 patch_verify.verify = orig_verify
 SRC, PLAN, D_STRICT, PSX = seen["a"]
 check("the honest variant change passes every post-check", all(c[1] for c in GOOD.checks), [c for c in GOOD.checks if not c[1]])

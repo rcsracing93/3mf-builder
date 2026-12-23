@@ -75,9 +75,9 @@ A1_LEG = ("E10  F{outer_wall_volumetric_speed/(24/20)    * 60}\n    G0 X133", "E
 got, sk = changed("Bambu Lab A1 0.4 nozzle", *A1_LEG)
 check("(c) A1 0.4, the second flow-calibration leg written as G1: no box, the flow-calibration line is named",
       got == [] and sk == ["flow-calibration line"], (got, sk))
-# no vendored machine preset (180, three Studio versions) has a line that is not read
+# no vendored machine preset has a line that is not read
 named = []
-for ver in ("2.8.2.61", "2.9.1.70", "2.9.2.62"):
+for ver in ("2.9.2.62",):
     pv = ProfileSet(ver, os.path.join(ROOT, "studio"))
     for nm in pv.names("machine"):
         sk = []

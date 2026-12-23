@@ -61,7 +61,7 @@ def write_job(path, ver, fil1, proc, extra=""):
     return path
 
 
-for ver_short, ver in (("2.8.2", "2.8.2.61"), ("2.9.1", "2.9.1.70")):
+for ver_short, ver in (("2.9.2", "2.9.2.62"),):
     pre = "[%s] " % ver_short
     make_folder(ver)
     job_path = write_job(os.path.join(tmp, "job%s.toml" % ver_short.replace(".", "")), ver_short, U_FIL, U_PRO)
@@ -147,7 +147,7 @@ for ver_short, ver in (("2.8.2", "2.8.2.61"), ("2.9.1", "2.9.1.70")):
 
 # ---- the command line: option, variable, default folder -----------------------------------------------------------------------------
 CLI = os.path.join(ROOT, "scripts", "build_bambu_3mf.py")
-job_path = os.path.join(tmp, "job291.toml")
+job_path = os.path.join(tmp, "job292.toml")
 
 
 def run(args, env_extra=None, drop=()):
@@ -183,7 +183,7 @@ put("filament", U_NOTE, {"type": "filament", "name": U_NOTE, "from": "User", "in
                          "filament_notes": "tuned in C:\\Users\\fake\\Desktop\\spool.txt, ask fake.person@example.com"})
 put("process", U_PNOTE, {"type": "process", "name": U_PNOTE, "from": "User", "inherits": PRO_PARENT, "version": "02.00.00.00", "setting_id": "",
                          "process_notes": "profile from /home/fake/profiles/a.json"})
-jp = write_job(os.path.join(tmp, "jobnotes.toml"), "2.8.2", U_NOTE, U_PNOTE)
+jp = write_job(os.path.join(tmp, "jobnotes.toml"), "2.9.2", U_NOTE, U_PNOTE)
 sN = package.build(load_job(jp, user_presets=DATA))
 wN = [w for w in sN.warnings if "holds what looks like a local path or an e-mail" in w]
 check("D7: a path or an e-mail address in user-preset notes is a warning that names the key (filament_notes, process_notes)",
@@ -195,9 +195,9 @@ sN = package.build(load_job(jp, user_presets=DATA))
 check("D7: plain notes give no such warning", not [w for w in sN.warnings if "filament_notes" in w], sN.warnings)
 
 # ---- the validator never reads the user folder -----------------------------------------------------------------------------------
-check("ProfileSet: user presets are off unless the builder turns them on", ProfileSet("2.9.1.70").user_enabled is False)
+check("ProfileSet: user presets are off unless the builder turns them on", ProfileSet("2.9.2.62").user_enabled is False)
 try:
-    ProfileSet("2.9.1.70").resolve("filament", U_FIL)
+    ProfileSet("2.9.2.62").resolve("filament", U_FIL)
     check("validator side: a user preset name does not resolve", False)
 except Exception:
     check("validator side: a user preset name does not resolve", True)

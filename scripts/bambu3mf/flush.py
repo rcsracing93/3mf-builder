@@ -12,8 +12,8 @@ import struct
 
 G_MAX = 900
 # Largest value the matrix dialog accepts for a hand-typed purge volume (WipingDialog storeData clamps to 0 .. limit / multiplier).
-# 2.8.2 and 2.9.1: g_max_flush_volume = 900. 2.9.2: g_max_flush_volume_manual = 2000 (FlushVolCalc.cpp). The smallest value is 0.
-MANUAL_MAX = {"2.8.2.61": 900, "2.9.1.70": 900, "2.9.2.62": 2000}
+# 2.9.2: g_max_flush_volume_manual = 2000 (FlushVolCalc.cpp; 900 in older versions). The smallest value is 0.
+MANUAL_MAX = 2000
 MANUAL_MIN = 0
 G_MIN_FROM_SUPPORT = 700
 G_TO_SUPPORT = 230
@@ -307,7 +307,6 @@ def build_matrix(cfg, tables, mode="auto", nozzle_flush_dataset=0):
 def parse_manual(table, n, version):
     """Check a job's purge table { "1>2" = 450 } for n slots and one Studio version. Return ({(from, to): value} with slots from 0, [errors])."""
     out, errs = {}, []
-    limit = MANUAL_MAX.get(version, G_MAX)
     for key, val in table.items():
         parts = str(key).split(">")
         if len(parts) != 2 or not all(p.strip().isdigit() for p in parts):
@@ -323,8 +322,8 @@ def parse_manual(table, n, version):
         if isinstance(val, bool) or not isinstance(val, (int, float)):
             errs.append("%r = %r: the volume must be a number (mm3)." % (key, val))
             continue
-        if not MANUAL_MIN <= val <= limit:
-            errs.append("%r = %s mm3 is outside %d to %d mm3, the manual limit of Studio %s." % (key, val, MANUAL_MIN, limit, version))
+        if not MANUAL_MIN <= val <= MANUAL_MAX:
+            errs.append("%r = %s mm3 is outside %d to %d mm3, the manual limit of Studio %s." % (key, val, MANUAL_MIN, MANUAL_MAX, version))
             continue
         out[(a - 1, b - 1)] = val
     return out, errs

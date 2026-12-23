@@ -8,8 +8,6 @@ import json
 import math
 import os
 
-from .profiles import STUDIO_VERSIONS, studio_root, min_studio
-
 RECIPES = {
     "visible-face": {
         "purpose": "The best look on visible faces: hidden seam, smooth top surfaces.",
@@ -172,18 +170,6 @@ def _allowed(opt):
     return list(opt.get("enum_values") or opt.get("enum_keys") or [])
 
 
-def _needs(key, value):
-    """The lowest supported Studio version ("2.9.1") that has this key and accepts this value, or None."""
-    for v in STUDIO_VERSIONS:
-        with open(os.path.join(studio_root(), v, "options.json")) as f:
-            for o in json.load(f)["options"]:
-                if o["key"] == key:
-                    ok = _allowed(o)
-                    if not ok or str(value) in ok:
-                        return ".".join(v.split(".")[:3])
-    return None
-
-
 def apply(raw_value, user_settings, by, ver, chk, settings_table, table=None):
     """Check `recipe = ...` and return (names, {key: value}) of the keys to add: recipe keys the job's [settings] did not set.
     `settings_table` is job._settings_table (passed in, so this module does not import job). `table` replaces RECIPES in tests."""
@@ -215,15 +201,10 @@ def apply(raw_value, user_settings, by, ver, chk, settings_table, table=None):
             continue                                  # the job wins
         opt = by.get(key)
         if opt is None:
-            need = min_studio(key)
-            chk.err("recipe", "recipe %s sets %s, which Studio %s does not have.%s" % (
-                owner[key], key, ver, (" It needs Studio %s or newer. Set studio = \"%s\" in the job, or set the other keys yourself in [settings]." % (need, need)) if need
-                else " The recipe cannot be used."))
+            chk.err("recipe", "recipe %s sets %s, which Studio %s does not have. The recipe cannot be used." % (owner[key], key, ver))
             continue
         if opt.get("type") in ("coEnum", "coEnums") and _allowed(opt) and str(val) not in _allowed(opt):
-            need = _needs(key, val)
-            chk.err("recipe", "recipe %s sets %s = %r, which Studio %s does not accept.%s" % (
-                owner[key], key, val, ver, (" It needs Studio %s or newer. Set studio = \"%s\" in the job." % (need, need)) if need else ""))
+            chk.err("recipe", "recipe %s sets %s = %r, which Studio %s does not accept." % (owner[key], key, val, ver))
             continue
         out[key] = val
     checked = settings_table(out, ("print",), by, ver, "recipe", chk, "a recipe (process settings only)") if out else {}

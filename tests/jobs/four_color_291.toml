@@ -1,4 +1,4 @@
-studio  = "2.9.1"
+studio  = "2.9.2"
 output  = "f4out.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.16mm Optimal @BBL X1C"

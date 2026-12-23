@@ -86,11 +86,6 @@ try:
     cfg0 = project(s0.path)
     check("default: preset value 10 applies", cfg0.get("seam_embedded_headroom") == "10", cfg0.get("seam_embedded_headroom"))
     check("default: not listed as a changed setting", "seam_embedded_headroom" not in project_diff(cfg0))
-    # 3. refused on Studio 2.8.2 and 2.9.1, both spellings, with the version in the message
-    for ver in ("2.8.2", "2.9.1"):
-        for key in ("seam_headroom", "seam_embedded_headroom"):
-            msg = refused(text(studio=ver, top="[settings]\n%s = 20\n" % key), "needs Studio 2.9.2 or newer", "%s refused on %s" % (key, ver))
-            check("%s on %s: message names the setting, not a generic unknown key" % (key, ver), ("%s needs" % key) in msg and "seam_embedded_headroom" in msg and "Closest" not in msg, msg)
     # 4. object override: accepted, in the object config
     so = build(text(obj="[object.settings]\nseam_headroom = 5\n"), "o")
     ms = read(so.path, "Metadata/model_settings.config")

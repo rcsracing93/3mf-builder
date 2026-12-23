@@ -21,7 +21,7 @@ python3 tests/run_all.py
 Needs only Python 3.8 or newer. The real-slicer tests need a Bambu Studio AppImage (Linux) extracted with `--appimage-extract`:
 
 ```
-python3 tests/studio_slice.py --studio-dir PATH/squashfs-root --version 2.9.1
+python3 tests/studio_slice.py --studio-dir PATH/squashfs-root --version 2.9.2
 python3 tests/studio_roundtrip.py --studio-dir PATH/squashfs-root
 ```
 
@@ -47,9 +47,11 @@ The builder already supports every printer that has a machine preset in the vend
 
 ## Adding a Studio version
 
-1. Add the tag and its profiles with `scripts/vendor_profiles.py`, generate the option table with `scripts/gen_bambu_options.py`.
+The builder holds one Studio version. A new one replaces the old one.
+
+1. Pack the tag's profiles with `scripts/vendor_profiles.py`, generate the option table with `scripts/gen_bambu_options.py`.
 2. Read the diff of the format code between tags and add what changed.
-3. Add the version to `STUDIO_VERSIONS` and the CI matrix, then run the real-slicer tests.
+3. Put the version in `STUDIO_VERSIONS` and the CI matrix, delete the old `studio/<version>/`, then run the real-slicer tests.
 
 ## License
 

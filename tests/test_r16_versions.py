@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Versions and multi-nozzle printers. Same major.minor.patch with another build (2.8.2.60): the tables of the supported
-build apply, one warning, an unknown key is a warning. A newer 2.x: the newest supported tables apply, one note, an unknown key is a warning. Any other version: tables skipped, one warning, tables_applied false. A printer with
+"""Versions and multi-nozzle printers. Same major.minor.patch with another build (2.9.2.60): the tables of the supported
+build apply, one warning, an unknown key is a warning. A newer 2.x, or an older one from 2.8.2 on: the bundled tables apply, one note, an unknown key is a warning. Any other version: tables skipped, one warning, tables_applied false. A printer with
 several nozzles: one warning, no list-size, preset-difference or load-simulation findings. Synthetic: a builder cube, restamped.
 Run: python3 -I tests/test_r16_versions.py"""
 import json, os, re, sys, tempfile, zipfile
@@ -32,7 +32,7 @@ def variant(name, cfg_fn=None, build=None):
                 cfg_fn(c)
                 d = json.dumps(c).encode()
             if i.filename == M3 and build:
-                d = d.decode().replace("BambuStudio-02.08.02.61", "BambuStudio-" + build).encode()
+                d = d.decode().replace("BambuStudio-02.09.02.62", "BambuStudio-" + build).encode()
             zo.writestr(i.filename, d)
     return p
 
@@ -43,27 +43,27 @@ def show(r):
 
 # ---- another build of a supported version --------------------------------------------------------------------------------------
 c0 = json.loads(zipfile.ZipFile(GOOD).read(PS))
-check("fixture is 2.8.2.61", c0["version"] == "02.08.02.61", c0["version"])
-p60 = variant("b60", lambda c: c.__setitem__("version", "02.08.02.60"), build="02.08.02.60")
+check("fixture is 2.9.2.62", c0["version"] == "02.09.02.62", c0["version"])
+p60 = variant("b60", lambda c: c.__setitem__("version", "02.09.02.60"), build="02.09.02.60")
 r = validate.validate(p60)
-check("build .60: tables applied, studio_version reported", r.tables_applied and r.studio_version == "02.08.02.60", (r.tables_applied, r.studio_version))
-check("build .60: 0 errors, exactly one warning, which names the build", not r.errors and len(r.warnings) == 1 and "2.8.2.60" in r.warnings[0].msg and r.warnings[0].rule == "R16", show(r))
+check("build .60: tables applied, studio_version reported", r.tables_applied and r.studio_version == "02.09.02.60", (r.tables_applied, r.studio_version))
+check("build .60: 0 errors, exactly one warning, which names the build", not r.errors and len(r.warnings) == 1 and "2.9.2.60" in r.warnings[0].msg and r.warnings[0].rule == "R16", show(r))
 rs = validate.validate(p60, mode="strict")
 check("build .60 strict: still 0 errors (the build warning is a warning)", not rs.errors, show(rs))
-p60k = variant("b60k", lambda c: (c.__setitem__("version", "02.08.02.60"), c.__setitem__("zz_unknown_key", "1")), build="02.08.02.60")
+p60k = variant("b60k", lambda c: (c.__setitem__("version", "02.09.02.60"), c.__setitem__("zz_unknown_key", "1")), build="02.09.02.60")
 r = validate.validate(p60k)
 unk = [f for f in r.findings if "zz_unknown_key" in f.msg]
 check("build .60: a key the supported build does not know is a warning", len(unk) == 1 and unk[0].level == "warning" and not r.errors, show(r))
 r = validate.validate(variant("b61k", lambda c: c.__setitem__("zz_unknown_key", "1")))
-check("build .61: the same key is an error", any("zz_unknown_key" in f.msg and f.level == "error" for f in r.findings), show(r))
-p60t = variant("b60t", lambda c: (c.__setitem__("version", "02.08.02.60"), c.__setitem__("wall_loops", "abc")), build="02.08.02.60")
+check("build .62: the same key is an error", any("zz_unknown_key" in f.msg and f.level == "error" for f in r.findings), show(r))
+p60t = variant("b60t", lambda c: (c.__setitem__("version", "02.09.02.60"), c.__setitem__("wall_loops", "abc")), build="02.09.02.60")
 check("build .60: the table still catches a bad value (R16 error)", any(f.rule == "R16" and f.level == "error" for f in validate.validate(p60t).findings))
-bad_app = variant("b60a", lambda c: c.__setitem__("version", "02.08.02.60"), build="02.08.02.61")
-check("build .60 in project_settings but .61 in the model: R15 Application mismatch", any(f.rule == "R15" and "Application is" in f.msg for f in validate.validate(bad_app).findings))
+bad_app = variant("b60a", lambda c: c.__setitem__("version", "02.09.02.60"), build="02.09.02.62")
+check("build .60 in project_settings but .62 in the model: R15 Application mismatch", any(f.rule == "R15" and "Application is" in f.msg for f in validate.validate(bad_app).findings))
 
 # ---- an unsupported version ------------------------------------------------------------------------------------------------------
-for ver in ("02.07.01.50", "02.08.03.10", "03.00.00.01"):
-    p = variant("v" + ver, lambda c, ver=ver: (c.__setitem__("version", ver), c.__setitem__("zz_unknown_key", "1"), c.__setitem__("wall_loops", "abc")), build="02.08.02.61")
+for ver in ("02.07.01.50", "02.08.01.99", "03.00.00.01"):
+    p = variant("v" + ver, lambda c, ver=ver: (c.__setitem__("version", ver), c.__setitem__("zz_unknown_key", "1"), c.__setitem__("wall_loops", "abc")), build="02.09.02.62")
     r = validate.validate(p)
     notes = [f for f in r.findings if f.rule == "R16"]
     rs = validate.validate(p, mode="strict")
@@ -82,6 +82,32 @@ unk = [f for f in r.findings if "zz_unknown_key" in f.msg]
 check("newer 2.x: an unknown key is a warning", len(unk) == 1 and unk[0].level == "warning", show(r))
 pnb = variant("vnewerb", lambda c: (c.__setitem__("version", NV), c.__setitem__("wall_loops", "abc")), build=NV)
 check("newer 2.x: the table still catches a bad value (R16 error)", any(f.rule == "R16" and f.level == "error" and "wall_loops" in f.msg for f in validate.validate(pnb).findings))
+
+# ---- an older 2.x than the bundled one (2.0.0: one bundled Studio) ----------------------------------------------------------------
+OV = "02.08.02.61"
+older = lambda c: (c.__setitem__("version", OV), c.__setitem__("zz_unknown_key", "1"), c.pop("seam_embedded_headroom"),
+                   c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"])))
+for mode in ("default", "strict"):
+    r = validate.validate(variant("volder", older, build=OV), mode=mode)
+    note = [f for f in r.findings if f.rule == "R16" and "older" in f.msg and "2.8.2.61" in f.msg]
+    check("older 2.x, %s: tables applied, one note that names the version" % mode, r.tables_applied and len(note) == 1 and note[0].level == "warning", show(r))
+    check("older 2.x, %s: a missing newer key, an unknown key and an older preset value are warnings, no error" % mode, not r.errors
+          and any("zz_unknown_key" in f.msg for f in r.warnings) and any(f.rule == "R3" and "eng_plate_temp" in f.msg for f in r.warnings), show(r))
+lost = lambda c: (older(c), c.pop("wall_loops"), c.pop("nozzle_temperature"), c.__setitem__("print_extruder_id", ["2"] * len(c["print_extruder_id"])))
+rl = validate.validate(variant("volderl", lost, build=OV), mode="strict")
+check("older 2.x, strict: a missing setting that Studio had already is an R15 error that names it", any(f.rule == "R15" and "wall_loops" in f.msg and "nozzle_temperature" in f.msg for f in rl.errors), show(rl))
+check("older 2.x, strict: wrong extruder ids are still an R38 error", "R38" in [f.rule for f in rl.errors], show(rl))
+rl = validate.validate(variant("volderm", lambda c: (older(c), c.pop("curr_bed_type")), build=OV), mode="strict")
+check("older 2.x, strict: a missing project option that Studio had already is an R13 error", any(f.rule == "R13" and "curr_bed_type" in f.msg for f in rl.errors), show(rl))
+rl = validate.validate(variant("volderr", lambda c: (older(c), c.__setitem__("nozzle_temperature", ["160"] * len(c["nozzle_temperature"]))), build=OV))
+check("older 2.x: a value outside the newer range is a warning (the older limits were wider)", any(f.rule == "R16" and "nozzle_temperature" in f.msg for f in rl.warnings) and not rl.errors, show(rl))
+for k_, v_ in (("nozzle_temperature", ["9999"] * 8), ("wall_loops", "-5"), ("layer_height", "-1")):
+    rl = validate.validate(variant("volderx" + k_, lambda c: (older(c), c.__setitem__(k_, v_[:len(c[k_])] if isinstance(v_, list) else v_)), build=OV))
+    check("older 2.x: %s = %s is outside the older range too: an R16 error" % (k_, v_), any(f.rule == "R16" and k_ in f.msg for f in rl.errors), show(rl))
+pob = variant("volderb", lambda c: (c.__setitem__("version", OV), c.__setitem__("wall_loops", "abc")), build=OV)
+check("older 2.x: the table still catches a bad value (R16 error)", any(f.rule == "R16" and f.level == "error" and "wall_loops" in f.msg for f in validate.validate(pob).findings))
+check("the same older preset value in a file of the bundled version is an R3 error",
+      any(f.rule == "R3" and f.level == "error" for f in validate.validate(variant("vsame", lambda c: c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"]))), mode="strict").findings))
 
 # ---- several nozzles -------------------------------------------------------------------------------------------------------------
 def two(c):

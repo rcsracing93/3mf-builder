@@ -95,8 +95,8 @@ def c_(label, rule, src, edits=None, level="error", **kw):
 
 
 # R1 Application string
-c_("R1 Application with trailing text", "R1", GOOD, {M3: rewrite_str("BambuStudio-02.08.02.61<", "BambuStudio-02.08.02.61 x<")})
-c_("R1 Application without a version", "R1", GOOD, {M3: rewrite_str("BambuStudio-02.08.02.61<", "BambuStudio-<")})
+c_("R1 Application with trailing text", "R1", GOOD, {M3: rewrite_str("BambuStudio-02.09.02.62<", "BambuStudio-02.09.02.62 x<")})
+c_("R1 Application without a version", "R1", GOOD, {M3: rewrite_str("BambuStudio-02.09.02.62<", "BambuStudio-<")})
 c_("R1 Application with a prefix", "R1", GOOD, {M3: rewrite_str(">BambuStudio-02", ">Xx BambuStudio-02")})
 # R3 diff lists: filament and printer paths
 c_("R3 filament override not listed in any slot", "R3", LISTS, {PS: cfg(lambda c: c["filament_max_volumetric_speed"].__setitem__(0, "3"))})

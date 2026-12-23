@@ -1,6 +1,6 @@
 """Profile resolver for the bundled Bambu system presets.
 
-Follows PresetBundle::load_vendor_configs_from_json (both supported tags):
+Follows PresetBundle::load_vendor_configs_from_json (Studio 2.8.2 to 2.9.2):
   1. start from the parent preset (`inherits`), fully resolved; no parent = nothing (defaults are
      filled in later by the config builder from options.json),
   2. apply each `include` template, only the keys whose value differs from the default,
@@ -11,10 +11,11 @@ import difflib
 import json
 import os
 import unicodedata
+import zipfile
 
 from . import userpresets
 
-STUDIO_VERSIONS = ("2.8.2.61", "2.9.1.70", "2.9.2.62")
+STUDIO_VERSIONS = ("2.9.2.62",)          # one bundled option table and profile set; a new Studio release replaces it
 KINDS = ("machine", "process", "filament")
 # Studio 2.9.2 Tab.cpp TabPrintLayer: the height-range tab shows layer_height and PrintRegionConfig less cross_part_color_penetration.
 RANGE_EXCLUDED = {"cross_part_color_penetration"}
@@ -22,19 +23,6 @@ RANGE_EXCLUDED = {"cross_part_color_penetration"}
 MODEL_PART_ONLY = {"cross_part_color_penetration"}
 # Studio 2.9.2 PrintConfig.hpp (PrintObjectConfig, not PrintRegionConfig): Studio reads these per object. A part or a height range cannot set them.
 OBJECT_ONLY = {"seam_embedded_headroom"}
-_KEYS_OF = {}
-
-
-def min_studio(key, root=None):
-    """The lowest supported Studio version ("2.9.2") whose option table has this key, or None. A job for an older version that
-    sets the key gets "needs Studio X or newer" (for example seam_embedded_headroom and cross_part_color_penetration, new in 2.9.2)."""
-    for v in STUDIO_VERSIONS:
-        if v not in _KEYS_OF:
-            with open(os.path.join(root or studio_root(), v, "options.json")) as f:
-                _KEYS_OF[v] = {o["key"] for o in json.load(f)["options"]}
-        if key in _KEYS_OF[v]:
-            return ".".join(v.split(".")[:3])
-    return None
 META_KEYS = {"type", "name", "inherits", "include", "from", "instantiation", "setting_id",
              "filament_id", "description", "version", "alias", "renamed_from"}
 
@@ -48,13 +36,26 @@ def studio_root():
     return os.path.normpath(os.path.join(here, "..", "..", "studio"))
 
 
+_ZIPS = {}
+
+
+def read_profile(where, rel):
+    """The bytes of one profile file. where: a profiles folder, or a zip with the same layout (the bundled copy)."""
+    if not where.endswith(".zip"):
+        with open(os.path.join(where, *rel.split("/")), "rb") as f:
+            return f.read()
+    if where not in _ZIPS:
+        _ZIPS[where] = zipfile.ZipFile(where)
+    return _ZIPS[where].read(rel)
+
+
 class ProfileSet:
     def __init__(self, version, root=None):
         if version not in STUDIO_VERSIONS:
             raise ProfileError("Studio version %r is not supported. Supported: %s" % (version, ", ".join(STUDIO_VERSIONS)))
         self.version = version
         base = os.path.join(root or studio_root(), version)
-        self.dir = os.path.join(base, "profiles")
+        self.dir = os.path.join(base, "profiles.zip")
         with open(os.path.join(base, "options.json")) as f:
             opts = json.load(f)
         self.options = {o["key"]: o for o in opts["options"]}
@@ -65,8 +66,7 @@ class ProfileSet:
         self.defaults = {o["key"]: o["default"] for o in opts["options"]}
         self.valid_keys = set(self.defaults)
         self._index = {k: {} for k in KINDS}      # kind -> name -> relative path
-        with open(os.path.join(self.dir, "BBL.json")) as f:
-            root_json = json.load(f)
+        root_json = json.loads(read_profile(self.dir, "BBL.json").decode("utf-8"))
         for kind in KINDS:
             for item in root_json.get("%s_list" % kind, []):
                 self._index[kind][item["name"]] = item["sub_path"]
@@ -151,34 +151,13 @@ class ProfileSet:
                 raise ProfileError("No %s preset named %r in Studio %s.%s%s" % (
                     kind, name, self.version, self._miss_note(kind, name, hint),
                     (" Closest: " + "; ".join(hint)) if hint else ""))
-            with open(self._preset_path(sub)) as f:
-                data = json.load(f)
+            data = json.loads(read_profile(self.dir, "BBL/" + sub).decode("utf-8"))
             self._file_cache[key] = self._aux_fan_fallback(data)
         return self._file_cache[key]
 
-    def _preset_path(self, sub):
-        """The preset file. The repo has every file of every version. The release zip stores a preset file once: a file that is
-        identical (after the release trim) to the same file of the previous version is left out, and profiles/BASE names that
-        version (scripts/make_release.py). Only a file that BBL.json of this version lists is read, so the chain never finds a
-        preset that this version does not have."""
-        d = self.dir
-        for _ in range(len(STUDIO_VERSIONS)):
-            p = os.path.join(d, "BBL", sub)
-            if os.path.exists(p):
-                return p
-            try:
-                with open(os.path.join(d, "BASE")) as f:
-                    base = f.read().strip()
-            except OSError:
-                break
-            if base not in STUDIO_VERSIONS:
-                break
-            d = os.path.join(os.path.dirname(os.path.dirname(d)), base, "profiles")
-        return os.path.join(self.dir, "BBL", sub)            # the open fails with the path of this version
-
-    # Studio 2.9.1 (Config.cpp, s_aux_fan_standard_to_optional_keys, applied to every config level as it loads):
+    # Studio 2.9.1 and newer (Config.cpp, s_aux_fan_standard_to_optional_keys, applied to every config level as it loads):
     # the optional auxiliary fan has no entry in any profile, so a level that sets the standard fan key and not the
-    # optional one gets the optional key with the same value. 2.8.2 has no optional keys.
+    # optional one gets the optional key with the same value.
     AUX_FAN_KEYS = (("additional_cooling_fan_speed", "optional_cooling_fan_speed"),
                     ("close_additional_fan_first_x_layers", "close_optional_fan_first_x_layers"),
                     ("first_x_layer_fan_speed", "first_x_layer_optional_fan_speed"),

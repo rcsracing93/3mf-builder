@@ -3,7 +3,7 @@
 and names the right rule. The two harness-only breakages (partial list match, error line in the slice log) are in
 tests/test_harness_mutations.py because they need no Studio.
 
-Usage: python3 tests/studio_mutation.py --studio-dir DIR --version 2.8.2 [--report mutation-report.json] [--work DIR]
+Usage: python3 tests/studio_mutation.py --studio-dir DIR --version 2.9.2 [--report mutation-report.json] [--work DIR]
 """
 import argparse, json, os, sys, tempfile
 

@@ -6,12 +6,9 @@ naming its place in the file and a fix. Nothing is written before all checks pas
 import difflib
 import json
 import os
+import re
 
-from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY, min_studio
-
-
-def _vt3(v):
-    return tuple(int(x) for x in str(v).split(".")[:3])
+from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY
 from .serialize import normalize
 from . import studio_detect
 from . import calibration
@@ -24,8 +21,8 @@ try:
 except ImportError:                      # Python 3.8-3.10: vendored tomli 2.0.1 (MIT, scripts/bambu3mf/_vendor/tomli)
     from ._vendor import tomli as tomllib
 
-STUDIO_ALIASES = {"2.8.2": "2.8.2.61", "2.8.2.61": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.1.70": "2.9.1.70",
-                  "2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62"}
+STUDIO_ALIASES = {"2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62"}
+OTHER_PIN = "studio = \"%s\": this release has the option table of Studio %s only, so the file is built for that version"
 TOP_KEYS = {"studio", "output", "title", "printer", "process", "plate_type", "settings", "recipe", "filament", "object",
             "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material"}
 BAD_NAME_CHARS = '<>:/\\?*"|'          # Studio drops such names (validator rule R31)
@@ -144,7 +141,6 @@ def coerce(option, value, where, chk):
 PRINT_ALIASES = {"walls": "wall_loops", "infill": "sparse_infill_density", "infill_pattern": "sparse_infill_pattern",
                  "top_layers": "top_shell_layers", "bottom_layers": "bottom_shell_layers", "supports": "enable_support",
                  "brim_size": "brim_width",
-                 # Studio 2.9.2 and newer (a job for an older version gets "needs Studio 2.9.2 or newer", from profiles.min_studio)
                  "color_penetration_cross_parts": "cross_part_color_penetration", "seam_headroom": "seam_embedded_headroom"}
 FILAMENT_ALIASES = {"nozzle_temp": "nozzle_temperature", "nozzle_temp_first_layer": "nozzle_temperature_initial_layer",
                     "flow": "filament_flow_ratio"}
@@ -156,18 +152,15 @@ ALIASES = {"print": PRINT_ALIASES, "filament": FILAMENT_ALIASES}
 _GENERATED = None
 
 
-def generated_aliases(kind, ver):
-    """alias -> real key for one setting kind ("print" or "filament") and one Studio version, from the generated data file."""
+def generated_aliases(kind):
+    """alias -> real key for one setting kind ("print" or "filament"), from the generated data file."""
     global _GENERATED
     if _GENERATED is None:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "aliases.json"), encoding="utf-8") as f:
             _GENERATED = json.load(f)["aliases"]
-    out = {}
-    for alias, ents in _GENERATED.get(kind, {}).items():
-        for key, versions in ents:
-            if ver in versions:
-                out[alias] = key
-    return out
+    return _GENERATED.get(kind, {})
+
+
 # Infill patterns by the name Studio shows. Studio stores "Rectilinear" as zig-zag.
 PATTERN_KEYS = {"sparse_infill_pattern", "top_surface_pattern", "bottom_surface_pattern", "internal_solid_infill_pattern"}
 PATTERN_NAMES = {"rectilinear": "zig-zag", "aligned_rectilinear": "alignedrectilinear", "aligned rectilinear": "alignedrectilinear"}
@@ -233,7 +226,7 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
         return out
     aliases = {}
     for o in owners:
-        aliases.update(generated_aliases(o, ver))
+        aliases.update(generated_aliases(o))
     for o in owners:                               # the hand table wins
         aliases.update(ALIASES.get(o, {}))
     if "filament" in owners:                       # bed_temp means the bed temperature of the plate the job prints on
@@ -262,12 +255,6 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
             continue
         if opt is None:
             near = _closest(key, by.keys())
-            other = None
-            need = min_studio(key)
-            if need and _vt3(need) > _vt3(ver):          # the setting exists in a newer supported Studio
-                chk.err(w, "%s needs Studio %s or newer. Studio %s has no setting %r. Set studio = \"%s\" in the job, or remove it." % (
-                    w.rsplit(".", 1)[-1], need, ver, key, need))
-                continue
             chk.err(w, "Studio %s has no setting %r.%s" % (ver, key, (" Closest: " + ", ".join(near)) if near else ""))
             continue
         if opt["preset"] not in owners:
@@ -476,6 +463,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         requested = "auto"
     elif studio in STUDIO_ALIASES:
         requested = STUDIO_ALIASES[studio]
+    elif re.fullmatch(r"\d+(\.\d+){2,3}", studio) and not job.strict_version:
+        requested = "auto"                                  # the installed Studio still matters: the pin is not what is built
+        chk.warn("studio", OTHER_PIN % (studio, STUDIO_VERSIONS[-1]))
     else:
         raise JobError(["studio = %r is not supported. Use %s or \"auto\"." % (
             studio, ", ".join('"%s"' % k for k in sorted(STUDIO_ALIASES) if k.count(".") == 2))])
@@ -547,10 +537,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if raw.get("plate_type") is not None:
         pt = str(raw["plate_type"])
         names = ps.bed_types
-        if pt not in names and pt in PLATE_KEY:
-            chk.err("plate_type", "%s needs Studio 2.9.2 or newer; this job builds for Studio %s. Set studio = \"2.9.2\", or choose one of: %s" % (
-                pt, ver, ", ".join(sorted(names))))
-        elif pt not in names:
+        if pt not in names:
             chk.err("plate_type", "%r is not a plate type. Choose one of: %s" % (pt, ", ".join(sorted(names))))
         else:
             job.plate_type = pt

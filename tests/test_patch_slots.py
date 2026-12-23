@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Patch mode: slot add, last-slot removal, rule 5 (root-model metadata), sliced input. Every input is synthetic: builder output made in
 this test (and converted to the non-split, painted, sliced forms below). Never a private file.
-Covers: slot add on split and non-split inputs, Studio 2.8.2 and 2.9.1 (every per-slot list has the right length - the validator in strict mode
+Covers: slot add on split and non-split inputs (every per-slot list has the right length - the validator in strict mode
 finds no list-size finding; the result equals the builder's own 5-filament config), one slot to two (custom G-code mode), plate maps,
 filament_sequence.json, removal (allowed, and refused for each kind of use: part, painted area, per-object filament key, project key, tool
 change, height range, sequence, middle slot), add then remove gives the input back, rule 5 (designer kept / local id removed / path removed /
@@ -128,15 +128,15 @@ LISTRULES = ("R5", "R6", "R7", "R8", "R11", "R14", "R35")
 
 # ---- bases ---------------------------------------------------------------------------------------------------------------------------------
 B = {}
-for v in ("2.8.2", "2.9.1", "2.9.2"):
+for v in ("2.9.2",):
     t = v.replace(".", "")
     B["split " + v] = build("multi" + t, v)
     B["nonsplit " + v] = to_nonsplit(build("one" + t, v, nfil=4), os.path.join(tmp, "ns" + t + ".3mf")) if False else None
 # the non-split form needs a one-object file
-for v in ("2.8.2", "2.9.1", "2.9.2"):
+for v in ("2.9.2",):
     t = v.replace(".", "")
     jp = os.path.join(tmp, "oneobj" + t + ".toml")
-    open(jp, "w").write(open(os.path.join(H, "jobs", "four_color_%s.toml" % ("282" if v == "2.8.2" else "291"))).read().replace('output  = "f4out.3mf"', 'output = "oneobj%s.3mf"' % t).replace("../data/", MESH + "/"))
+    open(jp, "w").write(open(os.path.join(H, "jobs", "four_color_282.toml")).read().replace('output  = "f4out.3mf"', 'output = "oneobj%s.3mf"' % t).replace("../data/", MESH + "/"))
     package.build(load_job(jp), os.path.join(tmp, "oneobj" + t + ".3mf"))
     B["single " + v] = os.path.join(tmp, "oneobj" + t + ".3mf")
     B["nonsplit " + v] = to_nonsplit(B["single " + v], os.path.join(tmp, "ns" + t + ".3mf"))
@@ -169,7 +169,7 @@ for form, base in B.items():
         check("[%s] slot add runs" % form, False, "%s: %s" % (type(e).__name__, e))
 
 # the result equals what the builder makes for five filaments (same job, one more filament)
-for ver in ("2.8.2", "2.9.1", "2.9.2"):
+for ver in ("2.9.2",):
     t = ver.replace(".", "")
     base4, base5 = build("b4_" + t, ver, 4), build("b5_" + t, ver, 5)
     r = run_job(base4, ADD5, "cmp_" + t)
@@ -179,7 +179,7 @@ for ver in ("2.8.2", "2.9.1", "2.9.2"):
 
 # one slot becomes two: the custom G-code mode follows
 LAY = "[[layer_gcode]]\nplate = 1\nz = 2.12\npause = \"x\"\n"
-one = build("one1", "2.8.2", nfil=1, layers=LAY)
+one = build("one1", "2.9.2", nfil=1, layers=LAY)
 check("fixture: one slot, custom G-code in SingleExtruder mode", b"SingleExtruder" in zipfile.ZipFile(one).read(GC) and not vrep(one).errors, [str(f)[:80] for f in vrep(one).errors])
 r = run_job(one, '[[filament]]\nslot = 2\npreset = "%s"\ncolor = "#445566"\n' % PETG, "one_to_two")
 check("1 -> 2 slots: MultiAsSingle mode in the custom G-code, 0 errors, post-checks pass, matrix 2 x 2",
@@ -190,25 +190,25 @@ check("2 -> 1 slot again: SingleExtruder mode back, the input's config and custo
       zipfile.ZipFile(r2.path).read(GC) == zipfile.ZipFile(one).read(GC) and zipfile.ZipFile(r2.path).read(PS) == zipfile.ZipFile(one).read(PS) and zipfile.ZipFile(r2.path).read(MS) == zipfile.ZipFile(one).read(MS))
 
 # a new slot given a part, a setting, and a purge recalculation not triggered
-r = run_job(B["split 2.8.2"], ADD5 + '[filament.settings]\nnozzle_temperature = 225\n[[object]]\nname = "Cap"\n[[object.part]]\nname = "Body"\nfilament = 5\n', "add_use")
+r = run_job(B["split 2.9.2"], ADD5 + '[filament.settings]\nnozzle_temperature = 225\n[[object]]\nname = "Cap"\n[[object.part]]\nname = "Body"\nfilament = 5\n', "add_use")
 o = cfg_of(r.path)
 check("new slot with a setting and a part on it: validates, the setting is in the new slot only, the part has extruder 5",
-      not vrep(r.path).errors and all(c[1] for c in r.checks) and o["nozzle_temperature"][-2:] == ["225", "225"] and o["nozzle_temperature"][:-2] == cfg_of(B["split 2.8.2"])["nozzle_temperature"]
+      not vrep(r.path).errors and all(c[1] for c in r.checks) and o["nozzle_temperature"][-2:] == ["225", "225"] and o["nozzle_temperature"][:-2] == cfg_of(B["split 2.9.2"])["nozzle_temperature"]
       and "nozzle_temperature" in o["different_settings_to_system"][5], ([c for c in r.checks if not c[1]], o.get("different_settings_to_system")))
 check("   the diff list has one entry per preset (7), the new entry before the printer entry",
       len(o["different_settings_to_system"]) == 7 and "nozzle_temperature" in o["different_settings_to_system"][5] and len(o.get("inherits_group", [""] * 7)) == 7, o["different_settings_to_system"])
 check("   the Cap body part has extruder 5 and the tower is sized for it", re.search(r'key="name" value="Body"/>.*?key="extruder" value="5"', ms_of(r.path), re.S) is not None)
 
 # plate maps absent stay absent; filament_sequence.json extended
-nomaps = rewrite(B["split 2.8.2"], os.path.join(tmp, "nomaps.3mf"), lambda n, d: re.sub(rb'\s*<metadata key="filament_(volume_)?maps" value="[^"]*"/>', b"", d) if n == MS else d)
+nomaps = rewrite(B["split 2.9.2"], os.path.join(tmp, "nomaps.3mf"), lambda n, d: re.sub(rb'\s*<metadata key="filament_(volume_)?maps" value="[^"]*"/>', b"", d) if n == MS else d)
 r = run_job(nomaps, ADD5, "add_nomaps")
 check("a file without filament_maps keys: they stay absent", b"filament_maps" not in zipfile.ZipFile(r.path).read(MS) and not vrep(r.path).errors)
-seq = rewrite(B["split 2.8.2"], os.path.join(tmp, "seq.3mf"), lambda n, d: d.replace(b'"optimal_assignment":[]', b'"optimal_assignment":[0,0,0,0]', 1) if n == SQ else d)
+seq = rewrite(B["split 2.9.2"], os.path.join(tmp, "seq.3mf"), lambda n, d: d.replace(b'"optimal_assignment":[]', b'"optimal_assignment":[0,0,0,0]', 1) if n == SQ else d)
 r = run_job(seq, ADD5, "add_seq")
 check("filament_sequence.json with a per-filament optimal_assignment: extended by one entry", b'"optimal_assignment":[0,0,0,0,0]' in zipfile.ZipFile(r.path).read(SQ), zipfile.ZipFile(r.path).read(SQ)[:120])
 
 # ---- refusals of a slot add ----------------------------------------------------------------------------------------------------------------------
-BASE = B["split 2.8.2"]
+BASE = B["split 2.9.2"]
 for label, body, want in (
         ("a new slot without a preset", '[[filament]]\nslot = 5\ncolor = "#000000"\n', "give both preset and color"),
         ("a new slot without a colour", '[[filament]]\nslot = 5\npreset = "%s"\n' % PETG, "give both preset and color"),
@@ -279,7 +279,7 @@ msg = refused(BASE, '[[filament]]\nslot = 2\nremove = true\n', "rmmid")
 check("removal refused: a slot in the middle (no reorder)", msg and "only the last slot" in msg, msg)
 msg = refused(BASE, '[[filament]]\nslot = 9\nremove = true\n', "rmbig")
 check("removal refused: a slot the file does not have", msg and "filament slot" in msg, msg)
-msg = refused(build("oneslot", "2.8.2", nfil=1), '[[filament]]\nslot = 1\nremove = true\n', "rm1")
+msg = refused(build("oneslot", "2.9.2", nfil=1), '[[filament]]\nslot = 1\nremove = true\n', "rm1")
 check("removal refused: the only slot", msg and "cannot be removed" in msg, msg)
 msg = refused(BASE, '[[filament]]\nslot = 4\nremove = true\ncolor = "#000000"\n', "rmcol")
 check("job refused: remove = true with a colour", msg and "cannot be combined" in msg, msg)
@@ -292,7 +292,7 @@ try:
 finally:
     patch_slots.CHUNK = real_chunk
 check("paint_states('1C') is state 4 (the encoding used by the painted fixture)", wipetower.paint_states("1C")[0] == {4}, wipetower.paint_states("1C"))
-nsp = rewrite(B["nonsplit 2.8.2"], os.path.join(tmp, "u_ns_paint.3mf"), lambda n, d: (lambda s: (s[:s.index("/>", s.index("<triangle "))] + ' paint_color="1C"' + s[s.index("/>", s.index("<triangle ")):]).encode())(d.decode()) if n == M3 else d)
+nsp = rewrite(B["nonsplit 2.9.2"], os.path.join(tmp, "u_ns_paint.3mf"), lambda n, d: (lambda s: (s[:s.index("/>", s.index("<triangle "))] + ' paint_color="1C"' + s[s.index("/>", s.index("<triangle ")):]).encode())(d.decode()) if n == M3 else d)
 msg = refused(nsp, '[[filament]]\nslot = 4\nremove = true\n', "rmref_ns")
 check("removal refused: painted area inside the root model of a non-split file", msg and "painted" in msg, msg)
 
@@ -572,7 +572,7 @@ def plate_vals(path, key):
     return re.findall(r'<metadata key="%s" value="([^"]*)"' % key, ms_of(path))
 
 
-for tag in ("2.8.2", "2.9.1", "2.9.2"):
+for tag in ("2.9.2",):
     PSQ = with_plate_lists(B["split " + tag], "d6_" + tag.replace(".", ""), "2 1 3 4", "2 4 1 2 3 4 5 9 4 3 2 1", "2")
     check("D6 [%s] fixture validates (0 errors)" % tag, not vrep(PSQ).errors, [str(f)[:90] for f in vrep(PSQ).errors][:3])
     r = run_job(PSQ, ADD5, "d6add")
@@ -583,10 +583,10 @@ for tag in ("2.8.2", "2.9.1", "2.9.2"):
     check("D6 [%s] last-slot removal: the removed slot leaves every list" % tag,
           set(plate_vals(r.path, "first_layer_print_sequence")) == {"2 1 3"} and set(plate_vals(r.path, "other_layers_print_sequence")) == {"2 4 1 2 3 5 9 3 2 1"} and all(c[1] for c in r.checks),
           (plate_vals(r.path, "first_layer_print_sequence"), plate_vals(r.path, "other_layers_print_sequence"), [c for c in r.checks if not c[1]]))
-PSQ0 = with_plate_lists(B["split 2.8.2"], "d6_zero", "0", "2 4 1 2 3 4", "1")
+PSQ0 = with_plate_lists(B["split 2.9.2"], "d6_zero", "0", "2 4 1 2 3 4", "1")
 r = run_job(PSQ0, ADD5, "d6zero")
 check("D6: a first_layer_print_sequence of 0 (automatic) stays 0", set(plate_vals(r.path, "first_layer_print_sequence")) == {"0"}, plate_vals(r.path, "first_layer_print_sequence"))
-PSQB = with_plate_lists(B["split 2.8.2"], "d6_bad", "2 1 3 4", "2 4 1 2 3", "2")
+PSQB = with_plate_lists(B["split 2.9.2"], "d6_bad", "2 1 3 4", "2 4 1 2 3", "2")
 r = run_job(PSQB, ADD5, "d6bad")
 check("D6: an other_layers_print_sequence that is not in Studio's form is left and a warning says so", set(plate_vals(r.path, "other_layers_print_sequence")) == {"2 4 1 2 3"} and any("other_layers_print_sequence" in w for w in r.warnings), r.warnings[:3])
 rD6, capD6 = captured(PSQ, ADD5, "d6cap")

@@ -7,10 +7,11 @@ Rules applied:
   1.2  A key owned by a preset keeps its file value only if it is listed in that preset's different_settings_to_system
        entry; every other key is replaced by the system preset value. No lists at all = everything is the system value.
   1.3  The filament count is len(filament_colour); per-filament vectors are cut or padded to it.
-  9    Project options missing from the file: 2.9.1 resets them to defaults, 2.8.2 keeps the previous value.
+  9    Project options missing from the file: Studio resets them to defaults.
 """
 from . import config as cfgmod
 from . import rules_config
+from . import versions
 
 
 class Lost:
@@ -75,9 +76,12 @@ def simulate(cfg, application, ps, nplates=1):
         if eff[k] != v:
             lost.append(Lost(k, "not listed in different_settings_to_system, so Studio resets it to the preset value", v, eff[k]))
     missing = [k for k in ps.project_options if k not in cfg]
-    if missing:
-        if ps.version.startswith("2.9"):
-            lost.append(Lost(",".join(missing[:4]) + (" ..." if len(missing) > 4 else ""), "project options missing from the file: Studio 2.9.1 resets them to defaults (PresetBundle.cpp, 2.9.1 :5574)", "(absent)", "(default)"))
-        else:
-            notes.append("project options missing from the file (%s): Studio 2.8.2 keeps its previous values (PresetBundle.cpp project_config.apply_only, 2.8.2 :4020)" % ", ".join(missing[:4]))
+    text = "project options missing from the file: Studio resets them to defaults (PresetBundle.cpp, 2.9.1 :5574)"
+    new = [k for k in missing if getattr(ps, "file_kind", None) == "older" and k in versions.ADDED_SINCE_OLDEST]
+    for ks in ([k for k in missing if k not in new], new):
+        names = ",".join(ks[:4]) + (" ..." if len(ks) > 4 else "")
+        if ks and ks is new:                                 # options added after the file was saved
+            notes.append("%s: %s" % (names, text))
+        elif ks:
+            lost.append(Lost(names, text, "(absent)", "(default)"))
     return eff, lost, notes

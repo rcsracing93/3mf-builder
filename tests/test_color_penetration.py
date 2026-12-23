@@ -122,16 +122,6 @@ check("4 modifier: refused through the alias", j is None and err and "normal par
 j, err = try_load(job("2.9.2", obj="[[object.height_range]]\nmin_z = 1\nmax_z = 3\nlayer_height = 0.12\n[object.height_range.settings]\n%s = false" % ALIAS))
 check("4 height range: refused through the alias", j is None and err and "cannot be set in a height range" in err, err)
 
-# 5. old Studio versions
-for v in ("2.8.2", "2.9.1"):
-    for where, kw in (("[settings]", dict(top="[settings]\n%s = false" % ALIAS)),
-                      ("[object.settings]", dict(obj="[object.settings]\n%s = false" % ALIAS)),
-                      ("[object.part.settings]", dict(part1="[object.part.settings]\n%s = false" % ALIAS))):
-        j, err = try_load(job(v, **kw))
-        check("5 %s %s: refused with 'needs Studio 2.9.2 or newer'" % (v, where), j is None and err and "needs Studio 2.9.2 or newer" in err, err)
-j, err = try_load(job("2.9.1", obj="[object.settings]\n%s = false" % KEY))
-check("5 2.9.1: the real key gets the same clear error", j is None and err and "needs Studio 2.9.2 or newer" in err, err)
-
 # 6. alias and real key together
 j, err = try_load(job("2.9.2", obj="[object.settings]\n%s = false\n%s = false" % (ALIAS, KEY)))
 check("6 alias and real key together are refused", j is None and err and "another spelling" in err, err)

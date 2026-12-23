@@ -127,7 +127,7 @@ try:
     # (z4) NOTE-P10 2: the CI support probe step builds each probe job for the row's Studio (--build-version); the probe jobs have no
     # studio line, so retarget() must add one. Built for every builder version, T2 still holds (R43 only for t2, t4, t6).
     import studio_slice
-    for ver, tag in (("2.8.2", "2.8.2.61"), ("2.9.1", "2.9.1.70"), ("2.9.2", "2.9.2.62")):
+    for ver, tag in (("2.9.2", "2.9.2.62"),):
         for job in ("support_t2", "support_t3", "support_t4", "support_t6"):
             d = os.path.join(tmp, "z4_" + ver)
             os.makedirs(d, exist_ok=True)

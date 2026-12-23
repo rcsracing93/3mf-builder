@@ -71,10 +71,7 @@ try:
     dflt = matrix(build(job_text("2.9.2", 'purge = "default"', 3), "dflt"))
     check("purge = \"default\" is unchanged (280 off the diagonal)", dflt[1] == "280" and dflt[0] == "0", dflt)
 
-    # 2. limits per version (900 / 2000, minimum 0)
-    for v in ("2.8.2", "2.9.1"):
-        refused(job_text(v, 'purge = { "1>2" = 901 }'), ["1>2", "901", "0 to 900", v], "%s: 901 refused" % v)
-        check("%s: 900 accepted" % v, matrix(build(job_text(v, 'purge = { "1>2" = 900 }'), "l" + v))[1] == "900")
+    # 2. limits (0 to 2000)
     check("2.9.2: 2000 accepted", matrix(build(job_text("2.9.2", 'purge = { "1>2" = 2000 }'), "l292"))[1] == "2000")
     refused(job_text("2.9.2", 'purge = { "1>2" = 2001 }'), ["1>2", "2001", "0 to 2000", "2.9.2"], "2.9.2: 2001 refused")
     check("0 accepted", matrix(build(job_text("2.9.2", 'purge = { "1>2" = 0 }'), "l0"))[1] == "0")
@@ -95,8 +92,6 @@ try:
     check("example: 1>2 is 1200, 2>1 is 300", m[1] == "1200" and m[2] == "300", m)
     rep = validate.validate(s.path, mode="strict")
     check("example validates strict (0 findings)", not rep.findings, [str(f) for f in rep.findings])
-    rep2 = validate.validate(build(job_text("2.9.1", 'purge = { "1>2" = 900 }'), "v291").path, mode="strict")
-    check("2.9.1 file with 900 validates strict (0 findings)", not rep2.findings, [str(f) for f in rep2.findings])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

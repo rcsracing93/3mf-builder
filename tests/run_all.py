@@ -8,7 +8,6 @@ H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 import pool  # noqa: E402
 
-fixtures = {"test_fixture_282.py": None, "test_oracle_282.py": None}      # need a Studio save passed in; skipped in CI
 SERIAL = {"test_validate_memory.py"}                                     # run alone after the parallel batch
 FIRST = {"test_variant_sweep.py", "test_patch_slots.py"}                 # the longest: started first, so the batch does not wait for them
 
@@ -28,7 +27,7 @@ def main(argv):
         report = argv[i + 1]
         del argv[i:i + 2]
     n = pool.jobs(argv)
-    tests = sorted(f for f in os.listdir(H) if f.startswith("test_") and f.endswith(".py") and f not in fixtures)
+    tests = sorted(f for f in os.listdir(H) if f.startswith("test_") and f.endswith(".py"))
     t0 = time.time()
     # load-sensitive tests run alone, after the parallel batch (test_validate_memory measures peak memory)
     batch = sorted((t for t in tests if t not in SERIAL), key=lambda t: t not in FIRST)

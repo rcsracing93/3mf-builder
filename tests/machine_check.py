@@ -58,7 +58,7 @@ def write_grid_stl(path, target):
     return n
 
 
-JOB = '''studio  = "2.8.2"
+JOB = '''studio  = "2.9.2"
 output  = "{out}"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"

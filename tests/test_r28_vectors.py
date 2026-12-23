@@ -49,7 +49,7 @@ for where in ("part", "object"):
     check("%s: inner_wall_speed '200' (one slot) passes" % where, not r28(with_override("inner_wall_speed", "200", where)))
     got = r28(with_override("inner_wall_speed", "200,abc", where))
     check("%s: inner_wall_speed '200,abc' fails, names the value" % where, len(got) == 1 and "200,abc" in got[0].msg and "not a number" in got[0].msg, [str(f)[:100] for f in got])
-    got = r28(with_override("top_solid_infill_flow_ratio", "1,nil", where))
+    got = r28(with_override("print_extruder_id", "1,nil", where))           # the only process list of Studio 2.9.2 that is not nullable
     check("%s: nil in a non-nullable vector fails" % where, len(got) == 1 and "nil is not allowed" in got[0].msg, [str(f)[:100] for f in got])
     got = r28(with_override("inner_wall_speed", "200;200", where))
     check("%s: numeric vector with ';' fails (Studio separates numbers with ',')" % where, len(got) == 1, [str(f)[:100] for f in got])

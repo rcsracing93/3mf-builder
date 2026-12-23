@@ -37,7 +37,7 @@ def load_profiles(cfg, app, rep):
         return None
     v = version_key(cfg.get("version", ""))
     build_other = None
-    newer = False
+    kind = "exact"
     if v not in STUDIO_VERSIONS:
         # the same major.minor.patch with another build (2.8.2.60), or a newer 2.x than the newest supported (2.9.3.x): the tables of
         # the matching / newest supported build apply, with a warning; a key those tables do not know is a warning, not an error
@@ -45,15 +45,18 @@ def load_profiles(cfg, app, rep):
         if tag is None:
             rep.warn("R16", "project_settings version", "Studio version %r is not supported (supported: %s); the table rules were skipped" % (cfg.get("version"), ", ".join(STUDIO_VERSIONS)))
             return None
-        build_other, v, newer = v, tag, kind == "newer"
+        build_other, v = v, tag
     try:
         ps = ProfileSet(v)
     except ProfileError as e:
         rep.warn("R16", "profiles", str(e), cls="SKIPPED")
         return None
     ps.build_other = build_other
-    ps.newer_file = newer
-    if newer:
+    ps.file_kind = kind
+    if kind == "older":
+        rep.warn("R16", "project_settings version", "Studio %s is older than the bundled version; the file is checked against the rules of %s. A key that one of the two versions does not know is a warning, not an error" % (
+            build_other, ps.tag_version), cls="CHANGE")
+    elif kind == "newer":
         rep.warn("R16", "project_settings version", "Studio %s is newer than the newest supported version; the file is checked against the rules of %s (supported: %s). A key that %s does not know is a warning, not an error. A builder update may follow" % (
             build_other, ps.tag_version, ", ".join(STUDIO_VERSIONS), ps.tag_version), cls="CHANGE")
     elif build_other:
@@ -229,9 +232,20 @@ def check(cfg, rep, ps, nplates):
     # a flattened config holds every setting. The Studio app starts a missing key from the default preset and then resets it to the value of the
     # slot's system preset (Preset.cpp load_external_preset); only the command-line slicer keeps the built-in default
     gone = sorted(k for k, o in by.items() if k not in cfg and k not in ABSENT_IN_REAL_SAVES and o.get("preset") in ("print", "filament", "printer"))
-    if gone:
-        rep.err("R15", where, "%d setting(s) of this Studio version are missing from the config (the Studio app takes the system preset value for each of them, Preset.cpp load_external_preset; the command-line slicer keeps its built-in default): %s%s" % (
-            len(gone), ", ".join(gone[:6]), " ..." if len(gone) > 6 else ""))
+    older = getattr(ps, "file_kind", None) == "older"
+
+    def was_ok(k, v, why):
+        """An older file: the value is outside today's range and inside the wider one its Studio had."""
+        lo, hi = versions.OLDER_RANGES.get(k, (1, 0))
+        return older and "outside the range" in why and lo <= float(v) <= hi
+
+    def absent(rule, keys, text, tail=""):
+        """An error; for a file of an older Studio, only a warning for the settings that Studio did not have yet (it fills them in)."""
+        new = [k for k in keys if older and k in versions.ADDED_SINCE_OLDEST]
+        for put, ks in ((rep.err, [k for k in keys if k not in new]), (rep.warn, new)):
+            if ks:
+                put(rule, where, text % len(ks) + ", ".join(ks[:8]) + (" ..." if len(ks) > 8 else "") + tail)
+    absent("R15", gone, "%d setting(s) of this Studio version are missing from the config (the Studio app takes the system preset value for each of them, Preset.cpp load_external_preset; the command-line slicer keeps its built-in default): ")
     # ---- R4 filament count
     fc = cfg.get("filament_colour")
     if not isinstance(fc, list) or not fc:
@@ -307,7 +321,7 @@ def check(cfg, rep, ps, nplates):
             else:
                 why = check_value(o, v)
                 if why and not _range_ok(ps, k, v, why):
-                    report("R16", "%s = %r: %s" % (k, v, why))
+                    report("R16", "%s = %r: %s" % (k, v, why), warn=was_ok(k, v, why))
             continue
         if not isinstance(v, list):
             report("R16", "%s is a list setting but the file holds a single value" % k)
@@ -332,15 +346,13 @@ def check(cfg, rep, ps, nplates):
         for s in v[:2000]:
             why = check_value(o, s)
             if why and not _range_ok(ps, k, s, why):
-                report("R16", "%s has the value %r: %s" % (k, s, why))
+                report("R16", "%s has the value %r: %s" % (k, s, why), warn=was_ok(k, s, why))
                 break
     if bad_report > MAX_REPORT:
         rep.err("R16", where, "... and %d more problems of the same kind" % (bad_report - MAX_REPORT))
     # ---- R13 project options
     miss = sorted(k for k in ps.project_options if k not in cfg)
-    if miss:
-        rep.err("R13", where, "project options missing: %s%s. Studio 2.9.1 resets a missing project option to its default value when it opens the file; Studio 2.8.2 keeps the value it had before (PresetBundle.cpp project_config.apply_only, 2.8.2 :4020, 2.9.1 :5574)" % (
-            ", ".join(miss[:8]), " ..." if len(miss) > 8 else ""))
+    absent("R13", miss, "%d project options missing: ", ". Studio resets a missing project option to its default value when it opens the file (PresetBundle.cpp project_config.apply_only, 2.9.1 :5574)")
     # ---- R9 / R10 / R12 presets
     printer = cfg.get("printer_settings_id")
     proc = cfg.get("print_settings_id")
@@ -439,6 +451,8 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
     if sysc is None:
         rep.warn("R3", where, "could not rebuild the system values to check the diff lists (%s)" % why)
         return
+    # a file saved by an older Studio: a value that differs can be that Studio's own preset value, so it is no proof of an unlisted change
+    err = rep.warn if getattr(ps, "file_kind", None) == "older" else rep.err
     # R38: Studio keeps a listed variant override only in slots whose variant name and id match the system preset
     for k in ("print_extruder_variant", "print_extruder_id", "printer_extruder_variant", "printer_extruder_id", "filament_extruder_variant"):
         slot_skipped = (0 in skipped) if k.startswith("print_") else ((n + 1 in skipped) if k.startswith("printer_") else any(1 <= i <= n for i in skipped))
@@ -476,7 +490,7 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
                 unlisted.append("%s (filament %d)" % (k, s + 1))
     rep.r3_keys = {u.split(" (")[0] for u in unlisted}       # the load simulator (S1) does not report these keys a second time
     if unlisted:
-        rep.err("R3", where, "%d setting(s) differ from the system preset but are not in different_settings_to_system. The Studio app resets each of them to its own system preset value when it opens the file "
-                "(Preset.cpp load_external_preset; the command-line slicer keeps them). If the file was saved with a newer system preset pack than the one this tool has, "
+        err("R3", where, "%d setting(s) differ from the system preset but are not in different_settings_to_system. The Studio app resets each of them to its own system preset value when it opens the file "
+                "(Preset.cpp load_external_preset; the command-line slicer keeps them). If the file was saved with another system preset pack than the one this tool has, "
                 "the values are the pack's own and the reset changes nothing you set: %s%s" % (
             len(unlisted), ", ".join(sorted(unlisted)[:8]), " ..." if len(unlisted) > 8 else ""), keys=unlisted)

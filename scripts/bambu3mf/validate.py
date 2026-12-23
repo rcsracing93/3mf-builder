@@ -996,7 +996,9 @@ def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
                 for l in lost:
                     grouped.setdefault(l.reason, []).append(l)
                 for reason, ls in grouped.items():
-                    rep.err("S1", "load simulator", "%d setting(s) would not survive opening the file in the Studio app (the command-line slicer keeps them; Preset.cpp load_external_preset, 2.8.2 :2263, 2.9.1 :2331) - %s: %s%s" % (
+                    # as R3: an unlisted value in an older file can be the older preset's own
+                    err = rep.warn if getattr(ps, "file_kind", None) == "older" and reason.startswith("not listed") else rep.err
+                    err("S1", "load simulator", "%d setting(s) would not survive opening the file in the Studio app (the command-line slicer keeps them; Preset.cpp load_external_preset, 2.8.2 :2263, 2.9.1 :2331) - %s: %s%s" % (
                         len(ls), reason, ", ".join(l.key for l in ls[:8]), " ..." if len(ls) > 8 else ""), keys=[l.key for l in ls])
             for nt in notes:
                 rep.warn("S1", "load simulator", nt)

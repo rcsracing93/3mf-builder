@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Studio 2.9.2.62 rules (1.3.0 phase 2). Each rule is checked on 2.9.2 and on the older versions, in the builder (job) and in the
+"""Studio 2.9.2.62 rules (1.3.0 phase 2). Each rule is checked in the builder (job) and in the
 validator (a built file with one value changed). From the 2.9.1.70 -> 2.9.2.62 source diff:
-  - nozzle_temperature / nozzle_temperature_initial_layer: minimum 0 -> 165 (PrintConfig.cpp), 2.9.2 only
-  - curr_bed_type: new enum value "3D Effect Plate" with effect_plate_temp(_initial_layer), 2.9.2 only
+  - nozzle_temperature / nozzle_temperature_initial_layer: minimum 0 -> 165 (PrintConfig.cpp)
+  - curr_bed_type: new enum value "3D Effect Plate" with effect_plate_temp(_initial_layer)
   - Engineering Plate: the P1S PLA Basic / Matte / Silk+ presets get eng_plate_temp 55 (was 0, so the plate was refused)
   - cross_part_color_penetration: a part setting, not in a height range (Tab.cpp TabPrintLayer), not on a modifier
   - seam_embedded_headroom: an object setting (PrintObjectConfig); P1S system processes set 10
@@ -38,7 +38,6 @@ def check(name, cond, extra=""):
 tmp = tempfile.mkdtemp()
 MESH = os.path.join(H, "..", "examples", "data", "cube20.stl")
 SLAB = os.path.join(H, "..", "examples", "data", "slab1.stl")
-OLD = ("2.8.2", "2.9.1")
 PLA_BASIC = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 
 
@@ -102,10 +101,7 @@ for k_job, k in (("nozzle_temp", "nozzle_temperature"), ("nozzle_temp_first_laye
     check("1 job 2.9.2: %s = 160 is refused (minimum 165)" % k, j is None and err and k in err and "165" in err, err)
     j, err = try_load(job("2.9.2", fset="[filament.settings]\n%s = 165" % k_job))
     check("1 job 2.9.2: %s = 165 builds" % k, j is not None, err)
-    for v in OLD:
-        j, err = try_load(job(v, fset="[filament.settings]\n%s = 160" % k_job))
-        check("1 job %s: %s = 160 builds (minimum 0)" % (v, k), j is not None, err)
-for v, want_err in (("2.9.2", True), ("2.9.1", False)):
+for v, want_err in (("2.9.2", True),):
     f = restamp(built(job(v)), lambda c: c.__setitem__("nozzle_temperature", ["160"]))
     fs = [x for x in findings(f, "nozzle_temperature") if x.level == "error"]
     check("1 validator %s: nozzle_temperature 160 in the file is %s" % (v, "an error" if want_err else "not an error"), bool(fs) == want_err, [x.msg for x in fs])
@@ -120,13 +116,8 @@ if j:
     check("2 2.9.2 file: effect_plate_temp of PLA Basic is 55", cfg.get("effect_plate_temp") == ["55"], cfg.get("effect_plate_temp"))
     r = validate.validate(out, mode="strict")
     check("2 2.9.2 file: strict validation passes", r.ok and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
-for v in OLD:
-    j, err = try_load(job(v, top='plate_type = "3D Effect Plate"'))
-    check("2 job %s: 3D Effect Plate refused with a clear message" % v, j is None and err and "needs Studio 2.9.2 or newer" in err, err)
 j, err = try_load(job("2.9.2", top='plate_type = "3D Effect Plate"', fset="[filament.settings]\nbed_temp = 60"))
 check("2 job 2.9.2: bed_temp alias on 3D Effect Plate sets effect_plate_temp", j is not None and j.filaments[0]["settings"].get("effect_plate_temp") is not None, (err, j and j.filaments[0]["settings"]))
-f = restamp(built(job("2.9.1")), lambda c: c.__setitem__("curr_bed_type", "3D Effect Plate"))
-check("2 validator 2.9.1: curr_bed_type 3D Effect Plate is an error", any(x.level == "error" for x in findings(f, "3D Effect Plate")), [x.msg for x in findings(f, "3D Effect Plate")])
 f = restamp(built(job("2.9.2")), lambda c: c.__setitem__("curr_bed_type", "3D Effect Plate"))
 check("2 validator 2.9.2: curr_bed_type 3D Effect Plate is valid", not any(x.level == "error" for x in findings(f, "3D Effect Plate")), [x.msg for x in findings(f, "3D Effect Plate")])
 
@@ -136,13 +127,6 @@ PETG = ("Bambu PETG Basic @BBL X1C", "Bambu PETG-CF @BBL X1C 0.4 nozzle", "SUNLU
 for fil in PLA + PETG:
     j, err = try_load(job("2.9.2", filament=fil, top='plate_type = "Engineering Plate"'))
     check("3 job 2.9.2: %s on Engineering Plate builds" % fil, j is not None, err)
-for fil in PLA:
-    j, err = try_load(job("2.9.1", filament=fil, top='plate_type = "Engineering Plate"'))
-    check("3 job 2.9.1: %s on Engineering Plate is refused (eng_plate_temp 0)" % fil, j is None and err and "eng_plate_temp = 0" in err, err)
-for fil in PETG:
-    j, err = try_load(job("2.9.1", filament=fil, top='plate_type = "Engineering Plate"'))
-    check("3 job 2.9.1: %s on Engineering Plate builds (already non-zero in 2.9.1)" % fil, j is not None, err)
-
 # ---- 4. cross_part_color_penetration ---------------------------------------------------------------------------------------------
 j, err = try_load(job("2.9.2", part="[object.part.settings]\ncross_part_color_penetration = false"))
 check("4 job 2.9.2: cross_part_color_penetration on a normal part builds", j is not None, err)
@@ -152,9 +136,6 @@ j, err = try_load(job("2.9.2", extra_part='[[object.part]]\nmesh = "%s"\ntype = 
 check("4 job 2.9.2: cross_part_color_penetration on a modifier is refused", j is None and err and "normal part only" in err, err)
 j, err = try_load(job("2.9.2", obj="[[object.height_range]]\nmin_z = 1\nmax_z = 3\nlayer_height = 0.12\n[object.height_range.settings]\ncross_part_color_penetration = false"))
 check("4 job 2.9.2: cross_part_color_penetration in a height range is refused", j is None and err and "cannot be set in a height range" in err, err)
-j, err = try_load(job("2.9.1", part="[object.part.settings]\ncross_part_color_penetration = false"))
-check("4 job 2.9.1: cross_part_color_penetration is not a setting there", j is None and err and "cross_part_color_penetration" in err, err)
-
 # ---- 5. seam_embedded_headroom --------------------------------------------------------------------------------------------------
 j, err = try_load(job("2.9.2"))
 cfg = json.loads(zipfile.ZipFile(built(job("2.9.2"))).read("Metadata/project_settings.config"))
@@ -165,9 +146,6 @@ check("5 job 2.9.2: seam_embedded_headroom per object builds", j is not None, er
 if j:
     r = validate.validate(built(p), mode="strict")
     check("5 2.9.2 file with the object override: strict validation passes", r.ok and not r.findings, [(f.rule, f.msg[:80]) for f in r.findings])
-cfg1 = json.loads(zipfile.ZipFile(built(job("2.9.1"))).read("Metadata/project_settings.config"))
-check("5 2.9.1 file: no 2.9.2 keys written", not [k for k in ("seam_embedded_headroom", "cross_part_color_penetration", "effect_plate_temp") if k in cfg1])
-
 say("\n%d checks measured" % measured)
 if measured == 0:
     say("NOT CHECKED")

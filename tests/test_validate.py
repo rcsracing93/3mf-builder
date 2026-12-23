@@ -65,12 +65,13 @@ try:
         zo.writestr("../evil.txt", b"x"); zo.writestr("/abs.txt", b"x"); zo.writestr("a\\b.txt", b"x")
     check("path tricks refused (G3)", "G3" in validate.validate(trav, mode="strict", privacy=True).rules_failed())
     # Studio's real save: only a warning for the stale tower position
-    real = validate.validate(os.path.join(H, "data", "four-color-autocalc-282.3mf"), mode="strict", privacy=True)
-    check("real Studio save: no errors", real.ok, [str(x) for x in real.errors])
+    for sv in ("282", "291"):                              # older than the bundled tables: warnings only, also in strict mode
+        real = validate.validate(os.path.join(H, "data", "four-color-autocalc-%s.3mf" % sv), mode="strict", privacy=True)
+        check("real Studio save %s: no errors, the tables were applied" % sv, real.ok and real.tables_applied, [str(x) for x in real.errors])
 
     # ---- teeth: project_settings rules (each mutation must trip exactly its rule) ----
     import json
-    src = os.path.join(H, "data", "four-color-autocalc-282.3mf")
+    src = two
     def mut(fn, name):
         def f(n, d):
             if n != "Metadata/project_settings.config": return d

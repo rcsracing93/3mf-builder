@@ -53,7 +53,7 @@ def build_errors(path, out="o.3mf"):
 
 
 # ---- 1. the band comes from the vendored start G-code, P1S only ---------------------------------------------
-for version in ("2.8.2", "2.9.1", "2.9.2"):
+for version in ("2.9.2",):
     j = load_job(job("Bambu Lab P1S 0.4 nozzle", cube(), version))
     for nozzle in ("0.2", "0.4", "0.6"):
         mcfg = j.profiles.resolve("machine", "Bambu Lab P1S %s nozzle" % nozzle)[0]

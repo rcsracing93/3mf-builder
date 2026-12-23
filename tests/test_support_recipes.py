@@ -12,7 +12,7 @@ from bambu3mf import studio_detect             # noqa: E402
 studio_detect.detect = lambda: None             # no test reads the real Studio
 from bambu3mf import recipes, package, validate  # noqa: E402
 from bambu3mf.job import load_job               # noqa: E402
-from bambu3mf.profiles import ProfileSet        # noqa: E402
+from bambu3mf.profiles import ProfileSet, read_profile  # noqa: E402
 import recipe_check                             # noqa: E402
 
 fails = []
@@ -29,7 +29,7 @@ def check(name, cond, extra=""):
 DATA = os.path.join(ROOT, "scripts", "bambu3mf", "data", "support_recipes.json")
 FOUR = ("support-tree", "support-critical", "support-interface", "support-tpu")
 P1S = "Bambu Lab P1S 0.4 nozzle"
-TAGS = {"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}
+TAGS = {"2.9.2": "2.9.2.62"}
 PLA = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 # each recipe gets a job it fits: support-interface needs an interface slot, support-tpu a TPU filament (PETG needs a textured plate)
 FILS = {"support-interface": [PLA, "Bambu PETG HF @BBL P1S 0.4 nozzle"], "support-tpu": ["Generic TPU"]}
@@ -110,7 +110,7 @@ try:
             check("(a) %s: %s only at 0" % (name, k), k not in s or s[k] == 0, s.get(k))
 
     # (a) drift: each zero-gap recipe equals the interface-only default rows of the vendored 2.9.2.62 table, or says why not
-    table = json.load(open(os.path.join(ROOT, "studio", "2.9.2.62", "profiles", "BBL", "filament", "support_recommended_params.json")))
+    table = json.loads(read_profile(ProfileSet("2.9.2.62").dir, "BBL/filament/support_recommended_params.json").decode("utf-8"))
     rows = [c for c in table["combinations"] if "printer_models" not in c and not c.get("use_as_support_base")]
     check("(a) drift: three interface-only default rows in the 2.9.2.62 table", len(rows) == 3, rows)
     for name, r in sorted(d["recipes"].items()):

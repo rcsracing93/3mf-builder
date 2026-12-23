@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The plain Bambu Lab X1 builds (1.5.2 P1c). Its machine preset writes the single-value option enable_long_retraction_when_cut
 as a one-element list (["2"]); the X1 Carbon writes "2". Up to 1.5.1 every X1 job stopped with a Python ValueError in the config
-step. Checked: (a) one cube on each X1 nozzle (0.2, 0.4, 0.6, 0.8) builds on Studio 2.8.2, 2.9.1 and 2.9.2, and the saved value is
+step. Checked: (a) one cube on each X1 nozzle (0.2, 0.4, 0.6, 0.8) builds, and the saved value is
 "2", as on the X1 Carbon; (b) the X1 Carbon still builds; (c) a preset value that cannot be read (a longer list, a word for a
 number) is a JobError naming the key and the preset, never a traceback.
 Run: python3 -I tests/test_x1_build.py"""
@@ -25,7 +25,7 @@ _n = [0]
 KEY = "enable_long_retraction_when_cut"
 
 
-TAGS = {"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}
+TAGS = {"2.9.2": "2.9.2.62"}
 _sets = {}
 
 
@@ -73,7 +73,7 @@ def run(studio, printer, nozzle):
 
 
 # (a) the X1 on every nozzle and tag; (b) the X1 Carbon
-for studio in ("2.8.2", "2.9.1", "2.9.2"):
+for studio in ("2.9.2",):
     for nz in ("0.2", "0.4", "0.6", "0.8"):
         e, cfg = run(studio, "Bambu Lab X1", nz)
         check("(a) Studio %s, Bambu Lab X1 %s nozzle: one cube builds, %s saved as \"2\"" % (studio, nz, KEY),

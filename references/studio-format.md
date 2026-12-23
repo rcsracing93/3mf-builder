@@ -1,6 +1,6 @@
 # How a Bambu Studio 3MF is laid out
 
-Read from Bambu Studio v02.08.02.61 and v02.09.01.70 (`src/libslic3r/Format/bbs_3mf.cpp`, `PrintConfig.cpp`, `Preset.cpp`). A Bambu
+Read from Bambu Studio v02.08.02.61, v02.09.01.70 and v02.09.02.62 (`src/libslic3r/Format/bbs_3mf.cpp`, `PrintConfig.cpp`, `Preset.cpp`). A Bambu
 3MF is an OPC ZIP.
 
 | Entry | Content |
@@ -35,10 +35,10 @@ Read from Bambu Studio v02.08.02.61 and v02.09.01.70 (`src/libslic3r/Format/bbs_
   the project options `project_support_top/bottom_z_distance`; `filament_dev_value_count`). The plate type "3D Effect Plate". The
   nozzle temperature minimum is 165 °C (was 0). Embedded presets are saved without the "(file.3mf)" suffix, and Studio reads the
   build item `p:UUID` into the instance (the builder already writes it). The flush data files are unchanged.
-- **Release zip.** A preset file that is identical (after the release trim) to the same file of the previous supported version is
-  stored once; `studio/<version>/profiles/BASE` names that version and the resolver reads the file from there. The repo keeps every
-  file of every version.
+- **One bundled Studio.** The repo and the release hold the profiles of one Studio version, in `studio/<version>/profiles.zip`. A project
+  saved by an older 2.x (2.8.2 or newer) is read with the same tables: what the older Studio did not have yet, or set to another preset
+  value, is a warning and not an error. Patch mode needs a project of 2.9.2 or newer.
 - **Personal data.** Studio-saved files carry `DesignerUserId` and similar. The builder never writes them, R33 fails files that have them.
 
-The vendored profiles in `studio/<version>/profiles/` are copied unchanged from the tag, and `studio/<version>/options.json` is
+The vendored profiles in `studio/<version>/profiles.zip` are copied unchanged from the tag, and `studio/<version>/options.json` is
 generated from the source by `scripts/gen_bambu_options.py`.

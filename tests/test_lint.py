@@ -45,7 +45,7 @@ def job(name, fil_settings=None, parts=None, gcode="", printer="Bambu Lab P1S 0.
     """Writes a job into tmp and returns its path. parts: list of (mesh, filament number)."""
     parts = parts or [(BASE, 1)]
     nf = max(f for _m, f in parts)
-    t = 'studio = "2.9.1"\noutput = "%s.3mf"\nprinter = "%s"\nprocess = "%s"\n%s\n' % (name, printer, process, plate)
+    t = 'studio = "2.9.2"\noutput = "%s.3mf"\nprinter = "%s"\nprocess = "%s"\n%s\n' % (name, printer, process, plate)
     for i in range(nf):
         t += '[[filament]]\npreset = "%s"\ncolor = "#%s"\n' % (filament, "112233" if i == 0 else "FFEEDD")
         if fil_settings and i == 0:
@@ -77,7 +77,7 @@ def quiet(name, path):
 try:
     # Rule 1 nozzle temperature against nozzle_temperature_range_low / high
     fires("R1 nozzle temperature above the range", job("r1a", {"nozzle_temp": "300"}), "nozzle temperature 300 C is outside")
-    fires("R1 first layer temperature below the range", job("r1b", {"nozzle_temp_first_layer": "150"}), "first layer nozzle temperature 150 C is outside")
+    fires("R1 first layer temperature below the range", job("r1b", {"nozzle_temp_first_layer": "170"}), "first layer nozzle temperature 170 C is outside")
     quiet("R1 default temperatures", job("r1c"))
     quiet("R1 temperature inside the range", job("r1d", {"nozzle_temp": "215", "nozzle_temp_first_layer": "215"}))
 

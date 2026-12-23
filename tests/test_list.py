@@ -17,13 +17,8 @@ class ListTests(unittest.TestCase):
         r = run("--list", "filament", "--printer", "Bambu Lab P1S 0.4 nozzle", "--match", "PLA Basic")
         self.assertIn("Bambu PLA Basic @BBL P1S 0.4 nozzle", r.stdout.splitlines())
 
-    def test_other_version(self):
-        r = run("--list", "process", "--studio", "2.8.2", "--printer", "Bambu Lab P1S 0.4 nozzle")
-        self.assertIn("0.20mm Standard @BBL X1C", r.stdout.splitlines())
-
-    def test_bad_kind_and_version(self):
+    def test_bad_kind(self):
         self.assertEqual(run("--list", "bogus").returncode, 2)
-        self.assertEqual(run("--list", "printer", "--studio", "1.0").returncode, 2)
 
 
 if __name__ == "__main__":

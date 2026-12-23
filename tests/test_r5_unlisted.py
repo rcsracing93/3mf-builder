@@ -61,14 +61,14 @@ for key, rule, keep in (("filament_density", "R5", None), ("nozzle_temperature",
     check("%s short, not listed, strict: %s is an error" % (key, rule), len(got) == 1 and got[0].level == "error", [str(f)[:120] for f in got])
     got = hits(variant("l_%s_%s" % (key, rule), short(key, True, keep)), "default", rule)
     check("%s short, listed: %s stays an error in default mode" % (key, rule), len(got) == 1 and got[0].level == "error" and got[0].cls != "CHANGE", [str(f)[:120] for f in got])
-check("a listed R35 (Studio misreads it) names the Studio version", "Studio 2.8.2.61 misreads it" in hits(variant("v35", short("nozzle_temperature", True, 1)), "default", "R35")[0].msg)
+check("a listed R35 (Studio misreads it) names the Studio version", "Studio 2.9.2.62 misreads it" in hits(variant("v35", short("nozzle_temperature", True, 1)), "default", "R35")[0].msg)
 for key, rule, keep in (("filament_density", "R5", None), ("nozzle_temperature", "R35", 1), ("nozzle_temperature", "R6", 3)):
     m = hits(variant("s_%s_%s" % (key, rule), short(key, False, keep)), "default", rule)[0].msg
     check("%s CHANGE message names the Studio source line, no 'misreads'" % rule, "Preset.cpp load_external_preset (2.8.2 :2263, 2.9.1 :2331)" in m and "misreads" not in m, m)
 
 # ---- Studio's own one-entry default (2.9.1 CLI re-export of a file that lacked the key) is FORM ------------------------------------------------------
 B91 = os.path.join(tmp, "b91.3mf")
-package.build(load_job(os.path.join(H, "jobs", "four_color_291.toml")), B91)
+package.build(load_job(os.path.join(H, "jobs", "four_color_282.toml")), B91)
 
 
 def variant91(name, fn):

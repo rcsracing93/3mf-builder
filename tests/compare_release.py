@@ -2,7 +2,7 @@
 """Byte identity with an earlier release: every example is built for each given Studio version by this tree and by the
 reference tree (a checkout of the earlier release tag), and the two 3MF files must be byte-identical.
 
-Usage: python3 tests/compare_release.py REF_TREE [--versions 2.8.2,2.9.1] [--report FILE] [-j N]
+Usage: python3 tests/compare_release.py REF_TREE [--versions 2.9.2] [--report FILE] [-j N]
   git worktree add ../ref-1.2.0 v1.2.0 && python3 tests/compare_release.py ../ref-1.2.0
 -j N builds N examples at a time (default: the CPU count). The report lines keep the version and example order.
 Exit 0 when every pair is identical and at least one pair was compared."""
@@ -79,7 +79,7 @@ def main(argv):
         print(__doc__.strip())
         return 2
     ref = os.path.abspath(argv[0])
-    versions = ["2.8.2", "2.9.1"]
+    versions = ["2.9.2"]
     report = None
     if "--versions" in argv:
         versions = argv[argv.index("--versions") + 1].split(",")

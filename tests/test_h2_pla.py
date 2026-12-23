@@ -30,7 +30,7 @@ def check(name, cond, extra=""):
 
 CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
 tmp = tempfile.mkdtemp(prefix="h2pla.")
-TAGS = {"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}
+TAGS = {"2.9.2": "2.9.2.62"}
 _sets, _n = {}, [0]
 
 
@@ -92,7 +92,7 @@ for studio, tag in sorted(TAGS.items()):
                   (cfg.get("extruder_nozzle_stats"), cfg.get("extruder_nozzle_stats_new")))
             rep = validate(out, "strict")
             check(label + ": the validator finds no error", not rep.errors, ["%s %s" % (f.rule, f.msg[:120]) for f in rep.errors[:3]])
-check("(a) 48 printer-tag pairs checked", n_a == 48, n_a)
+check("(a) 20 printer presets checked", n_a == 20, n_a)
 
 # (b) printers whose filament has the printer's variant count: unchanged
 for printer in ("Bambu Lab P1S 0.4 nozzle", "Bambu Lab X1 Carbon 0.4 nozzle", "Bambu Lab A1 0.4 nozzle"):

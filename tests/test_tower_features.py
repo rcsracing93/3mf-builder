@@ -342,7 +342,7 @@ CASES = [("Bambu PLA Basic @BBL P1S 0.4 nozzle", "PLA", None), ("Bambu PETG Basi
          ("Bambu ASA @BBL X1C 0.4 nozzle", "ASA", "0.1"), ("Bambu ABS @BBL P1S 0.4 nozzle", "ABS", "0.1"),
          ("Bambu PC @BBL P1S", "PC", "0.1"), ("Bambu PAHT-CF @BBL X1C", "PA-CF", "0.1"), ("Bambu PA6-GF @BBL X1C", "PA-GF", "0.1"),
          ("Bambu PET-CF @BBL X1C", "PET-CF", "0.1"), ("Bambu PETG-CF @BBL X1C 0.4 nozzle", "PETG-CF", "0.25")]
-for ver in ("2.8.2", "2.9.1", "2.9.2"):
+for ver in ("2.9.2",):
     for preset, ftype, gap in CASES:
         j, s, out, obj, cfg = make(preset, version=ver)
         tag = "%s %s" % (ver, ftype)
@@ -393,11 +393,11 @@ check("a filament scarf setting in the job wins", "override_filament_scarf_seam_
 _j, _s, _o, obj, cfg = make("Bambu PLA Basic @BBL P1S 0.4 nozzle", name="plain")
 check("PLA tower has exactly the three seam and wall keys besides name and extruder",
       sorted(k for k in obj if k not in ("name", "extruder")) == sorted(SEAM), obj)
-_j, _s, _o, obj, cfg = make("Bambu PLA Basic @BBL P1S 0.4 nozzle", '[settings]\nseam_slope_type = "all"\n', version="2.9.1", name="w")
+_j, _s, _o, obj, cfg = make("Bambu PLA Basic @BBL P1S 0.4 nozzle", '[settings]\nseam_slope_type = "all"\n', version="2.9.2", name="w")
 check("recipe and job scarf keys stay process settings", cfg["seam_slope_type"] == "all", cfg["seam_slope_type"])
 
 # ---- P1S placement and the 15-band tower (MAX_BANDS 15 on a 10 mm deep tower) -----------------------------
-for version in ("2.8.2", "2.9.2"):
+for version in ("2.9.2",):
     p = os.path.join(tmp, "big.toml")
     with open(p, "w") as fh:
         fh.write('studio = "%s"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\nplate_type = "Textured PEI Plate"\n[[filament]]\n'

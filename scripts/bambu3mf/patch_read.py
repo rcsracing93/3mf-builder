@@ -6,12 +6,12 @@ needs; input validation in default mode (any error refuses). Mesh models and pic
 import json
 import re
 
-from . import rules_package, validate
+from . import rules_package, validate, versions
 from .patch_job import PatchRefused
+from .profiles import STUDIO_VERSIONS
 
-ACCEPT = {(2, 8, 2): "2.8.2.61", (2, 9, 1): "2.9.1.70", (2, 9, 2): "2.9.2.62"}
-SUPPORTED_BUILDS = ("02.08.02.61", "02.09.01.70", "02.09.02.62")
 HEAD_CAP = 1024 ** 2
+_OLDEST = ".".join(STUDIO_VERSIONS[0].split(".")[:3])
 OPEN_IT = "Open it and save it in Bambu Studio 2.9.2 first."
 EMBEDDED_RE = re.compile(r"^Metadata/(filament|process|machine)_settings_\d+\.config$")
 GCODE_RE = re.compile(r"^Metadata/plate_\d+\.gcode$")
@@ -80,7 +80,7 @@ def open_source(path):
     s.app = m.group(1).decode("utf-8", "replace").strip() if m else ""
     am = re.match(r"^BambuStudio-(\d+\.\d+\.\d+\.\d+)$", s.app)
     if not am:
-        raise PatchRefused(["This file was saved by %r, not by Bambu Studio. Patch mode only accepts files saved by Bambu Studio 2.8.2, 2.9.1, 2.9.2 or a newer 2.x (Orca Slicer, PrusaSlicer and other programs are not supported). %s" % (s.app or "an unknown program", OPEN_IT)])
+        raise PatchRefused(["This file was saved by %r, not by Bambu Studio. Patch mode only accepts files saved by Bambu Studio %s or a newer 2.x (Orca Slicer, PrusaSlicer and other programs are not supported). %s" % (s.app or "an unknown program", _OLDEST, OPEN_IT)])
     raw_cfg = pkg.raw("Metadata/project_settings.config")
     if raw_cfg is None:
         raise PatchRefused(["project_settings.config is too large to read"])
@@ -95,21 +95,17 @@ def open_source(path):
     if app_v is None or cfg_v is None or app_v[:3] != cfg_v[:3]:
         raise PatchRefused(["The file says it was saved by %s but its project settings are version %s. %s" % (s.app, cfg["version"], OPEN_IT)])
     s.build = am.group(1)
-    s.newer = False
-    if app_v[:3] in ACCEPT:
-        s.tag = ACCEPT[app_v[:3]]
-    else:
-        newest = max(ACCEPT)
-        if app_v[0] == newest[0] and app_v[:3] > newest:
-            # 1.3.0 forward-compatible mode: a file from a newer 2.x is patched with the tables of the newest supported version
-            s.tag, s.newer = ACCEPT[newest], True
-            s.warnings.append("The file was saved by Studio %s, newer than the newest supported version. It is patched with the rules of %s. "
-                              "Settings that %s does not know are kept as they are and reported as warnings. A builder update may follow." % (
-                                  ".".join(str(x) for x in app_v), s.tag, s.tag))
-        else:
-            raise PatchRefused(["This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. %s" % (
-                ".".join(str(x) for x in app_v), ", ".join("%d.%d.%d" % k for k in sorted(ACCEPT)), OPEN_IT)])
-    if s.build not in SUPPORTED_BUILDS and not s.newer:
+    saved_by = ".".join(str(x) for x in app_v)
+    s.tag, kind = versions.file_choice(saved_by, STUDIO_VERSIONS)
+    if kind in (None, "older"):
+        # the diff lists of an older file need that Studio's own presets, and only the bundled version's are here
+        raise PatchRefused(["This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)])
+    if kind == "newer":
+        # forward-compatible mode: a file from a newer 2.x is patched with the tables of the newest supported version
+        s.warnings.append("The file was saved by Studio %s, newer than the newest supported version. It is patched with the rules of %s. "
+                          "Settings that %s does not know are kept as they are and reported as warnings. A builder update may follow." % (
+                              saved_by, s.tag, s.tag))
+    elif kind == "build":
         s.warnings.append("The file was saved by Studio build %s; the tables of build %s are used. Studio may treat a setting that the other build does not know differently." % (s.build, s.tag))
     nz = cfg.get("nozzle_diameter")
     if not isinstance(nz, list) or len(nz) != 1:

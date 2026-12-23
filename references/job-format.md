@@ -7,8 +7,8 @@ problem with its key name, and builds nothing until the file is clean.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `studio` | no | `"auto"` (default: the Studio installed on this computer, or the newest supported one if none is found), `"2.9.2"`, `"2.9.1"` or `"2.8.2"`. The full tag (`"2.9.2.62"`) also works. A pinned version always builds for that version. With `"auto"` and a Studio that is newer than the newest supported version, the file is built for the newest supported version with a warning in the console and the summary file (Studio opens an older 2.x project with all its settings). A newer MAJOR version (3.x) gets a stronger warning, and `--slice-check` runs by itself when the Studio program is found. An installed Studio older than the oldest supported version is an error, unless the job pins a supported version. A Studio between two supported versions builds for the nearest one below it, with a warning. |
-| `strict_version` | no | `true` keeps the old hard stop: with `"auto"`, any installed Studio that is not a supported version exactly is an error. The `--strict-version` flag does the same. Default `false`. |
+| `studio` | no | `"auto"` (default) or `"2.9.2"` (the full tag `"2.9.2.62"` also works). The builder has the tables of one Studio version, 2.9.2, and always builds for it. With `"auto"` it looks at the Studio installed on this computer: a newer or an older one gives a warning in the console and the summary file, not a stop. Studio opens an older 2.x project with all its settings; an older Studio may leave out settings it does not know. A newer MAJOR version (3.x) gets a stronger warning, and `--slice-check` runs by itself when the Studio program is found. A pin to another version (`"2.9.1"`, `"2.8.2"`) builds for 2.9.2 with a warning. `strict_version = true` turns each of these warnings into an error. |
+| `strict_version` | no | `true` keeps the old hard stop: with `"auto"`, any installed Studio that is not a supported version exactly is an error, and so is a pin to another version. The `--strict-version` flag does the same. Default `false`. |
 | `output` | no | Output file name. `--out` on the command line wins. |
 | `title` | no | Project title shown by Studio. |
 | `printer` | yes | Printer preset, e.g. `"Bambu Lab P1S 0.4 nozzle"`. |
@@ -99,7 +99,7 @@ purge = { "1>2" = 450, "2>1" = 300 }
 
 - Pairs you do not list keep the same values as `purge = "auto"`.
 - Both slots must exist, and N must differ from M.
-- The value must be 0 or more, and at most the manual limit of the job's Studio version: 900 mm3 for 2.8.2 and 2.9.1, 2000 mm3 for 2.9.2.
+- The value must be 0 or more, and at most 2000 mm3 (Studio's own limit for a manual value).
   Studio 2.9.2 raised the limit for hand-typed values. Its own auto calculation still stops at 900 mm3.
 - The builder refuses a bad entry and names the pair, the value and the limit.
 - The builder writes the values in `flush_volumes_matrix`: row = from slot, column = to slot. Studio needs no extra flag. It keeps the
@@ -360,7 +360,7 @@ presets). See [multicolor.md](multicolor.md).
 
 - A key in your `[settings]` always wins over the recipe. Per-object and per-part settings are not touched.
 - The recipe values go through the same checks as your own settings.
-- A recipe is refused when Studio (the version of the job) lacks one of its keys, or does not accept one of its values. The message names the key and the Studio version it needs.
+- A recipe is refused when Studio (the version of the job) lacks one of its keys, or does not accept one of its values. The message names the key.
 - An unknown name is refused, and the message lists the recipes.
 - Two recipes in a list that set one key to two values are refused. Set that key in `[settings]` to choose.
 - A value that equals the preset's value is not a change, so it is not in `different_settings_to_system`. It is still in the project settings.
@@ -368,7 +368,7 @@ presets). See [multicolor.md](multicolor.md).
 
 ### `visible-face`
 
-Best look on faces people see. Needs Studio 2.9.1 or newer (`sub_top_surface_pattern` and the spiral ironing pattern are new in 2.9.1).
+Best look on faces people see.
 
 | Key | Value | Why |
 |---|---|---|
@@ -468,7 +468,7 @@ they are warnings in the summary and the file is kept. E6 stops every job.
 | E4 | The interface slot also prints a part | build | `Obj1: the support interface filament 2 (PETG) also prints the part. Choose a support_interface_filament the part does not use.` |
 | E5 | A (body, interface) or (body, base) pair that is not on the list above; the reason when the pair is refused | build | `Shelf: Support for PLA (filament 2) as the support interface under PETG (filament 1) is not on the builder's P1S list. Support for PLA is for PLA only.` |
 | E6 | Every job: 2 or more used filaments on a plate of a one-nozzle printer, and one is soft TPU (`filament_type` TPU: 95A, 90A, 85A, Generic TPU; TPU for AMS is `TPU-AMS`) | build | `filament 1 is soft TPU (filament_type TPU) and the plate prints with 2 filaments (1, 2): the AMS cannot feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool.` |
-| E9 | A recipe key the job's Studio does not have or accept | load | `recipe NAME sets KEY, which Studio 2.8.2 does not have. It needs Studio 2.9.1 or newer.` |
+| E9 | A recipe key the job's Studio does not have or accept | load | `recipe NAME sets KEY, which Studio 2.9.2.62 does not have. The recipe cannot be used.` |
 | E10 | An other support filament (a support filament that is not a Bambu one, for example Generic HIPS) in a pair: not on the list (through E5) | build | `Obj1: other support filament (filament 2) as the support interface under PLA (filament 1) is not on the builder's P1S list.` |
 | E11 | `nozzle_material` is not `"hardened_steel"` or `"stainless_steel"` | load | `'brass' is not a nozzle material. Use "hardened_steel" or "stainless_steel".` |
 | E13 | `support-tpu` with a used filament that is not soft TPU | load | `support-tpu is for soft TPU (filament_type TPU) only, and slot 2 is PLA. Use support-tree for other materials.` |
@@ -575,7 +575,7 @@ Any other unknown name fails with the three closest real names.
 
 - The bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer` (whole degrees, 0 to 120). A filament with 0 does not support the plate, and the builder refuses it.
 - With this plate type, `bed_temp` and `bed_temp_first_layer` set those two keys. You can also write the keys under `[filament.settings]`. Either way the value is a changed setting in the file.
-- Patch mode: `plate_type = "3D Effect Plate"` (top level or in a `[[plate]]`) works on a file from Studio 2.9.2. It is refused on a file from 2.8.2 or 2.9.1. The 0 check for the used filaments applies as for the other plates.
+- Patch mode: `plate_type = "3D Effect Plate"` (top level or in a `[[plate]]`) works on a file from Studio 2.9.2 or newer. The 0 check for the used filaments applies as for the other plates.
 
 See `examples/effect_plate.toml`.
 

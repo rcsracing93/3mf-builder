@@ -78,7 +78,7 @@ filament = 3
 
 def build_single(name, version):
     out = os.path.join(tmp, name + ".3mf")
-    package.build(load_job(os.path.join(H, "jobs", "four_color_%s.toml" % ("282" if version == "2.8.2" else "291"))), out)
+    package.build(load_job(os.path.join(H, "jobs", "four_color_282.toml")), out)
     return out
 
 
@@ -168,7 +168,7 @@ def by_slot(cfg, key, i, w=2):
 
 # ---- bases ---------------------------------------------------------------------------------------------------------------------
 B = {}
-for v in ("2.8.2", "2.9.1", "2.9.2"):
+for v in ("2.9.2",):
     B["split " + v] = build("multi" + v.replace(".", ""), v)
     B["single " + v] = build_single("single" + v.replace(".", ""), v)
     B["nonsplit " + v] = to_nonsplit(B["single " + v], os.path.join(tmp, "ns" + v.replace(".", "") + ".3mf"))
@@ -223,9 +223,9 @@ for form, base in B.items():
     except Exception as e:                                           # noqa: BLE001
         check("[%s] combined patch runs" % form, False, "%s: %s" % (type(e).__name__, e))
 
-BASE = B["split 2.8.2"]
-BASE291 = B["split 2.9.1"]
-CUBE = B["single 2.8.2"]
+BASE = B["split 2.9.2"]
+BASE291 = BASE
+CUBE = B["single 2.9.2"]
 
 # ---- process swap and keep_changes -----------------------------------------------------------------------------------------------------------
 i0 = cfg_of(BASE)
@@ -262,8 +262,8 @@ check("filament swap with keep_changes: other values of slot 2 are the new prese
 
 # purge row and column
 n = 4
-i4 = cfg_of(B["single 2.8.2"])
-r = run_job(B["single 2.8.2"], '[[filament]]\nslot = 3\ncolor = "#00FF00"\n', "flush3")
+i4 = cfg_of(B["single 2.9.2"])
+r = run_job(B["single 2.9.2"], '[[filament]]\nslot = 3\ncolor = "#00FF00"\n', "flush3")
 o = cfg_of(r.path)
 M0, M1 = i4["flush_volumes_matrix"], o["flush_volumes_matrix"]
 changed = {(j // n, j % n) for j in range(n * n) if M0[j] != M1[j]}
@@ -275,7 +275,7 @@ def edited_row(c):
     m = c["flush_volumes_matrix"]
     m[2 * n + 0] = "777"
     c["flush_volumes_matrix"] = m
-edited = cfg_edit(B["single 2.8.2"], "flush_edit", edited_row)
+edited = cfg_edit(B["single 2.9.2"], "flush_edit", edited_row)
 r = run_job(edited, '[[filament]]\nslot = 3\ncolor = "#00FF00"\n', "flush3e")
 o = cfg_of(r.path)
 check("colour change on a purge row the designer edited: matrix kept, warning says so", o["flush_volumes_matrix"] == cfg_of(edited)["flush_volumes_matrix"] and any("purge volumes in the file differ" in w for w in r.warnings), r.warnings)
@@ -308,8 +308,8 @@ check("filament_colour_type 1 with a single colour (as in real Studio saves) is 
 # ---- plate type: project, per plate, bed temperature 0 -------------------------------------------------------------------------------------------------
 r = run_job(BASE, 'plate_type = "High Temp Plate"\n', "pt1")
 check("plate type, project: curr_bed_type set", cfg_of(r.path)["curr_bed_type"] == "High Temp Plate")
-msg = refused(BASE, 'plate_type = "Engineering Plate"\n', "pt1b")
-check("plate type the filaments cannot use (PLA on the Engineering Plate, bed temperature 0): refused, names slot and key", msg and "eng_plate_temp" in msg and "slot 1" in msg, msg)
+msg = refused(cfg_edit(BASE, "noeng", lambda c: c.__setitem__("eng_plate_temp", ["0"] * len(c["eng_plate_temp"]))), 'plate_type = "Engineering Plate"\n', "pt1b")
+check("plate type the filaments cannot use (bed temperature 0 on the Engineering Plate): refused, names slot and key", msg and "eng_plate_temp" in msg and "slot 1" in msg, msg)
 # the README row: the old filament (PLA, 0) cannot use the plate, only the new one can; the check must read the patched config
 PETG_CF = "Bambu PETG-CF @BBL X1C 0.4 nozzle"
 one = os.path.join(tmp, "one.3mf")
@@ -452,10 +452,13 @@ for label, base, body, want in cases:
     check("   no output file left behind (%s)" % label, not os.path.exists(os.path.join(tmp, "ref.3mf")) and not os.path.exists(os.path.join(tmp, "ref.3mf.part")))
 
 # the input files
-orca = head_edit(BASE, "orca", lambda d: d.replace(b"BambuStudio-02.08.02.61", b"OrcaSlicer-02.01.00.00"))
+orca = head_edit(BASE, "orca", lambda d: d.replace(b"BambuStudio-02.09.02.62", b"OrcaSlicer-02.01.00.00"))
 check("refused: Orca Slicer file", "not by Bambu Studio" in (refused(orca, ok_body) or "") and "save it in Bambu Studio 2.9.2 first" in (refused(orca, ok_body) or ""))
-v27 = rewrite(BASE, os.path.join(tmp, "v27.3mf"), lambda n, d: d.replace(b"BambuStudio-02.08.02.61", b"BambuStudio-02.07.00.50") if n == M3 else (d.replace(b'"version": "02.08.02.61"', b'"version": "02.07.00.50"') if n == PS else d))
-check("refused: Studio 2.7", "2.7.0.50. Patch mode accepts 2.8.2" in (refused(v27, ok_body) or ""), refused(v27, ok_body))
+for sv in ("282", "291"):
+    m_ = refused(os.path.join(H, "data", "four-color-autocalc-%s.3mf" % sv), ok_body)
+    check("refused: a real %s save (its presets are not here), says to save it in Studio 2.9.2 first" % sv, m_ and "accepts 2.9.2" in m_ and "save it" in m_, m_)
+v27 = rewrite(BASE, os.path.join(tmp, "v27.3mf"), lambda n, d: d.replace(b"BambuStudio-02.09.02.62", b"BambuStudio-02.07.00.50") if n == M3 else (d.replace(b'"version": "02.09.02.62"', b'"version": "02.07.00.50"') if n == PS else d))
+check("refused: Studio 2.7", "2.7.0.50. Patch mode accepts" in (refused(v27, ok_body) or ""), refused(v27, ok_body))
 mism = cfg_edit(BASE, "vmism", lambda c: c.__setitem__("version", "02.09.01.70"))
 check("refused: Application and project_settings version disagree", "project settings are version" in (refused(mism, ok_body) or ""))
 multi = cfg_edit(BASE, "twonoz", lambda c: c.__setitem__("nozzle_diameter", ["0.4", "0.4"]))
@@ -470,7 +473,7 @@ check("refused: a filament preset swap when the file stores a filament preset (t
 check("   a colour change is still fine with an embedded preset", run_job(emb, '[[filament]]\nslot = 2\ncolor = "#445566"\n', "emb2").path)
 broken = cfg_edit(BASE, "broken", lambda c: c.pop("printer_settings_id"))
 check("refused: an input that does not validate (default mode errors)", "does not validate" in (refused(broken, ok_body) or ""))
-twice = build("twice", "2.8.2")
+twice = build("twice", "2.9.2")
 dupname = rewrite(twice, os.path.join(tmp, "dupname.3mf"), lambda n, d: d.replace(b'key="name" value="Cap"', b'key="name" value="Cube"') if n == MS else d)
 check("ambiguous object name: refused, says to add plate", "matches 2 objects" in (refused(dupname, '[[object]]\nname = "Cube"\n[object.settings]\nwall_loops = 3\n') or "") and "plate = N" in (refused(dupname, '[[object]]\nname = "Cube"\n[object.settings]\nwall_loops = 3\n') or ""))
 check("   the same name with plate = 2 picks one", run_job(dupname, '[[object]]\nname = "Cube"\nplate = 2\n[object.settings]\nwall_loops = 3\n', "dn").path)
@@ -660,7 +663,7 @@ check("D9: without the edits the used slots are unchanged (Cap uses slot 3)", u1
 # ---- nit: two objects with the same name on the same plate -------------------------------------------------------------------------------
 dup = os.path.join(tmp, "dup.toml")
 open(dup, "w").write(
-                 'studio = "2.8.2"\noutput = "dup.3mf"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.16mm Optimal @BBL X1C"\n[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#111111"\n'
+                 'studio = "2.9.2"\noutput = "dup.3mf"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.16mm Optimal @BBL X1C"\n[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#111111"\n'
                      '[[object]]\nname = "Twin"\n[[object.part]]\nname = "A"\nmesh = "%s/cube20.stl"\nfilament = 1\n[[object]]\nname = "Twin"\n[[object.part]]\nname = "A"\nmesh = "%s/cube20.stl"\nfilament = 1\n' % (MESH, MESH))
 package.build(load_job(dup), os.path.join(tmp, "dup.3mf"))
 m = refused(os.path.join(tmp, "dup.3mf"), '[[object]]\nname = "Twin"\nplate = 1\n[object.settings]\nsparse_infill_density = "40%"\n', "dupref")

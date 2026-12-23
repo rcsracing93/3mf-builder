@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builder and validator agree on every vendored filament of the H2C, H2D, H2D Pro, H3C and P3C (1.5.3 P7, Fable code review
-item 3). For Studio 2.8.2, 2.9.1 and 2.9.2, every machine preset of those printers and every filament preset that names it
+item 3). Every machine preset of those printers and every filament preset that names it
 (compatible_printers): the builder builds a one-cube job or refuses it for the filament's extruder variants; a built file has no
 R6 or R7 error in the validator (strict); for a refused filament the validator gets the file the builder would have written
 (the printer's PLA file with that filament's variants, filament_self_index and per-variant lists) and finds R7.
@@ -38,7 +38,7 @@ if len(sys.argv) < 2:
 
 CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
 tmp = tempfile.mkdtemp(prefix="variantsweep.")
-TAGS = {"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}
+TAGS = {"2.9.2": "2.9.2.62"}
 MODEL = re.compile(r"^Bambu Lab %s \d\.\d nozzle$" % re.escape(sys.argv[1]))
 _n = [0]
 

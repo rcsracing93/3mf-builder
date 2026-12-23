@@ -2,7 +2,7 @@
 """Real-slicer test: build every example job, slice it in a real Bambu Studio, grade the result.
 
 Usage:
-  python3 tests/studio_slice.py --studio-dir DIR --version 2.8.2 [--jobs examples/*.toml]
+  python3 tests/studio_slice.py --studio-dir DIR --version 2.9.2 [--jobs examples/*.toml]
                                 [--report report.json] [--other-studio-dir DIR2 --other-version 2.9.1]
 
 DIR is an extracted AppImage (the folder that holds bin/bambu-studio) or any folder with bin/bambu-studio.
@@ -373,7 +373,7 @@ def main():
     ap.add_argument("--other-studio-dir")
     ap.add_argument("--other-version")
     ap.add_argument("--jobs", nargs="*")
-    ap.add_argument("--build-version", help="build every job for this Studio version (2.8.2, 2.9.1 or 2.9.2) instead of the job's own")
+    ap.add_argument("--build-version", help="build every job for this Studio version (2.9.2) instead of the job's own")
     ap.add_argument("--report")
     ap.add_argument("--work")
     a = ap.parse_args()
@@ -392,7 +392,7 @@ def main():
     bad = [r for r in rep.rows if not r["ok"]]
     print("\n%d checks, %d failed" % (len(rep.rows), len(bad)))
     if a.report:
-        json.dump({"studio": a.version, "build": a.build_version or "job default (2.8.2)", "rows": rep.rows}, open(a.report, "w"), indent=1)
+        json.dump({"studio": a.version, "build": a.build_version or "job default (2.9.2)", "rows": rep.rows}, open(a.report, "w"), indent=1)
     return 1 if bad else 0
 
 

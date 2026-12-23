@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Calibration ledger ([[filament]] spool = "name"): every value becomes a changed filament setting, the summary names them, job settings win,
-lookup rule (job key, calibration.toml next to the job, environment variable), clear errors, build + strict validation on 2.8.2, 2.9.1, 2.9.2.
+lookup rule (job key, calibration.toml next to the job, environment variable), clear errors, build + strict validation.
 Run: python3 -I tests/test_ledger.py"""
 import json, os, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -76,7 +76,7 @@ def cfg_of(path_3mf):
 EXPECT = {"filament_flow_ratio": "0.96", "pressure_advance": "0.04", "filament_max_volumetric_speed": "17.5", "nozzle_temperature": "212",
           "nozzle_temperature_initial_layer": "217", "textured_plate_temp": "57", "textured_plate_temp_initial_layer": "62",
           "enable_pressure_advance": "1"}
-for studio in ("2.8.2", "2.9.1", "2.9.2"):
+for studio in ("2.9.2",):
     p = job(fil(), studio=studio)
     j = load_job(p)
     out = os.path.join(tmp, "led_%s.3mf" % studio)

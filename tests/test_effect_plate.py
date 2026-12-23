@@ -6,7 +6,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, "..", "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
 from bambu3mf import package, patch, patch_job, validate  # noqa: E402
-from bambu3mf.job import load_job, JobError  # noqa: E402
+from bambu3mf.job import load_job  # noqa: E402
 from bambu3mf.patch_job import PatchRefused  # noqa: E402
 
 fails = []
@@ -14,7 +14,6 @@ measured = 0
 tmp = tempfile.mkdtemp()
 EX = os.path.join(H, "..", "examples")
 MESH = os.path.join(EX, "data", "cube20.stl")
-OLD = ("2.8.2", "2.9.1")
 
 
 def check(name, cond, extra=""):
@@ -98,22 +97,7 @@ o2b = build("2.9.2")
 d2b = (cfg_of(o2b).get("different_settings_to_system") or ["", "", ""])[1].split(";")
 check("2 no bed setting: the preset value 55 is not a changed setting", cfg_of(o2b).get("effect_plate_temp") == ["55"] and "effect_plate_temp" not in d2b, d2b)
 
-# ---- 3. the builder refuses the plate on older Studio versions -----------------------------------------------------------------------
-for v in OLD:
-    p = write("old%s.toml" % v, job_text(v))
-    try:
-        load_job(p)
-        msg = None
-    except JobError as e:
-        msg = "; ".join(e.problems)
-    check("3 builder %s: refused with 'needs Studio 2.9.2 or newer'" % v, bool(msg) and "needs Studio 2.9.2 or newer" in msg, msg)
-
 # ---- 4. patch mode --------------------------------------------------------------------------------------------------------------------
-for v in OLD:
-    base = build(v)
-    for label, body in (("top level", 'plate_type = "3D Effect Plate"\n'), ("[[plate]]", '[[plate]]\nid = 1\nplate_type = "3D Effect Plate"\n')):
-        res, err = patch_run(base, body)
-        check("4 patch on a %s file, %s: refused with 'needs Studio 2.9.2 or newer'" % (v, label), res is None and err and "needs Studio 2.9.2 or newer" in err, err)
 base = build("2.9.2", plate='plate_type = "Cool Plate"')
 check("4 base 2.9.2 file is on the Cool Plate", cfg_of(base).get("curr_bed_type") == "Cool Plate", cfg_of(base).get("curr_bed_type"))
 res, err = patch_run(base, 'plate_type = "3D Effect Plate"\n')

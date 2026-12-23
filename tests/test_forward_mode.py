@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """1.3.0 forward-compatible mode: a new Studio release never stops a build before the builder is updated.
-The installed Studio is faked (no Studio needed): same as supported, newer 2.x, newer major, older, between two supported versions,
+The installed Studio is faked (no Studio needed): same as supported, newer 2.x, newer major, older,
 --strict-version and strict_version = true, and a pinned version. Also patch mode and the validator on a file saved by a newer 2.x
 with unknown keys (made from the sanitized real 2.9.1 save in tests/data, never a private file).
 Run: python3 -I tests/test_forward_mode.py"""
@@ -27,7 +27,7 @@ def check(name, cond, extra=""):
 tmp = tempfile.mkdtemp()
 MESH = os.path.join(H, "..", "examples", "data", "slab1.stl")
 NEWEST = STUDIO_VERSIONS[-1]
-OLDEST = STUDIO_VERSIONS[0]
+OLDER = "2.9.1.70"
 NEWER_2X = "2.%d.0.10" % (int(NEWEST.split(".")[1]) + 1)          # always newer than the newest supported 2.x
 NEWER_3X = "3.0.0.1"
 
@@ -72,8 +72,6 @@ def run_cli(args):
 S = STUDIO_VERSIONS
 c = versions.choose("auto", NEWEST, S)
 check("A1 installed = newest supported: builds for it, no warning", c.version == NEWEST and c.warning is None and c.mode == "exact")
-c = versions.choose("auto", OLDEST, S)
-check("A2 installed = oldest supported: builds for it, no warning", c.version == OLDEST and c.warning is None)
 c = versions.choose("auto", NEWER_2X, S)
 check("A3 newer 2.x: builds for the newest supported, with the forward warning", c.version == NEWEST and c.mode == "newer"
       and "Built for Studio %s. Your Studio is %s. Studio opens this as an older project and keeps all settings. A builder update may follow." % (NEWEST, NEWER_2X) == c.warning, c.warning)
@@ -81,14 +79,12 @@ check("A4 newer 2.x: no automatic slice check", c.auto_slice_check is False)
 c = versions.choose("auto", NEWER_3X, S)
 check("A5 newer major: builds for the newest supported with a stronger warning and an automatic slice check",
       c.version == NEWEST and c.mode == "newer-major" and c.auto_slice_check and "newer MAJOR" in c.warning and "geometry only" in c.warning, c.warning)
-try:
-    versions.choose("auto", "2.7.0.1", S); msg = None
-except versions.VersionError as e:
-    msg = str(e)
-check("A6 older than supported: clear error that names the oldest version and the pin", msg and "older than the oldest supported" in msg and OLDEST in msg and "studio =" in msg, msg)
-c = versions.choose(OLDEST, "2.7.0.1", S)
-check("A7 older installed but the job pins a supported version: builds", c.version == OLDEST and c.mode == "pinned")
-for det in (NEWER_2X, NEWER_3X):
+c = versions.choose("auto", OLDER, S)
+check("A6 older: builds for the bundled version, with a warning that names both", c.version == NEWEST and c.mode == "older"
+      and c.warning.startswith("Built for Studio %s. Your Studio is %s, which is older." % (NEWEST, OLDER)), c.warning)
+c = versions.choose(NEWEST, OLDER, S)
+check("A7 older installed but the job pins the bundled version: builds, no warning", c.version == NEWEST and c.mode == "pinned" and not c.warning)
+for det in (NEWER_2X, NEWER_3X, OLDER):
     try:
         versions.choose("auto", det, S, strict=True); msg = None
     except versions.VersionError as e:
@@ -98,12 +94,6 @@ c = versions.choose(NEWEST, NEWER_3X, S, strict=True)
 check("A9 strict mode with a pinned version still builds", c.version == NEWEST)
 c = versions.choose("auto", None, S)
 check("A10 no Studio found: newest supported, a note and no warning", c.version == NEWEST and c.note and c.warning is None)
-if len(S) >= 2:
-    a, b = versions.vtuple(S[0]), versions.vtuple(S[1])
-    between = "%d.%d.%d.%d" % (a[0], a[1], a[2], a[3] + 1)
-    if versions.vtuple(between) < b:
-        c = versions.choose("auto", between, S)
-        check("A11 between two supported versions: the nearest one below, with a warning", c.version == S[0] and c.mode == "between" and c.warning, c.warning)
 c = versions.choose("auto", "2.9.x-beta", S)
 check("A15 version text that does not parse: newest supported, with a warning that quotes the text",
       c.version == NEWEST and c.mode == "unreadable" and c.warning == "Could not read the installed Studio version (2.9.x-beta). Built for Studio %s." % NEWEST, c.warning)
@@ -115,6 +105,9 @@ check("A16 version text that does not parse, strict mode: hard stop", msg and ms
 check("A12 file_choice: newer 2.x file uses the newest tables", versions.file_choice(NEWER_2X, S) == (NEWEST, "newer"))
 check("A13 file_choice: newer major file gets no tables", versions.file_choice(NEWER_3X, S) == (None, None))
 check("A14 file_choice: another build of a supported version", versions.file_choice(NEWEST.rsplit(".", 1)[0] + ".1", S) == (NEWEST, "build"))
+
+check("A17 file_choice: an older 2.x file uses the bundled tables, from 2.8.2 on",
+      versions.file_choice(OLDER, S) == (NEWEST, "older") and versions.file_choice("2.8.2.61", S) == (NEWEST, "older") and versions.file_choice("2.8.1.99", S) == (None, None))
 
 # ---- B. load_job with a faked installed Studio -------------------------------------------------------------------------------
 with fake_studio(NEWER_2X):
@@ -131,19 +124,30 @@ with fake_studio(NEWER_2X):
     except jobmod.JobError as e:
         msg = "; ".join(e.problems)
     check("B4 strict_version argument (the --strict-version flag): hard stop", msg and "Installed Bambu Studio is" in msg, msg)
-    j = jobmod.load_job(job_file('studio = "%s"' % ".".join(OLDEST.split(".")[:3])))
-    check("B5 pinned version builds for the pin, no warning", j.studio == OLDEST and not any("Built for Studio" in w for w in j.warnings))
+    j = jobmod.load_job(job_file('studio = "%s"' % ".".join(NEWEST.split(".")[:3])))
+    check("B5 pinned version builds for the pin, no warning", j.studio == NEWEST and not any("Built for Studio" in w for w in j.warnings))
     try:
         jobmod.load_job(job_file('strict_version = "yes"')); msg = None
     except jobmod.JobError as e:
         msg = "; ".join(e.problems)
     check("B6 strict_version must be a boolean", msg and "strict_version" in msg, msg)
-with fake_studio("2.7.0.1"):
-    try:
-        jobmod.load_job(job_file()); msg = None
-    except jobmod.JobError as e:
-        msg = "; ".join(e.problems)
-    check("B7 older installed Studio: clear error", msg and "older than the oldest supported" in msg, msg)
+with fake_studio(OLDER):
+    j = jobmod.load_job(job_file())
+    check("B7 older installed Studio: builds, with the warning", j.studio == NEWEST and any("which is older" in w for w in j.warnings), j.warnings)
+j = jobmod.load_job(job_file('studio = "2.8.2"'))
+check("B8 a pin to a version that is not bundled: builds for the bundled version and says so",
+      j.studio == NEWEST and any('studio = "2.8.2"' in w and NEWEST in w for w in j.warnings), j.warnings)
+with fake_studio(OLDER):
+    j = jobmod.load_job(job_file('studio = "2.9.1"'))
+    check("B8 the same pin with an older Studio installed: the older-Studio warning is there too", any("which is older" in w for w in j.warnings), j.warnings)
+with fake_studio(NEWER_3X):
+    j = jobmod.load_job(job_file('studio = "2.9.1"'))
+    check("B8 the same pin with a newer MAJOR Studio: its warning and the slice check", j.auto_slice_check and any("newer MAJOR" in w for w in j.warnings), j.warnings)
+try:
+    jobmod.load_job(job_file('studio = "2.8.2"'), strict_version=True); msg = None
+except jobmod.JobError as e:
+    msg = "; ".join(e.problems)
+check("B9 the same pin with strict_version: hard stop", msg and "is not supported" in msg, msg)
 
 # ---- C. the command line ------------------------------------------------------------------------------------------------------
 jp = job_file()

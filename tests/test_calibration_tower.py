@@ -16,7 +16,7 @@ def check(name, cond, extra=""):
     print(("ok   " if cond else "FAIL ") + name + ((" - " + str(extra)[:300]) if (extra and not cond) else ""))
     if not cond: fails.append(name)
 
-HEAD = '''studio = "2.8.2"
+HEAD = '''studio = "2.9.2"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"
 [[filament]]
@@ -209,7 +209,7 @@ s_b = package.build(load_job(job_from('shape = "calibration"\n')), os.path.join(
 check("same job, same bytes", open(os.path.join(tmp, "a.3mf"), "rb").read() == open(os.path.join(tmp, "b.3mf"), "rb").read())
 
 # a tower taller than the printer is refused with the printer volume in the message
-e = errors('shape = "calibration"\nstart = 300\nend = 160\nstep = 10\n', HEAD)      # 15 bands = 150 mm: fits the P1S
+e = errors('shape = "calibration"\nstart = 310\nend = 170\nstep = 10\n', HEAD)      # 15 bands = 150 mm: fits the P1S
 check("15 bands still fit a P1S", e == "", e)
 
 print("%d failed" % len(fails) if fails else "all ok")

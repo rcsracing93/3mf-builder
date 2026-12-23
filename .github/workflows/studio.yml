@@ -9,12 +9,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: "2.8.2"
-            tag: v02.08.02.61
-            asset: BambuStudio_ubuntu24.04-v02.08.02.61-20260820225108.AppImage
           - version: "2.9.1"
             tag: v02.09.01.70
             asset: BambuStudio_ubu24-v02.09.01.70-20261103183404.AppImage
+            build: "2.9.2"              # the builder version a file for this Studio is built for (default: version)
           - version: "2.9.2"
             tag: v02.09.02.62
             asset: BambuStudio_ubu24-v02.09.02.62-20261124164959.AppImage
@@ -22,7 +20,7 @@ jobs:
             tag: v02.09.02.65
             asset: BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage
             slice_only: true
-            build: "2.9.2"              # the builder version a file for this Studio is built for (default: version)
+            build: "2.9.2"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,17 +63,6 @@ jobs:
       - name: Round trip through three Studio saves (G1-G4)
         if: ${{ !matrix.slice_only }}
         run: python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root
-      - name: Same examples, files built for 2.9.1 (only meaningful in Studio 2.9.1)
-        if: matrix.version == '2.9.1'
-        run: |
-          python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version 2.9.1 --build-version 2.9.1 --report slice-report-built-291.json
-          python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root --build-version 2.9.1
-      - name: Same examples, files built for 2.9.2, and files built for 2.9.1 opened as older projects (Studio 2.9.2)
-        if: matrix.version == '2.9.2'
-        run: |
-          python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version 2.9.2 --build-version 2.9.2 --report slice-report-built-292.json
-          python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root --build-version 2.9.2
-          python3 tests/studio_slice.py --studio-dir studio/squashfs-root --version 2.9.2 --build-version 2.9.1 --report slice-report-built-291.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
