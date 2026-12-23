@@ -75,8 +75,8 @@ Slot: Direct Drive Standard
 Next: Max Volumetric Speed, only for fast prints or big nozzles: Calibration tab > Max Volumetric Speed.
 ```
 
-`--high-flow` reads the values for the high-flow nozzle. The command reads that one preset file and never the printer. Use the preset by
-name in a job. The older calibration ledger (`spool = "name"`) is deprecated.
+`--high-flow` reads the values for the high-flow nozzle. Of your own presets the command reads only the one you name, and it never
+reads the printer. Other settings that the preset changed are listed by name ("Other changed keys"). Use the preset by name in a job. The older calibration ledger (`spool = "name"`) is deprecated.
 
 Built for Bambu Studio **2.8.2**, **2.9.1** and **2.9.2**. The builder picks the one installed on your computer, or the newest if none is found. A newer Studio release does not stop it: the file is built for the newest supported version with a warning, and Studio opens it with all settings. Not made by or affiliated with Bambu Lab.
 

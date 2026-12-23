@@ -6,6 +6,8 @@ Run: python3 -I tests/test_validate_memory.py"""
 import os, random, subprocess, sys, tempfile, zipfile, json
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, "..", "scripts"))
+sys.path.insert(0, H)
+import pool  # noqa: E402
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
 from bambu3mf import package  # noqa: E402
 from bambu3mf.job import load_job  # noqa: E402
@@ -80,8 +82,8 @@ base_rss, _r, err = run_child(SMALL)
 check("base run (a small file) measured", base_rss is not None, err)
 BIGP, unpacked = with_big_mesh(os.path.join(tmp, "big.3mf"), 1_260_000)
 # Peak RSS is noisy on macOS (the allocator; 39 to 52 MB for the same run on macOS (Apple silicon)). Noise only adds memory, so the lowest of three
-# runs is the measurement. The limit is not changed.
-runs = [run_child(BIGP) for _ in range(3)]
+# runs is the measurement. The limit is not changed. Each child measures only itself, so the three run at the same time.
+runs = pool.run(run_child, [BIGP] * 3, min(3, os.cpu_count() or 1))
 rss, rules, err = min(runs, key=lambda r: r[0] if r[0] is not None else float("inf"))
 delta = (rss or 0) - (base_rss or 0)
 print("unpacked mesh entry %.1f MB, peak RSS %.1f MB (lowest of %s MB), base %.1f MB, delta %.1f MB" % (

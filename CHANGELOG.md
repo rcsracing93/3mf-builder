@@ -8,8 +8,8 @@ old code.
 ### Added
 - `--calib-status "<preset>"`: shows which calibration values (nozzle temperature, flow ratio, max volumetric speed, retraction) one of your
   own Studio filament presets changed against its system parent, and the next calibration step. `--high-flow` reads the values for the
-  high-flow nozzle, `--printer` also checks that the preset is made for that printer. The Flow Dynamics K is stored on the printer, so it
-  is never shown.
+  high-flow nozzle, `--printer` also checks that the preset is made for that printer. Other settings the preset changed are listed by
+  name. The Flow Dynamics K is stored on the printer, so it is never shown.
 - The calibration tower summary says what to do with the result (two lines, on the console and in the summary file).
 
 ### Deprecated
@@ -18,7 +18,7 @@ old code.
 
 ### Removed
 - The calibration prints: `[calibration]` with `type = "flow"`, `"pa"`, `"mvs"` or `"tolerance"`, and their four examples. A job with
-  `[calibration]` now stops with one error that names Bambu Studio's Calibration menu. The temperature tower stays
+  `[calibration]` now stops with one error that names Bambu Studio's Calibration tab. The temperature tower stays
   (`[temperature_tower]`, also with `shape = "calibration"`).
 - `--orca-lint`.
 - The developer tools `scripts/gen_version_diff.py` and `scripts/check_options_vs_project.py`.

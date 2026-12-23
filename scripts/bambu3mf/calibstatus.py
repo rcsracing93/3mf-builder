@@ -1,7 +1,7 @@
 """--calib-status "<preset>": which calibration values a user filament preset changed against its system parent, and the next step.
 
-Reads the one user preset file (userpresets.read) and the bundled system presets, nothing else. The flow dynamics K is stored on the
-printer, so it is never read or guessed. The Studio user id is masked in everything that is printed.
+Of your own presets it reads only the one you name (userpresets.read). It also reads the system presets and the installed Studio's version.
+The flow dynamics K is stored on the printer, so it is never read or guessed. The Studio user id is masked in everything that is printed.
 """
 import difflib
 import os
@@ -39,6 +39,14 @@ def _same(a, b):
         return float(a) == float(b)
     except (TypeError, ValueError):                      # "nil" or no value
         return a == b
+
+
+def _same_all(a, b):
+    """The same value in every slot; a 1-value array holds for every slot."""
+    a, b = (v if isinstance(v, list) else [v] for v in (a, b))
+    n = max(len(a), len(b))
+    a, b = (v * n if len(v) == 1 else v for v in (a, b))
+    return len(a) == len(b) and all(map(_same, a, b))
 
 
 def _show(v):
@@ -107,6 +115,13 @@ def run(name, printer=None, user_presets=None, high_flow=False):
     for key in ("pressure_advance", "enable_pressure_advance"):
         if key in raw:
             print("  %s: set in the preset, but Studio ignores it on Bambu printers." % key)
+    table = {key for _label, key in ROWS} | {"filament_settings_id"}        # the last one is the preset's own name
+    other = sorted(k for k in raw if k in cfg and k not in table and not _same_all(cfg[k], parent.get(k, ps.defaults.get(k))))
+    if other:
+        print("  Other changed keys: " + ", ".join(other))
+    unknown = [k for k in meta["dropped"] if k not in table]
+    if user and unknown:
+        print("  Not filament settings of Studio %s, not compared: %s" % (ps.version, ", ".join(unknown)))
     print("")
     if not user:
         print("Next: this is a system preset; save your own in Studio first.")

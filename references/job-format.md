@@ -26,7 +26,7 @@ Base templates (names starting with `fdm_`) are not selectable presets and are r
 
 ### Your own Studio presets (user presets)
 
-`process` and a filament `preset` may name one of your own saved Studio presets in place of a system preset. The builder reads that one preset file from your Bambu Studio data folder when it runs (macOS `~/Library/Application Support/BambuStudio`, Windows `%APPDATA%\BambuStudio`, Linux `~/.config/BambuStudio`; the file is `user/<id>/filament/<name>.json` or `user/<id>/process/<name>.json`). Nothing else in that folder is read, and a job that names only system presets never opens it.
+`process` and a filament `preset` may name one of your own saved Studio presets in place of a system preset. The builder reads that one preset file from your Bambu Studio data folder when it runs (macOS `~/Library/Application Support/BambuStudio`, Windows `%APPDATA%\BambuStudio`, Linux `~/.config/BambuStudio`; the file is `user/<id>/filament/<name>.json` or `user/<id>/process/<name>.json`). None of your other presets is read, and a job that names only system presets reads none of your presets.
 
 - Where to look: `--user-presets DIR`, else the `BAMBU_STUDIO_USER_DIR` variable, else the data folder above. DIR may be the data folder, its `user` folder or one id folder. A missing folder or file is an error that says where it looked.
 - The preset needs a parent: it must have been saved from a Bambu system preset. A preset made from scratch (empty `inherits`) is refused in this version. A printer (machine) user preset is not supported; name the system printer.

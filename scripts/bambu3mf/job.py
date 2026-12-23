@@ -648,7 +648,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         chk.err("[[object]] #%d.rotate" % o3[0],"rotate cannot be used with [temperature_tower]: the tower steps are z values of the upright model. "
                 "Remove rotate, or turn the model in your CAD tool")
     if "calibration" in raw:
-        chk.errors.append("[calibration] was removed in 2.0. Use Bambu Studio: Calibration menu (flow rate, flow dynamics, max flowrate). "
+        chk.errors.append("[calibration] was removed in 2.0. Use Bambu Studio: Calibration tab (Flow Dynamics, Flow Rate, Max Volumetric Speed). "
                           "The builder still makes the temperature tower: [temperature_tower] shape = \"calibration\".")
         objs = []
     elif calib:

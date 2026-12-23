@@ -4,8 +4,8 @@ item 3). For Studio 2.8.2, 2.9.1 and 2.9.2, every machine preset of those printe
 (compatible_printers): the builder builds a one-cube job or refuses it for the filament's extruder variants; a built file has no
 R6 or R7 error in the validator (strict); for a refused filament the validator gets the file the builder would have written
 (the printer's PLA file with that filament's variants, filament_self_index and per-variant lists) and finds R7.
-Run: python3 -I tests/test_variant_sweep.py"""
-import json, os, re, shutil, sys, tempfile, zipfile
+Run: python3 -I tests/test_variant_sweep.py [MODEL]   without a MODEL, each printer model runs in its own process, at most 4 at a time."""
+import json, os, re, shutil, subprocess, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -20,10 +20,26 @@ def check(name, cond, extra=""):
     print(("ok   " if cond else "FAIL ") + name + ((" - " + str(extra)[:300]) if (extra and not cond) else ""))
     if not cond: fails.append(name)
 
+MODELS = ("H2C", "H2D", "H2D Pro", "H3C", "P3C")
+if len(sys.argv) < 2:
+    sys.path.insert(0, H)
+    import pool
+    def shard(m):
+        return subprocess.run([sys.executable, "-I", os.path.join(H, "stub_run.py"), os.path.abspath(__file__), m], capture_output=True, text=True)
+    total = 0
+    for m, r in zip(MODELS, pool.run(shard, MODELS, min(4, os.cpu_count() or 1))):
+        print(r.stdout, end="")
+        n = re.search(r"(?m)^COUNT (\d+)$", r.stdout)
+        check("%s: its process finished and passed" % m, r.returncode == 0 and n, r.stderr[-300:])
+        total += int(n.group(1)) if n else 0
+    check("every printer-tag pair has filaments (%d checked)" % total, total > 1000, total)
+    print("%d failed" % len(fails) if fails else "all ok")
+    sys.exit(1 if fails else 0)
+
 CUBE = os.path.join(ROOT, "examples", "data", "cube20.stl")
 tmp = tempfile.mkdtemp(prefix="variantsweep.")
 TAGS = {"2.8.2": "2.8.2.61", "2.9.1": "2.9.1.70", "2.9.2": "2.9.2.62"}
-MODEL = re.compile(r"^Bambu Lab (H2C|H2D|H2D Pro|H3C|P3C) \d\.\d nozzle$")
+MODEL = re.compile(r"^Bambu Lab %s \d\.\d nozzle$" % re.escape(sys.argv[1]))
 _n = [0]
 
 
@@ -96,7 +112,7 @@ for studio, tag in sorted(TAGS.items()):
                 if not ref_out or not [x for x in validate(as_if(ref_out, fv), "strict").errors if x.rule == "R7"]:
                     bad.append("%s: refused (%s), the validator finds no R7 in that file" % (f, e[:100]))
         check("Studio %s, %s: %d filaments, builder and validator agree" % (studio, printer, len(names)), not bad, bad[:3])
-check("every printer-tag pair has filaments (%d checked)" % total, total > 1000, total)
+print("COUNT %d" % total)
 
 shutil.rmtree(tmp, ignore_errors=True)
 for f in fails:

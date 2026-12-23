@@ -76,6 +76,15 @@ put("Calib All", nozzle_temperature=["215", "215"], filament_flow_ratio=["0.965"
 nl = next_line(run("Calib All")[1])
 check("all done: only retraction and VFA for a visible problem", "Retraction" in nl and "VFA" in nl, nl)
 
+# ---- 2b. changed keys outside the table ----------------------------------------------------------------------------------
+put("Calib Other", filament_flow_ratio=["0.965", "0.985"], filament_settings_id=["Calib Other"], textured_plate_temp=["66"], fan_min_speed=["35"],
+    filament_type=["PLA"], filament_notes=[""], zz_newer_studio_key=["1"])
+rc, out, err = run("Calib Other")
+check("a key this Studio's tables do not know is named, not hidden", "Not filament settings of Studio 2.9.2.62, not compared: zz_newer_studio_key" in [l.strip() for l in out.splitlines()], out)
+check("other changed keys: named, sorted; not the table's keys, not the preset's own name, not a same value",
+      rc == 0 and "Other changed keys: fan_min_speed, textured_plate_temp" in [l.strip() for l in out.splitlines()], (rc, out, err))
+check("no other changed keys: no line", "Other changed keys" not in run("Calib Changed")[1])
+
 # ---- 3. no inherits ---------------------------------------------------------------------------------------------------
 put("Calib Scratch", inherits="", filament_flow_ratio=["0.9"])
 rc, out, err = run("Calib Scratch")

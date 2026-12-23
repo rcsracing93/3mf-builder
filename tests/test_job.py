@@ -99,7 +99,7 @@ class JobTests(unittest.TestCase):
         with self.assertRaises(JobError) as cm:
             load_job(p)
         self.assertEqual(cm.exception.problems, [
-            '[calibration] was removed in 2.0. Use Bambu Studio: Calibration menu (flow rate, flow dynamics, max flowrate). '
+            '[calibration] was removed in 2.0. Use Bambu Studio: Calibration tab (Flow Dynamics, Flow Rate, Max Volumetric Speed). '
             'The builder still makes the temperature tower: [temperature_tower] shape = "calibration".'])
 
     def test_custom_layer_gcode_is_written(self):
