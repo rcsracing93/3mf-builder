@@ -9,11 +9,11 @@ import os
 import tempfile
 
 from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, validate, versions
-from .job import _Check, _settings_table
-from .package import _value, gs
+from .job import PLATE_KEY, _Check, _settings_table
+from .package import _value, check_output, gs, replace_output
 from .patch_job import PatchRefused
 from .patch_read import dump_config, open_source
-from .profiles import ProfileSet
+from .profiles import MODEL_PART_ONLY, OBJECT_ONLY, ProfileSet
 
 SLICED_NOTE = ("The input was sliced. Its G-code (%d plate(s)), the G-code checksums, the plate entries of slice_info.config and the G-code links in "
                "model_settings.config are removed, so the output is an unsliced project. Slice it again in Studio.")
@@ -64,6 +64,9 @@ def build_request(job, src, ps):
         for k in sorted(patch_cfg.FILAMENT_DEV_OPTIONS & set(out)) if src.partial else ():
             chk.err("%s.%s" % (where, k), "its place in the list is known only from the presets of the Studio that saved the file.")
             del out[k]
+        for k in {"layer_height", "initial_layer_print_height"} & set(out):
+            if float(out[k]) <= 0:
+                chk.err("%s.%s" % (where, k), "must be more than 0")
         return {k: v for k, v in out.items() if older_ok("%s.%s" % (where, k), k, v)}
 
     if src.partial:
@@ -78,7 +81,8 @@ def build_request(job, src, ps):
             chk.err("plate_type", _bad_plate(job.plate_type, ps))
         elif older_ok("plate_type", "curr_bed_type", job.plate_type):
             req.plate_type = job.plate_type
-    ptype = req.plate_type or src.cfg.get("curr_bed_type")
+    own = {p["id"]: p["plate_type"] for p in job.plates}
+    kinds = {i: own.get(i) or req.plate_type or pl["meta"].get("bed_type") or src.cfg.get("curr_bed_type") for i, pl in enumerate(src.ms["plates"], 1)}
     req.settings = settings(job.settings, ("print",), by, ps.version, "[settings]", chk,
                                    "[settings] (process settings only; filament settings go under [[filament]] settings)")
     n0 = n
@@ -117,17 +121,6 @@ def build_request(job, src, ps):
         if k in req.settings and not 0 <= int(req.settings[k]) <= n:
             chk.err("[settings].%s" % k, "filament slots are 0 (auto) to %d" % n)
     added = {a["slot"] for a in adds}
-    for f in job.filaments:
-        slot, w = f["slot"], f["where"]
-        if slot is None or f["remove"] or (slot > n0 and slot not in added):
-            continue
-        st = settings(f["settings"], ("filament",), by, ps.version, w + ".settings", chk,
-                             "[filament.settings] (filament settings only)", ptype) if f["settings"] else {}
-        if slot in added:
-            if st:
-                req.slots[slot - 1] = {"preset": None, "color": None, "settings": st, "keep": False}
-        else:
-            req.slots[slot - 1] = {"preset": f["preset"], "color": f["color"], "settings": st, "keep": f["keep"]}
     # ---- model_settings: objects, parts, plates --------------------------------------------------
     ms = src.ms
     objs = {o["id"]: o for o in ms["objects"]}
@@ -193,6 +186,13 @@ def build_request(job, src, ps):
                 p = pm[0]
                 pst = settings(pe["settings"], ("print",), by, ps.version, pe["where"] + ".settings", chk, "[object.part.settings] (process settings only)")
                 for k in sorted(pst):
+                    kw = "%s.settings.%s" % (pe["where"], k)
+                    if k in patch_cfg.SLOT_RANGE_KEYS and not 0 <= int(pst[k]) <= n:
+                        chk.err(kw, "filament slots are 0 (auto) to %d" % n)
+                    elif k in OBJECT_ONLY:
+                        chk.err(kw, "%s is an object setting: Studio reads it per object, not per part. Set it in [object.settings] or [settings]" % k)
+                    elif k in MODEL_PART_ONLY and p["subtype"] != "normal_part":
+                        chk.err(kw, "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, p["subtype"]))
                     add(("part", o["id"], p["id"]), k, _value(by, k, pst[k]))
                 if pe["filament"] is not None:
                     if not 1 <= pe["filament"] <= n:
@@ -201,6 +201,24 @@ def build_request(job, src, ps):
                         chk.err(pe["where"] + ".filament", "part %r (%s) has no filament in the file, so it cannot be given one" % (pe["name"], p["subtype"]))
                     else:
                         add(("part", o["id"], p["id"]), "extruder", str(pe["filament"]))
+    # ---- filament settings: after the objects, because bed_temp means the plate that prints with the slot
+    for f in job.filaments:
+        slot, w = f["slot"], f["where"]
+        if slot is None or f["remove"] or (slot > n0 and slot not in added):
+            continue
+        types = {t for i, t in kinds.items() if slot - 1 in _used_slots(src, edits, i)} or {req.plate_type or src.cfg.get("curr_bed_type")}
+        for k in ("bed_temp", "bed_temp_first_layer"):
+            if len(types) > 1 and k in f["settings"]:
+                chk.err("%s.settings.%s" % (w, k), "slot %d prints on plates of different types (%s). Use the real key of each: %s" % (
+                    slot, ", ".join(sorted(map(str, types))), ", ".join(PLATE_KEY[t] + k[8:].replace("_first", "_initial") for t in sorted(map(str, types)) if t in PLATE_KEY)))
+        tbl = {k: v for k, v in f["settings"].items() if len(types) == 1 or k not in ("bed_temp", "bed_temp_first_layer")}
+        st = settings(tbl, ("filament",), by, ps.version, w + ".settings", chk,
+                             "[filament.settings] (filament settings only)", min(map(str, types))) if tbl else {}
+        if slot in added:
+            if st:
+                req.slots[slot - 1] = {"preset": None, "color": None, "settings": st, "keep": False}
+        else:
+            req.slots[slot - 1] = {"preset": f["preset"], "color": f["color"], "settings": st, "keep": f["keep"]}
     plate_types = {}
     for pj in job.plates:
         if pj["id"] is None:
@@ -298,6 +316,7 @@ def run(job, out_path=None, log=None):
         out = job.output if os.path.isabs(job.output) else os.path.join(os.path.dirname(job.path), job.output)
     if _same_file(job.patch, out):
         raise PatchRefused(["output is the same file as the input. Patch mode always writes a new file: give another name in output (or --out)."])
+    check_output(out, [job.path])
     say("reading %s" % os.path.basename(job.patch))
     src = open_source(job.patch)
     say("validating the input ...")
@@ -486,7 +505,7 @@ def run(job, out_path=None, log=None):
         _rm(tmp)
         raise PatchRefused(["The patched file failed its own checks, so nothing was written. Failed: " + " | ".join(
             "%s%s" % (n_, (" (" + d + ")") if d else "") for n_, _ok, d in ck.failed())])
-    os.replace(tmp, out)
+    replace_output(tmp, out)
     r = PatchResult()
     r.path, r.source, r.tag, r.build = out, os.path.basename(job.patch), src.tag, src.build
     r.cfg, r.old_cfg = cfg, src.cfg

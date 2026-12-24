@@ -163,10 +163,10 @@ def apply_config(src, ps, req):
     swapped = req.swapped()
     if req.reset and ((req.process and req.keep_process) or any(s.get("keep") for s in req.slots.values())):
         raise PatchRefused(["reset_to_preset and keep_changes cannot be used together (one drops the designer's changes, the other keeps them)."])
-    if src.embedded and (req.process or swapped or req.settings or any(s["settings"] for s in req.slots.values())):
+    if src.embedded and (req.process or swapped or req.settings or req.reset or any(s["settings"] for s in req.slots.values())):
         kinds = sorted({os.path.basename(e).split("_settings")[0] for e in src.embedded})
         hit = (req.process and "process" in kinds) or (swapped and "filament" in kinds) or (req.settings and "process" in kinds) or \
-              (any(s["settings"] for s in req.slots.values()) and "filament" in kinds) or (req.reset and ("process" in kinds or "filament" in kinds))
+              (any(s["settings"] for s in req.slots.values()) and "filament" in kinds) or (req.reset and ("process" in kinds and ctx.old_diff[0] or "filament" in kinds and any(ctx.old_diff[1:n + 1])))
         if hit:
             raise PatchRefused(["This file stores %s preset(s) inside it (%s). A change to a preset or to settings of that kind would leave the stored copy out of date. Patch mode does not handle that in this version." % (
                 "/".join(kinds), ", ".join(src.embedded))])
@@ -240,6 +240,9 @@ def apply_config(src, ps, req):
             if idx == 0 and req.process:
                 continue
             if idx > 0 and (idx - 1) in swapped:
+                continue
+            if idx in skipped:                              # sysc holds a stand-in preset's values there
+                res.warnings.append("%s: not reset, its preset was made from scratch (it has no parent preset to go back to)" % ctx.entry_label(idx))
                 continue
             gone = []
             for k in sorted(ctx.old_diff[idx]):

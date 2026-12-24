@@ -140,6 +140,18 @@ def lint(job, cfg, objs, res):
                 and not any(r in SUPPORT["recipes"] for r in getattr(job, "recipes", []))):
             out.append("lint: top support gap 0 with tree support: Studio prints tree hybrid, not organic.")
 
+    # Rule 9. A layer height of the job outside what the printer preset gives for the nozzle (min_layer_height, max_layer_height; Slicing.cpp
+    # min/max_layer_height_from_nozzle, as for height ranges), and a first layer higher than the nozzle is wide. A preset's own value is not judged.
+    from .ranges import layer_limits
+    lo, hi = layer_limits(cfg)
+    nozzle = _num(_one(cfg.get("nozzle_diameter")))
+    for where, st in [("", job.settings)] + [("object %s: " % o["name"], o["settings"]) for o in job.objects]:
+        lh, first = _num(st.get("layer_height")), _num(st.get("initial_layer_print_height"))
+        if lh is not None and not lo - 1e-9 <= lh <= hi + 1e-9:
+            out.append("lint: %slayer_height = %g mm is outside %g to %g mm, the limits of this printer and nozzle. It can print badly or not at all." % (where, lh, lo, hi))
+        if first is not None and nozzle and first > nozzle + 1e-9:
+            out.append("lint: %sinitial_layer_print_height = %g mm is more than the nozzle diameter (%g mm). It can print badly or not at all." % (where, first, nozzle))
+
     # Rule 8. Abrasive filament without a stated hardened nozzle (DECISIONS 121: a warning in every job, never a stop).
     # Fields: required_nozzle_HRC (PrintConfig.cpp), or a filament_type ending in -CF / -GF (ABS-GF and ASA-CF have HRC 3 in the presets).
     # No preset holds the nozzle, so the job key nozzle_material states it (support_recipes.json "abrasive").

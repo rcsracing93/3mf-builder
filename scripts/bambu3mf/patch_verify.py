@@ -309,6 +309,7 @@ def _slots(ck, src, zo, plan, ps):
                 ck.add("added slot(s): the preset's values can be rebuilt", False, str(e)[:200])
                 return
         compared = 0
+        plain = not plan.req.reset and not any(i < n_old and (s["preset"] or s["settings"]) for i, s in plan.req.slots.items())   # else _config checks the old slots
         for k, o in by.items():
             if k in skip or o["preset"] != "filament" or not o["vector"] or k not in old or k not in new:
                 continue
@@ -323,7 +324,8 @@ def _slots(ck, src, zo, plan, ps):
             if want is None:
                 continue
             compared += 1
-            if new[k][len(old[k]):] != want or new[k][:len(old[k])] != old[k]:
+            cut = len(new[k]) - len(want)
+            if new[k][cut:] != want or (plain and new[k][:cut] != old[k]):
                 bad.append(k)
         for a_i, a in enumerate(plan.req.adds):
             i = a["slot"] - 1
@@ -331,10 +333,11 @@ def _slots(ck, src, zo, plan, ps):
                 if len(new.get(k, [])) <= i or new[k][i] != want:
                     bad.append(k)
         ck.add("added slot(s): every list holds the preset's values for the new slot (rebuilt from the preset, %d lists)" % compared, not bad and compared > 0, ", ".join(sorted(set(bad))[:5]))
-        n_cells = [(r, c) for r in range(n) for c in range(n) if r >= n_old or c >= n_old]
+        fresh = set(range(n_old, n)) | set(plan.flush_slots)          # the new slots, and the old ones with another color or preset
+        n_cells = [(r, c) for r in range(n) for c in range(n) if r in fresh or c in fresh]
         m, m0 = new.get("flush_volumes_matrix"), old.get("flush_volumes_matrix")
         if isinstance(m0, list) and len(m0) == n_old * n_old:
-            keep = isinstance(m, list) and len(m) == n * n and all(m[r * n + c] == m0[r * n_old + c] for r in range(n_old) for c in range(n_old))
+            keep = isinstance(m, list) and len(m) == n * n and all(m[r * n + c] == m0[r * n_old + c] for r in range(n_old) for c in range(n_old) if r not in fresh and c not in fresh)
             auto, why = None, ""
             try:                                                    # Studio's automatic values, worked out from the OUTPUT's own colours and presets
                 import os

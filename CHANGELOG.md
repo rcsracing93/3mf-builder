@@ -37,6 +37,21 @@
 - No false "no part uses this slot" for a slot that only a height range or a `*_filament` setting uses.
 - Clear messages: a number that is not a whole number names its key, a control character in a name is refused, and a wrong printer or filament name
   gets suggestions for the right printer ("P1S", "X1C" and the like work as a hint).
+- The builder never writes over the job file, a mesh or the ledger. A job next to a mesh `x.3mf`, itself named `x.toml`, replaced the mesh.
+- `examples/temperature_tower.toml` and the text about `first_z` were one block off: the block on the plate printed at the preset's temperature.
+- A percent sign on a setting in mm was dropped: `layer_height = "50%"` became 50 mm. It is refused, as are `nan`, `inf` and true/false for a number.
+- `pause = false` made a pause. A temperature that is not whole, two at one height, empty G-code and a tower without steps are refused.
+- New warning: a layer height outside the limits of the printer and nozzle. A layer height of 0 is refused.
+- `--list` says when the printer name does not exist, refuses an unknown option, and can stand after the other options. A second file name on the
+  command line is refused.
+- Patch mode: `reset_to_preset` gave a filament or process made from scratch the values of another preset; a sliced file without models became an
+  empty project; a project newer than the installed Studio was patched with the older presets (now with the bundled ones, and a warning);
+  `bed_temp` changed the wrong plate type when the plates have their own; a part took a slot that does not exist, and settings that only an object
+  or a normal part can have; `reset_to_preset` left a preset stored in the file out of date. A new slot works together with changes of old slots.
+- Windows and Linux (tested with fake folders and code pages, not on those systems): names outside the console's code page, job files with a byte
+  order mark or in UTF-16, an output file that is open in Studio, a backslash in a path, the privacy cleaner, damaged Studio files, empty
+  `APPDATA` and `XDG_CONFIG_HOME`, the Flatpak data folder, and an AppImage of another program taken for Studio.
+- The privacy scan finds `D:/...`, `/media/...` and `/run/...` paths too.
 - README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
 - Validator: no false R3 warning about the AMS drying settings when one filament of the file is a preset made from scratch.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.

@@ -98,10 +98,13 @@ def open_source(path):
     saved_by = ".".join(str(x) for x in app_v)
     s.tag, kind = versions.file_choice(saved_by, STUDIO_VERSIONS)
     s.older = app_v[:3] if kind == "older" else None            # (x, y, z) of an older Studio
-    have = studio_detect.version_of(profiles.source().path) if s.older else None
+    have = studio_detect.version_of(profiles.source().path)
     way = "This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)
     if kind is None:
         raise PatchRefused([way])
+    if have and not s.older and _vtuple(have)[:3] < _vtuple(s.tag)[:3]:
+        # older presets have other values: a change could be missing from the list of changed settings, and Studio would undo it
+        s.warnings.append("The presets of this computer are from Studio %s, older than the file (%s). The bundled presets (%s) are used for this patch." % (have, saved_by, profiles.use_bundled().version))
     s.partial = None                                            # an older file without its Studio's presets: the way that stays (text)
     if s.older and (_vtuple(have) or ())[:3] != s.older:
         # the diff lists need that Studio's own presets, never others: only single settings can change, and the file's own list grows by them
@@ -145,6 +148,8 @@ def open_source(path):
     why = [f.msg for f in scratch.errors + rep.errors]
     if ms is None or why:
         raise PatchRefused(["model_settings.config cannot be read: %s" % ("; ".join(why) or "it is not valid XML")])
+    if s.sliced and not ms["objects"]:
+        raise PatchRefused(["The file holds G-code but no model: it is an exported sliced plate, not a project. Patch the project file it was sliced from (in Studio: File, Save Project)."])
     s.ms = ms
     s.nplates = max(len(ms["plates"]), 1)
     s.n = len(fc)

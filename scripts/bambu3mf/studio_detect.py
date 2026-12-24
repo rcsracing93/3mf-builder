@@ -16,6 +16,7 @@ import os
 import plistlib
 import re
 import sys
+from xml.parsers.expat import ExpatError
 
 _VER = re.compile(r"(\d{2})\.(\d{2})\.(\d{2})\.(\d{2})")
 
@@ -31,7 +32,9 @@ def from_plist(path):
     try:
         with open(path, "rb") as f:
             d = plistlib.load(f)
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except (OSError, ValueError, ExpatError, RecursionError, plistlib.InvalidFileException):
+        return None
+    if not isinstance(d, dict):
         return None
     for key in ("CFBundleShortVersionString", "CFBundleVersion"):
         v = _dotted(str(d.get(key, "")))
@@ -42,12 +45,12 @@ def from_plist(path):
 
 def from_conf(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             d = json.JSONDecoder().raw_decode(f.read().lstrip())[0]     # Studio can write a checksum line after the JSON
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
-    app = d.get("app", {}) if isinstance(d, dict) else {}
-    return _dotted(str(app.get("version", "")))
+    app = d.get("app") if isinstance(d, dict) else None
+    return _dotted(str(app.get("version", ""))) if isinstance(app, dict) else None
 
 
 def data_dirs():
@@ -55,9 +58,10 @@ def data_dirs():
     if sys.platform == "darwin":
         yield os.path.join(home, "Library", "Application Support", "BambuStudio")
     elif sys.platform.startswith("win"):
-        yield os.path.join(os.environ.get("APPDATA", os.path.join(home, "AppData", "Roaming")), "BambuStudio")
+        yield os.path.join(os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming"), "BambuStudio")
     else:
-        yield os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(home, ".config")), "BambuStudio")
+        yield os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "BambuStudio")
+        yield os.path.join(home, ".var", "app", "com.bambulab.BambuStudio", "config", "BambuStudio")      # Flatpak; tested with a fake folder only
 
 
 def detect():
@@ -108,7 +112,7 @@ def _exe_in(path):
                  os.path.join(path, "bambu-studio.exe"), os.path.join(path, "bambu-studio"), os.path.join(path, "BambuStudio")]
     for c in cands:
         if os.path.isfile(c) and os.access(c, os.X_OK) or (os.path.isfile(c) and c.lower().endswith(".exe")):
-            return c
+            return os.path.abspath(c)
     return None
 
 
@@ -122,7 +126,9 @@ def default_places():
     places = [os.path.join(home, "Applications"), "/opt/BambuStudio", "/opt/bambu-studio", os.path.join(home, "BambuStudio")]
     found = []
     for d in places:
-        found += glob.glob(os.path.join(d, "*.AppImage")) + glob.glob(os.path.join(d, "squashfs-root"))
+        images = [p for p in glob.glob(os.path.join(glob.escape(d), "*.AppImage")) if "bambu" in os.path.basename(p).lower()]
+        found += sorted(images, key=lambda p: (_dotted(os.path.basename(p)) is not None, _VER.findall(os.path.basename(p)), p), reverse=True)      # newest first
+        found += glob.glob(os.path.join(d, "squashfs-root"))
         found.append(d)
     return found
 
@@ -292,11 +298,11 @@ def slice_details(exe, f3mf, timeout=900):
         except (OSError, subprocess.TimeoutExpired) as e:
             return False, "Studio could not be run: %s" % e, []
         try:
-            with open(os.path.join(out, "result.json")) as fh:
+            with open(os.path.join(out, "result.json"), encoding="utf-8", errors="replace") as fh:
                 res = json.load(fh)
         except (OSError, ValueError):
             res = None
-        gcodes = sorted(glob.glob(os.path.join(out, "plate_*.gcode")))
+        gcodes = sorted(glob.glob(os.path.join(glob.escape(out), "plate_*.gcode")))
         plates = []
         for gpath in gcodes:
             m = re.search(r"plate_(\d+)\.gcode$", gpath)

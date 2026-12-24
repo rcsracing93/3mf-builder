@@ -30,7 +30,8 @@ def source(override=None):
     env = os.environ.get(ENV_VAR)
     if env:
         return os.path.expanduser(env), ENV_VAR
-    for d in studio_detect.data_dirs():
+    dirs = list(studio_detect.data_dirs())
+    for d in [d for d in dirs if os.path.isdir(d)] + dirs:
         return d, "the Bambu Studio data folder of this computer"
     return None, "no Studio data folder"
 

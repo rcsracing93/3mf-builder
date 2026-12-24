@@ -71,7 +71,7 @@ for plat, env, want in (
         os.environ.clear(); os.environ.update(real_env)
     paths = [p for p, _l in got]
     check("%s: the Studio data folder comes first, then the installed app" % plat, paths and paths[0] == want[0] and want[1] in paths, paths)
-    check("%s: each place has its name" % plat, got and got[0][1] == "the Studio data folder" and {l for _p, l in got[1:]} == {"the installed Studio app"}, got)
+    check("%s: each place has its name" % plat, got and all(l == ("the Studio data folder" if os.path.basename(p) == "system" else "the installed Studio app") for p, l in got), got)
 
 # ---- the order --------------------------------------------------------------------------------------------------------------
 DATA, APP, GIVEN = (make(os.path.join(tmp, n), v, w) for n, v, w in (("data", "02.09.00.95", "5"), ("app", "02.09.00.91", "6"), ("given", "02.08.00.10", "7")))

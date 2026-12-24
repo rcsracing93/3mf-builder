@@ -6,7 +6,7 @@ Patch mode never changes geometry: a mesh, a position or a copy count in the job
 """
 import os
 
-from .job import JobError, PLATE_KEY, _Check, _closest, read_raw
+from .job import JobError, PLATE_KEY, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
 
 TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
@@ -19,7 +19,7 @@ PART_KEYS = {"name", "filament", "settings"}
 GEOMETRY_KEYS = {"mesh", "position", "copies", "instances", "units", "type", "rotate"}
 PLATE_JOB_KEYS = {"id", "plate_type"}
 LAYER_KEYS = {"plate", "z", "temperature", "pause", "gcode"}
-TOWER_KEYS = {"start", "step", "step_height", "first_z", "steps", "plate"}
+TOWER_KEYS = {"shape", "start", "step", "step_height", "first_z", "steps", "plate"}
 
 
 class PatchRefused(JobError):
@@ -80,12 +80,14 @@ def load_patch_job(path):
     if not isinstance(pf, str) or not pf.strip():
         chk.err("patch", "must be the file name of the 3MF to patch")
     else:
+        _no_control(pf, "patch", chk, True)
         full = pf if os.path.isabs(pf) else os.path.normpath(os.path.join(base, pf))
         if not os.path.isfile(full):
             chk.err("patch", "file not found: %s" % full)
         job.patch = full
     out = raw.get("output") or os.path.splitext(os.path.basename(path))[0] + ".3mf"
     job.output = str(out)
+    _no_control(job.output, "output", chk, True)
     job.process = raw.get("process")
     if job.process is not None and (not isinstance(job.process, str) or not job.process):
         chk.err("process", "must be a process preset name")
@@ -235,8 +237,8 @@ def load_patch_job(path):
 
     # ---- layer g-code ------------------------------------------------------------------------
     job.layer_gcode = []
-    for i, g in enumerate(raw.get("layer_gcode", []) or [], 1):
-        w = "[[layer_gcode]] #%d" % i
+    for i, g in enumerate(tables(raw, "layer_gcode", chk), 1):
+        w, before = "[[layer_gcode]] #%d" % i, len(chk.errors)
         if not isinstance(g, dict) or "z" not in g:
             chk.err(w, "needs z (mm)")
             continue
@@ -247,10 +249,9 @@ def load_patch_job(path):
         if len(kinds) != 1:
             chk.err(w, "give exactly one of temperature, pause or gcode")
             continue
-        try:
-            job.layer_gcode.append({"plate": int(g.get("plate", 1)), "z": float(g["z"]), "kind": kinds[0], "value": g[kinds[0]]})
-        except (TypeError, ValueError):
-            chk.err(w, "plate and z must be numbers")
+        one = {"plate": _number(g, "plate", w, chk), "z": _number(g, "z", w, chk, 0.0, False), "kind": kinds[0], "value": layer_value(g, kinds[0], w, chk)}
+        if len(chk.errors) == before:
+            job.layer_gcode.append(one)
     tw = raw.get("temperature_tower")
     if tw is not None:
         w = "[temperature_tower]"
@@ -261,16 +262,12 @@ def load_patch_job(path):
             for k in tw:
                 if k not in TOWER_KEYS:
                     chk.err("%s.%s" % (w, k), "unknown key")
-            if miss:
+            if tw.get("shape", "custom") != "custom":
+                chk.err(w + ".shape", "%r. Patch mode changes the temperature of a model that is in the project: leave shape out" % (tw["shape"],))
+            elif miss:
                 chk.err(w, "missing: %s" % ", ".join(miss))
             else:
-                try:
-                    for n in range(int(tw["steps"])):
-                        job.layer_gcode.append({"plate": int(tw.get("plate", 1)),
-                                                "z": round(float(tw["first_z"]) + n * float(tw["step_height"]), 4),
-                                                "kind": "temperature", "value": int(tw["start"]) + n * int(tw["step"]), "tower": True})
-                except (TypeError, ValueError):
-                    chk.err(w, "start, step, step_height, first_z and steps must be numbers")
+                job.layer_gcode += tower_steps(tw, w, chk)
     seen_z = set()
     for g in job.layer_gcode:
         key = (g["plate"], round(g["z"], 4))

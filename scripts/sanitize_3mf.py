@@ -19,14 +19,18 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bambu3mf import privacy                                    # noqa: E402
+from bambu3mf import privacy, safe_console                      # noqa: E402
 
 KEEP_META = {"Application", "BambuStudio:3mfVersion"}
 THUMB = re.compile(r"^Metadata/(plate_\d+(_small)?|plate_no_light_\d+|top_\d+|pick_\d+)\.png$")
 
 
 def sanitize(src, dst):
-    zin = zipfile.ZipFile(src)
+    with zipfile.ZipFile(src) as zin:
+        return _sanitize(zin, dst)
+
+
+def _sanitize(zin, dst):
     out = []
     found = []
     for info in zin.infolist():
@@ -76,6 +80,7 @@ def sanitize(src, dst):
                     cfg[k] = ""
             data = (json.dumps(cfg, indent=4, ensure_ascii=False) + "\n").encode("utf-8")
         out.append((name, data))
+    zin.close()                                      # dst may be the same file: Windows cannot replace an open one
     tmp = dst + ".part"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zo:
         for name, data in out:
@@ -92,9 +97,15 @@ def sanitize(src, dst):
 
 
 def main(argv):
-    if len(argv) < 2:
+    safe_console()
+    argv = [a for a in argv if a != "--report"]              # the report is always printed
+    if len(argv) != 2 or argv[0].startswith("--") or argv[1].startswith("--"):
         print(__doc__.strip()); return 2
-    found, left = sanitize(argv[0], argv[1])
+    try:
+        found, left = sanitize(argv[0], argv[1])
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+        print("NOT written. %s cannot be cleaned: %s" % (argv[0], e), file=sys.stderr)
+        return 2
     for f in found:
         print("  " + f)
     if left:

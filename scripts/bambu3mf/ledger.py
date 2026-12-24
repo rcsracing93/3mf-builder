@@ -60,7 +60,7 @@ def load_ledger(path):
     fname = os.path.basename(path)
     try:
         with open(path, "rb") as fh:
-            raw = tomllib.loads(fh.read().decode("utf-8"))
+            raw = tomllib.loads(fh.read().decode("utf-8-sig"))
     except Exception as e:
         raise LedgerError("%s could not be read: %s" % (fname, e))
     probs = []

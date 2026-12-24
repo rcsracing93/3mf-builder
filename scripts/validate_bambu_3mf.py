@@ -13,12 +13,13 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bambu3mf import profiles, validate    # noqa: E402
+from bambu3mf import profiles, safe_console, validate    # noqa: E402
 
 FLAGS = ("--json", "--privacy")
 
 
 def main(argv):
+    safe_console()
     if not argv or "-h" in argv or "--help" in argv:
         print(__doc__.strip()); return 2
     try:

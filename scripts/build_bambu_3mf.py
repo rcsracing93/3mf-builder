@@ -24,7 +24,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bambu3mf.job import load_job, JobError          # noqa: E402
-from bambu3mf import package, summary                # noqa: E402
+from bambu3mf import package, safe_console, summary  # noqa: E402
 from bambu3mf import patch, patch_job                # noqa: E402
 from bambu3mf import profiles                        # noqa: E402
 
@@ -45,8 +45,18 @@ def list_presets(argv):
         print("Usage: --list printer|process|filament [--printer NAME] [--match text]", file=sys.stderr)
         return 2
     printer, match = _opt(argv, "--printer"), _opt(argv, "--match")
+    rest = argv[1:]
+    for k in ("--printer", "--match"):
+        if k in rest:
+            i = rest.index(k)
+            rest = rest[:i] + rest[i + 2:]
+    if rest:
+        print("--list does not take %s (--help lists the options)" % rest[0], file=sys.stderr)
+        return 2
     try:
         ps = ProfileSet(STUDIO_VERSIONS[-1])
+        if printer:
+            ps.resolve("machine", printer)                 # a wrong name is an error with the closest names, not an empty list
         kind = kinds[argv[0]]
         if kind != "machine" and printer:
             names = ps.compatible(kind, printer)
@@ -107,11 +117,20 @@ def main_patch(job_path, out, do_check, studio_path, write_md):
             info = (ok, msg, plates)
             rc = 0 if ok else 1
     if write_md:
-        patch.write_summary_file(r, info)
+        _write_md(patch.write_summary_file, r, info)
     return rc
 
 
+def _write_md(write, *args):
+    """The summary file is an extra: when it cannot be written, the 3MF is still good."""
+    try:
+        write(*args)
+    except OSError as e:
+        print("warning: the summary file was not written: %s" % e, file=sys.stderr)
+
+
 def main(argv):
+    safe_console()
     if not argv or "-h" in argv or "--help" in argv:
         print(__doc__.strip())
         return 0 if argv else 2
@@ -120,8 +139,9 @@ def main(argv):
     except profiles.ProfileError as e:
         print(e, file=sys.stderr)
         return 2
-    if argv and argv[0] == "--list":
-        return list_presets(argv[1:])
+    if "--list" in argv:
+        i = argv.index("--list")
+        return list_presets(argv[i + 1:i + 2] + argv[:i] + argv[i + 2:])
     if "--calib-status" in argv:
         return calib_status(argv)
     do_check = "--slice-check" in argv
@@ -161,7 +181,13 @@ def main(argv):
     if unknown:
         print("unknown option %s (--help lists the options)" % unknown[0], file=sys.stderr)
         return 2
+    if len(argv) > 1:
+        print("one job file at a time; %s is left over. The name of the 3MF goes after --out" % argv[1], file=sys.stderr)
+        return 2
     if patch_job.is_patch_job(argv[0]):
+        for name, given in (("--strict-version", strict_version), ("--user-presets", user_presets)):
+            if given:
+                print("warning: %s has no effect on a job with patch = \"...\"" % name, file=sys.stderr)
         return main_patch(argv[0], out, do_check, studio_path, write_md)
     try:
         job = load_job(argv[0], user_presets=user_presets, strict_version=strict_version)
@@ -185,13 +211,13 @@ def main(argv):
             # newer major Studio: the slice check runs only when the program is found; a missing program is not an error
             print("slice check: not run (%s)" % how)
             if write_md:
-                summary.write_summary_file(job, s)
+                _write_md(summary.write_summary_file, job, s)
             return 0
         if auto_check:
             print("slice check: run automatically, because the installed Studio is a newer major version")
         if not exe:
             if write_md:
-                summary.write_summary_file(job, s)
+                _write_md(summary.write_summary_file, job, s)
             print("slice check: %s" % how, file=sys.stderr)
             return 1
         ok, msg, plates = studio_detect.slice_details(exe, s.path)
@@ -199,10 +225,10 @@ def main(argv):
         for ln in studio_detect.usage_lines(plates):
             print(ln)
         if write_md:
-            summary.write_summary_file(job, s, (ok, msg, plates))
+            _write_md(summary.write_summary_file, job, s, (ok, msg, plates))
         return 0 if ok else 1
     if write_md:
-        summary.write_summary_file(job, s)
+        _write_md(summary.write_summary_file, job, s)
     return 0
 
 

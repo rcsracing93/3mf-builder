@@ -743,6 +743,24 @@ class Writer:
         self.z.close()
 
 
+def replace_output(tmp, path):
+    """Puts the finished file in place. Windows refuses that while another program has the old one open."""
+    try:
+        os.replace(tmp, path)
+    except OSError as e:
+        os.remove(tmp)
+        raise JobError(["%s cannot be written (%s). If it is open in Bambu Studio, close it there, or give the new file another name with --out" % (path, e.strerror or e)])
+
+
+def check_output(path, own):
+    """The output goes into a folder that exists and never over one of the user's own files (own: the job file and its meshes)."""
+    if not os.path.isdir(os.path.dirname(path)):
+        raise JobError(["the output folder %s does not exist. Make it, or give another place with output in the job or --out" % os.path.dirname(path)])
+    for f in own:
+        if os.path.exists(path) and os.path.exists(f) and os.path.samefile(path, f):
+            raise JobError(["the output would overwrite %s, which the job reads. Give the project another name with output = \"...\" in the job or --out" % os.path.basename(f)])
+
+
 def build(job, out_path=None):
     """Build the 3MF for a loaded job. Returns a Summary-like object with .path .config .objects .warnings."""
     ps = job.profiles
@@ -824,6 +842,7 @@ def build(job, out_path=None):
         path = job.output                              # "output" in the job is relative to the job file
         if not os.path.isabs(path):
             path = os.path.join(os.path.dirname(job.path), path)
+    check_output(path, [job.path] + [f for f in [job.ledger_path] if f] + [p["mesh"] for o in job.objects for p in o["parts"] if p.get("mesh_obj") is None])
     tmp = path + ".part"
     w = Writer(tmp)
     try:
@@ -854,7 +873,7 @@ def build(job, out_path=None):
         w.text("Metadata/filament_sequence.json", "{%s}" % seq)
     finally:
         w.close()
-    os.replace(tmp, path)
+    replace_output(tmp, path)
     support = n >= 2 or any(str((o.get("settings") or {}).get("enable_support", cfg.get("enable_support"))).lower() in ("1", "true")
                             for o in [{"settings": {}}] + list(job.objects))
     if xml_ranges or support:

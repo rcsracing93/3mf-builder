@@ -9,7 +9,7 @@ PERSONAL_META = {"Designer", "DesignerUserId", "DesignerCover", "DesignerRegion"
                  "Region", "Origin", "Copyright", "CopyRight", "License", "Description"}
 HOST_KEYS = ("print_host", "printhost_apikey", "printhost_user", "printhost_password", "printhost_port",
              "printhost_cafile", "print_host_webui")
-PATH_RE = re.compile(r"(?<![\w.])(/(?:Users|home|root|var|mnt|private|tmp|Volumes)/[^\s\"<>;]+|[A-Za-z]:\\[^\s\"<>;]+|\\\\[\w.-]+\\[^\s\"<>;]+)")
+PATH_RE = re.compile(r"(?<![\w.])(/(?:Users|home|root|var|mnt|media|run|private|tmp|Volumes)/[^\s\"<>;]+|[A-Za-z]:[\\/][^\s\"<>;]+|\\\\[\w.-]+\\[^\s\"<>;]+)")
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 IP_RE = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])")
 TEXT_EXT = (".config", ".model", ".xml", ".rels", ".json", ".txt")
@@ -42,8 +42,12 @@ MAX_SCAN = 64 * 1024 ** 2   # bytes read from one text entry; a bigger text entr
 
 def scan_zip(path_or_file):
     """Return a list of findings (strings). Empty list = clean."""
+    with zipfile.ZipFile(path_or_file) as z:       # closed at the end: Windows cannot rename or delete an open file
+        return _scan(z)
+
+
+def _scan(z):
     out = []
-    z = zipfile.ZipFile(path_or_file)
 
     class _Z:                   # bounded reader: never inflates more than MAX_SCAN bytes of one entry
         @staticmethod

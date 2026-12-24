@@ -6,12 +6,15 @@ process = "0.20mm Standard @BBL X1C"
 [[filament]]
 preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 color = "#FF8000"
+[filament.settings]                       # the first block, from the plate up
+nozzle_temperature = 230
+nozzle_temperature_initial_layer = 230
 
 [temperature_tower]
-start = 230
+start = 225                               # the second block
 step = -5
 step_height = 4.0
-first_z = 4.0
+first_z = 4.2                             # the first layer of the second block: 4 mm plus one layer
 steps = 4
 
 [[object]]

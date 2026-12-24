@@ -1,6 +1,6 @@
 # Job file format
 
-TOML (JSON with the same keys also works). Paths are relative to the job file. The builder reads the whole file, collects every
+TOML (JSON with the same keys also works). Paths are relative to the job file. Write a Windows path with `/` or in single quotes (`'C:\parts\cube.stl'`): in double quotes a backslash starts a code. The builder reads the whole file, collects every
 problem with its key name, and builds nothing until the file is clean.
 
 ## Top level
@@ -281,22 +281,25 @@ A range that ends above the top of the object is a warning (Studio stops it at t
 |---|---|
 | `z` | Top of the layer where it applies, in mm. Must be a real layer top (first layer, then each layer height). R32 checks it. |
 | `plate` | Plate number. Default 1. |
-| exactly one of | `temperature = 215` (nozzle, checked against the option range), `pause = true`, or `gcode = "M117 hello"`. |
+| exactly one of | `temperature = 215` (nozzle, a whole number, checked against the option range), `pause = true` or a text to show, or `gcode = "M117 hello"`. |
 
 ## `[temperature_tower]` (shortcut that writes one temperature change per step)
 
 | Key | Meaning |
 |---|---|
 | `shape` | `"custom"` (default, your mesh) or `"calibration"` (see below). |
-| `start` | Temperature of the first block. |
+| `start` | Temperature of the first change (the second block of a tower that stands on the plate). |
 | `step` | Change per block (negative to go down). |
 | `step_height` | Height of one block in mm. |
-| `first_z` | Top of the first block in mm. |
-| `steps` | Number of blocks. |
+| `first_z` | Where the first change comes: the top of the first layer printed at `start`, in mm. |
+| `steps` | Number of changes. |
 | `plate` | Plate number. Default 1. |
 
 With the default shape the tower geometry is your mesh. The builder only writes the temperature changes at the heights you give.
 A temperature change at layer top `z` is printed from that layer on, so `first_z` is the top of the first layer printed at `start`.
+Everything below it prints at the filament's own temperature. So for blocks of 4 mm with 0.2 mm layers: set `nozzle_temperature` and
+`nozzle_temperature_initial_layer` of the filament to the temperature of the block on the plate, `start` to that of the second block, and
+`first_z = 4.2`.
 
 ### `shape = "calibration"` (the builder makes the tower)
 

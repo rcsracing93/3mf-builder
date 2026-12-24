@@ -47,7 +47,7 @@ def read_profile(where, rel):
     """The bytes of one profile file. where: a profiles folder, or a zip with the same layout (the bundled copy)."""
     if "\\" in rel or ":" in rel or ".." in rel.split("/"):          # rel comes from BBL.json; "\\" and ":" lead out on Windows
         raise ValueError("path leaves the profiles folder: %r" % rel)
-    if not where.endswith(".zip"):
+    if not where.lower().endswith(".zip"):
         with open(os.path.join(where, *rel.split("/")), "rb") as f:
             return f.read()
     if where not in _ZIPS:
@@ -103,11 +103,20 @@ def use(given=None):
             if _source is None:
                 raise ProfileError("%s %r holds no Bambu system presets (a folder or zip with BBL.json, which lists the printers, and BBL/)" % (label, path))
             return _source
-    for path, label in list(studio_detect.profile_roots()) + [(os.path.join(studio_root(), STUDIO_VERSIONS[-1], "profiles.zip"), BUNDLED)]:
+    for path, label in studio_detect.profile_roots():
         _source = _works(path, label)
         if _source:
             return _source
-    raise ProfileError("the bundled presets cannot be read: %s" % path)
+    return use_bundled()
+
+
+def use_bundled():
+    global _source
+    path = os.path.join(studio_root(), STUDIO_VERSIONS[-1], "profiles.zip")
+    _source = _works(path, BUNDLED)
+    if _source is None:
+        raise ProfileError("the bundled presets cannot be read: %s" % path)
+    return _source
 
 
 def source():
@@ -135,7 +144,7 @@ class ProfileSet:
         base = os.path.join(root or studio_root(), version)
         self.source = source()
         self.dir = self.source.path
-        with open(os.path.join(base, "options.json")) as f:
+        with open(os.path.join(base, "options.json"), encoding="utf-8") as f:
             opts = json.load(f)
         self.options = {o["key"]: o for o in opts["options"]}
         self.project_options = set(opts["project_options"])

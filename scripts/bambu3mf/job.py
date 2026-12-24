@@ -5,6 +5,7 @@ naming its place in the file and a fix. Nothing is written before all checks pas
 """
 import difflib
 import json
+import math
 import os
 import re
 
@@ -71,9 +72,16 @@ class _Check:
 def read_raw(path):
     with open(path, "rb") as f:
         data = f.read()
+    text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig").replace("\r\n", "\n")      # as Notepad saves it
     if path.lower().endswith(".json"):
-        return json.loads(data.decode("utf-8"))
-    return tomllib.loads(data.decode("utf-8"))
+        return json.loads(text)
+    try:
+        return tomllib.loads(text)
+    except ValueError as e:
+        raise ValueError("%s%s" % (e, BACKSLASH if re.search(r'"[A-Za-z]:\\(?!\\)|"\\\\(?!\\)', text) else ""))
+
+
+BACKSLASH = ". In a text with double quotes a backslash starts a code. Write a Windows path with / or in single quotes, e.g. 'C:\\parts\\cube.stl'"
 
 
 def coerce(option, value, where, chk):
@@ -93,18 +101,25 @@ def coerce(option, value, where, chk):
         chk.err(where, "%s cannot be nil" % key)
         return None
     base = t.rstrip("s") if t.endswith("s") and t not in ("coBools",) else t
+    def number(text):
+        try:
+            f = float("no" if isinstance(value, bool) else text)
+        except ValueError:
+            f = math.nan
+        if not math.isfinite(f):
+            raise ValueError("expected a number")
+        return f
     try:
         if t in ("coBool", "coBools"):
             if s.strip().lower() not in ("0", "1", "true", "false"):
                 raise ValueError("expected true or false")
         elif t in ("coInt", "coInts"):
-            f = float(s)
-            if f != int(f):
+            if number(s) != int(float(s)):
                 raise ValueError("expected a whole number")
         elif t in ("coFloat", "coFloats", "coPercent", "coPercents", "coFloatOrPercent", "coFloatsOrPercents"):
-            f = float(s.strip().rstrip("%"))
-            if t in ("coPercent", "coPercents") or s.strip().endswith("%"):
-                pass
+            if s.strip().endswith("%") and t in ("coFloat", "coFloats") and option.get("unit") != "%":
+                raise ValueError("expected a number without %%%s" % ((" (" + option["unit"] + ")") if option.get("unit") else ""))
+            number(s.strip().rstrip("%"))
         elif t in ("coEnum", "coEnums"):
             ek = option.get("enum_keys") or option.get("enum_values") or []
             if s not in ek:
@@ -190,7 +205,9 @@ def _height_ranges(raw, by, ver, w, chk, ps, nfil):
         if miss:
             chk.err(rw, "needs %s" % ", ".join(miss)); continue
         try:
-            lo, hi, lh = float(r["min_z"]), float(r["max_z"]), float(r["layer_height"])
+            lo, hi, lh = (float("no" if isinstance(r[k], bool) else r[k]) for k in ("min_z", "max_z", "layer_height"))
+            if not all(math.isfinite(x) for x in (lo, hi, lh)):
+                raise ValueError
         except (TypeError, ValueError):
             chk.err(rw, "min_z, max_z and layer_height must be numbers (mm)"); continue
         st = _settings_table(r.get("settings", {}), ("print",), by, ver, rw + ".settings", chk, "[object.height_range.settings] (process settings only)")
@@ -275,7 +292,7 @@ def _number(tbl, key, where, chk, default=1, whole=True):
     v = tbl.get(key, default)
     try:
         f = float("no" if isinstance(v, bool) else v)
-        if whole and f != int(f) or f != f:
+        if not math.isfinite(f) or whole and f != int(f):
             raise ValueError
         return int(f) if whole else f
     except (TypeError, ValueError, OverflowError):
@@ -286,7 +303,10 @@ def _number(tbl, key, where, chk, default=1, whole=True):
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
-def _no_control(text, where, chk):
+def _no_control(text, where, chk, path=False):
+    if path and re.search("[\t\n\r\x08\x0c]", str(text or "")):
+        chk.err(where, "%r holds a tab or a line break%s" % (text, BACKSLASH))
+        return
     if CONTROL.search(str(text or "")):
         chk.err(where, "%r holds a control character, which a 3MF cannot store. Remove it" % (text,))
 
@@ -295,11 +315,48 @@ def _no_control(text, where, chk):
 SLOT_KEYS = ("wall_filament", "sparse_infill_filament", "solid_infill_filament", "support_filament", "support_interface_filament")
 
 
+def layer_value(g, kind, where, chk):
+    """The value of a [[layer_gcode]] table: a whole temperature, true or a text for a pause, a text for G-code."""
+    v = g[kind]
+    if kind == "temperature":
+        return _number(g, kind, where, chk)
+    if isinstance(v, str):
+        _no_control(v, "%s.%s" % (where, kind), chk)
+    if not (isinstance(v, str) and (v.strip() or kind == "pause")) and not (kind == "pause" and v == 1):
+        chk.err("%s.%s" % (where, kind), "must be %s" % ("true, or a text to show" if kind == "pause" else "a text with the G-code"))
+    return v
+
+
+def tables(raw, key, chk):
+    """The list of [[key]] tables; anything else is an error."""
+    lst = raw.get(key, []) or []
+    if not isinstance(lst, list):
+        chk.err(key, "must be written as [[%s]] tables (double brackets)" % key)
+        return []
+    return lst
+
+
+def tower_steps(tw, w, chk):
+    """The temperature changes of [temperature_tower] shape = "custom"."""
+    before = len(chk.errors)
+    t = {k: _number(tw, k, w, chk, 1, k not in ("first_z", "step_height")) for k in ("start", "step", "step_height", "first_z", "steps", "plate")}
+    if len(chk.errors) > before:
+        return []
+    if not 1 <= t["steps"] <= 1000:
+        chk.err(w + ".steps", "%d. Use 1 to 1000" % t["steps"])
+        return []
+    if t["step_height"] <= 0:
+        chk.err(w + ".step_height", "must be more than 0")
+        return []
+    return [{"plate": t["plate"], "z": round(t["first_z"] + n * t["step_height"], 4), "kind": "temperature", "value": t["start"] + n * t["step"], "tower": True}
+            for n in range(t["steps"])]
+
+
 def _whole(tbl, key, where, chk, default=None, minimum=None):
     if key not in tbl:
         return default
     v = tbl[key]
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v):
         chk.err("%s.%s" % (where, key), "%r is not a whole number" % (v,))
         return default
     v = int(v)
@@ -355,6 +412,10 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
             if center is None or pm is None:
                 return
             temps = calibration.temperatures(center=center, plus_minus=pm, step=step)
+        lo, hi = by["nozzle_temperature"].get("min"), by["nozzle_temperature"].get("max")
+        if temps and (lo is not None and min(temps) < lo or hi is not None and max(temps) > hi):
+            chk.err(w, "%d to %d C is outside %s to %s, what Studio allows for nozzle_temperature" % (min(temps), max(temps), lo, hi))
+            return
         body, labels = calibration.build_tower(temps)
     except calibration.CalibrationError as e:
         chk.err(w, str(e))
@@ -540,8 +601,11 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         job.purge = str(raw.get("purge", "auto"))
     if job.purge not in ("auto", "default") and not isinstance(raw.get("purge"), dict):
         chk.err("purge", "%r. Use \"auto\" (Studio's color-based purge volumes), \"default\" (140 + 140 mm3 for every pair) or a table such as { \"1>2\" = 450 }" % job.purge)
+    if not isinstance(raw.get("output", ""), str):
+        chk.err("output", "must be a text, the name of the 3MF")
     job.output = str(raw.get("output") or os.path.splitext(os.path.basename(path))[0] + ".3mf")
     job.title = str(raw.get("title") or os.path.splitext(job.output)[0])
+    _no_control(job.output, "output", chk, True)
     _no_control(job.title, "title", chk)
     job.printer = raw.get("printer")
     job.process = raw.get("process")
@@ -595,7 +659,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     # ---- filaments ------------------------------------------------------------------------
     job.filaments = []
     fl = raw.get("filament")
-    if fl is None:
+    if fl is None or fl == []:
         chk.err("filament", "at least one [[filament]] is required")
         fl = []
     if not isinstance(fl, list):
@@ -604,6 +668,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if len(fl) > 16:
         chk.err("filament", "%d filaments. Studio supports up to 16." % len(fl))
     led = _ledger.open_for_job(raw, base, fl, chk)           # None when no [[filament]] uses spool = "name"
+    job.ledger_path = led.path if led else None
     for i, f in enumerate(fl, 1):
         w = "[[filament]] #%d" % i
         if not isinstance(f, dict):
@@ -686,7 +751,10 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         if objs:
             chk.err("object", "[temperature_tower] shape = \"calibration\" makes its own object. Remove the [[object]] tables.")
         objs = []
-    elif not objs or not isinstance(objs, list):
+    elif objs and not isinstance(objs, list):
+        chk.err("object", "must be written as [[object]] tables (double brackets)")
+        objs = []
+    elif not objs:
         chk.err("object", "at least one [[object]] with [[object.part]] is required")
         objs = []
     nfil = len(job.filaments)
@@ -705,11 +773,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                "copies": _number(o, "copies", w, chk), "parts": []}
         if ent["plate"] < 1:
             chk.err(w + ".plate", "plates count from 1")
-        if ent["copies"] < 1:
-            chk.err(w + ".copies", "must be 1 or more")
+        if not 1 <= ent["copies"] <= 10000:
+            chk.err(w + ".copies", "must be 1 to 10000")
+            ent["copies"] = 1
         pos = o.get("position")
         if pos is not None:
-            if isinstance(pos, list) and len(pos) == 2 and all(isinstance(v, (int, float)) for v in pos):
+            if isinstance(pos, list) and len(pos) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in pos):
                 ent["position"] = (float(pos[0]), float(pos[1]))
             else:
                 chk.err(w + ".position", "must be [x, y] in mm")
@@ -745,10 +814,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if not (1 <= pe["filament"] <= max(nfil, 1)):
                 chk.err(pw + ".filament", "slot %d does not exist; the job defines %d filament slot(s)" % (pe["filament"], nfil))
             mp = p.get("mesh")
-            if not mp:
+            if mp and not isinstance(mp, str):
+                chk.err(pw + ".mesh", "must be a text, the path to an .stl, .obj or .3mf")
+            elif not mp:
                 chk.err(pw, "mesh is required (path to an .stl, .obj or .3mf, relative to the job file)")
             else:
-                _no_control(mp, pw + ".mesh", chk)
+                _no_control(mp, pw + ".mesh", chk, True)
                 full = mp if os.path.isabs(mp) else os.path.normpath(os.path.join(base, mp))
                 if not os.path.isfile(full):
                     chk.err(pw + ".mesh", "file not found: %s" % full)
@@ -771,19 +842,25 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 p["filament"] = body                            # it keeps the object's filament
             used.add(p["filament"])
         job.objects.append(ent)
-    tables = [("[settings]", job.settings)]
+    plates = {o["plate"] for o in job.objects}
+    if plates and max(plates) > len(plates):                    # said here: the layout goes through every number up to the highest
+        chk.errors.append("Plate %d has no objects. Plates must be numbered 1, 2, 3 without gaps." % min(k for k in range(1, len(plates) + 2) if k not in plates))
+    stables = [("[settings]", job.settings)]
     try:
         pcfg, meta = ps.resolve("process", job.process)
         if meta.get("user"):                                    # a system preset names no other slot
-            tables.append(("process preset %r" % job.process, {k: str(int(_num(pcfg[k]))) for k in SLOT_KEYS if k in pcfg and k not in job.settings}))
+            stables.append(("process preset %r" % job.process, {k: str(int(_num(pcfg[k]))) for k in SLOT_KEYS if k in pcfg and k not in job.settings}))
     except ProfileError:
         pass                                                    # reported above
     for i, o in enumerate(job.objects, 1):
         ranges = o.get("height_ranges") or []
         used.update(r["filament"] for r in ranges)
-        tables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
-        tables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
-    for where, t in tables:
+        stables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
+        stables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
+    for where, t in stables:
+        for k in ("layer_height", "initial_layer_print_height"):
+            if k in t and _num(t[k]) <= 0:
+                chk.err("%s.%s" % (where, k), "must be more than 0")
         for k in SLOT_KEYS:
             if k in t:
                 used.add(int(float(t[k])))
@@ -796,8 +873,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
 
     # ---- layer g-code ---------------------------------------------------------------------
     job.layer_gcode = []
-    for i, g in enumerate(raw.get("layer_gcode", []) or [], 1):
-        w = "[[layer_gcode]] #%d" % i
+    for i, g in enumerate(tables(raw, "layer_gcode", chk), 1):
+        w, before = "[[layer_gcode]] #%d" % i, len(chk.errors)
         if not isinstance(g, dict) or "z" not in g:
             chk.err(w, "needs z (mm)"); continue
         for k in g:
@@ -806,9 +883,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         kinds = [k for k in ("temperature", "pause", "gcode") if k in g]
         if len(kinds) != 1:
             chk.err(w, "give exactly one of temperature, pause or gcode"); continue
-        if isinstance(g[kinds[0]], str):
-            _no_control(g[kinds[0]], "%s.%s" % (w, kinds[0]), chk)
-        job.layer_gcode.append({"plate": _number(g, "plate", w, chk), "z": _number(g, "z", w, chk, whole=False), "kind": kinds[0], "value": g[kinds[0]]})
+        one = {"plate": _number(g, "plate", w, chk), "z": _number(g, "z", w, chk, whole=False), "kind": kinds[0], "value": layer_value(g, kinds[0], w, chk)}
+        if len(chk.errors) == before:
+            job.layer_gcode.append(one)
     tw = raw.get("temperature_tower")
     job.calibration = None
     if tw is not None:
@@ -829,12 +906,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if miss:
                 chk.err(w, "missing: %s" % ", ".join(miss))
             else:
-                plate, steps, start, step = (_number(tw, k, w, chk) for k in ("plate", "steps", "start", "step"))
-                first_z, step_height = (_number(tw, k, w, chk, whole=False) for k in ("first_z", "step_height"))
-                for n in range(steps):
-                    job.layer_gcode.append({"plate": plate, "z": round(first_z + n * step_height, 4), "kind": "temperature", "value": start + n * step, "tower": True})
+                job.layer_gcode += tower_steps(tw, w, chk)
+    hot = {}
     for g in job.layer_gcode:
         if g["kind"] == "temperature":
+            if hot.setdefault((g["plate"], g["z"]), g["value"]) != g["value"]:
+                chk.err("layer_gcode z=%g" % g["z"], "plate %d has a temperature change at this height twice" % g["plate"])
             nt = by["nozzle_temperature"]
             lo, hi = nt.get("min"), nt.get("max")
             v = g["value"]
