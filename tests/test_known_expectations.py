@@ -59,6 +59,17 @@ try:
     check("T9 orient_p6 with another error line fails and shows that line", not ok and "something else" in d, d)
     ok, d = studio_slice.t9_result("orient_p6", [])
     check("T9 a clean log passes, no KNOWN text", ok and "KNOWN" not in d, d)
+    tline = "[error]   [GCodeProcessor.cpp:6045 process_T] Invalid T command (T%d)."
+    for job, t, want in (("friend_p2s", 65535, True), ("friend_h2d", 1001, True), ("friend_p2s", 1001, False), ("friend_h2c", 7, False),
+                         ("colors_2", 65535, False)):
+        ok, d = studio_slice.t9_result(job, harness.scan_log(tline % t))
+        check("T9 %s with T%d: %s" % (job, t, "known" if want else "fails"), ok == want, d)
+    box, brim = (165.0, 220.7, 189.0, 244.7), (161.8, 217.5, 189.2, 244.3)
+    check("T14 friend_p2s: the 3 mm brim passes", studio_slice.t14_result("friend_p2s", brim, box)[0])
+    check("T14 friend_p2s: 5 mm outside fails", not studio_slice.t14_result("friend_p2s", (160.0,) + brim[1:], box)[0])
+    check("T14 the brim in another job fails", not studio_slice.t14_result("colors_2", brim, box)[0])
+    row = {"feature_type_times": {"Prime tower": 282}, "filament_change_times": 0}
+    check("T8 0 changes passes only with a nozzle for each filament", harness.check_tower(row, 2, True)[0] and not harness.check_tower(row, 2)[0])
 except AttributeError as e:
     check("T9 known results", False, e)
 check("T9 another error line of the same file is reported", harness.scan_log(other) == [other], harness.scan_log(other))

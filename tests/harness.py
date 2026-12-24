@@ -388,11 +388,12 @@ def check_filaments_result(plate, slots_job, presets_ids, support=()):
     return not bad, "; ".join(bad) if bad else "slots %s" % sorted(got)
 
 
-def check_tower(plate, slots_n):
+def check_tower(plate, slots_n, own_nozzles=False):
+    """A prime tower and filament changes when slots_n > 1, else none. own_nozzles: each filament has its own nozzle, so exactly 0 changes."""
     tower_t = plate.get("feature_type_times", {}).get("Prime tower", 0)
     changes = plate.get("filament_change_times", 0)
     if slots_n > 1:
-        ok = tower_t > 0 and changes >= slots_n - 1
+        ok = tower_t > 0 and (changes == 0 if own_nozzles else changes >= slots_n - 1)
         return ok, "slots=%d prime_tower_s=%.0f changes=%s" % (slots_n, tower_t, changes)
     return tower_t == 0 and changes == 0, "single colour, prime_tower_s=%.0f changes=%s" % (tower_t, changes)
 

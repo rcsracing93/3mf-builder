@@ -26,7 +26,7 @@ Checks per job (names follow the design review):
   T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
   T14 known failures (T14_KNOWN, with the reason): a listed job's tower outside the reserved box passes and says KNOWN FAILURE
   T7 and T16 known failures (T7_KNOWN, T16_KNOWN): the same for a listed job with exactly the listed failure
-  T9 known log line (T9_KNOWN): the ZFiller line is ignored in orient_p6 only
+  T9 known log lines (T9_KNOWN): the ZFiller line is ignored in orient_p6 only, the T commands of Bambu's own G-code in the friend jobs only
   RECORDED (is_graded): T5 of the T5_RECORD jobs, and T6 in a Studio before 2.9.2. Such a result is neither passed nor failed.
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
@@ -94,10 +94,15 @@ def t2_result(name, findings):
 T14_KNOWN = {j: "R37 underestimates the tower with supports; alpha.3 (DECISIONS 147)" for j in ("support_t2", "support_t6")}   # known T14 failures, with the reason
 
 
+# The G-code of these printers draws the tower brim (3 mm, README "Limits") with moves parse_body reads; on the others it does not read them.
+T14_BRIM = {"friend_p2s", "friend_h3c", "friend_p3c"}
+
+
 def t14_result(name, ext, bx):
-    """(ok, detail) for T14: the real tower ext (x0, y0, x1, y1) sits inside the reserved box bx, 1 mm slack. A T14_KNOWN job whose tower
-    is outside a reserved box passes, and the detail says KNOWN FAILURE and why."""
-    ok = bool(bx) and ext[0] >= bx[0] - 1 and ext[1] >= bx[1] - 1 and ext[2] <= bx[2] + 1 and ext[3] <= bx[3] + 1
+    """(ok, detail) for T14: the real tower ext (x0, y0, x1, y1) sits inside the reserved box bx, 1 mm slack (4 mm for a T14_BRIM job: 1 mm
+    and the 3 mm brim). A T14_KNOWN job whose tower is outside a reserved box passes, and the detail says KNOWN FAILURE and why."""
+    s = 4 if name in T14_BRIM else 1
+    ok = bool(bx) and ext[0] >= bx[0] - s and ext[1] >= bx[1] - s and ext[2] <= bx[2] + s and ext[3] <= bx[3] + s
     detail = "real tower %s inside reserved box %s" % (tuple(round(v, 1) for v in ext), tuple(round(v, 1) for v in bx[:4]) if bx else None)
     if not ok and bx and name in T14_KNOWN:
         return True, detail + "; KNOWN FAILURE: " + T14_KNOWN[name]
@@ -120,10 +125,14 @@ def t7_result(name, ok, detail):
     return (True, detail + "; KNOWN FAILURE: " + why) if not ok and detail == known else (ok, detail)
 
 
-# Known T9 log line: {job: (pattern, the reason)}. Studio 2.8.2 prints it without the [file:line] part.
+# Known T9 log lines: {job: (pattern, the reason)}. Studio 2.8.2 prints it without the [file:line] part.
 T9_KNOWN = {"orient_p6": (
     r"\[error\]\s+(\[FillFloatingConcentric\.cpp:\d+ detect_floating_line\] )?ZFiller: encounter idx from clip: 7\s*$",
     "Studio's own filler prints the ZFiller line and the slice succeeds; it can drop a piece of a narrow fill there")}
+_T = r"\[error\]\s+\[GCodeProcessor\.cpp:\d+ process_T\] Invalid T command \(T(%s)\)\.\s*$"
+_T_WHY = "the start and end G-code of Bambu's own preset holds this T command, and Studio's reader does not know it"
+T9_KNOWN.update({"friend_" + p: (_T % "65535", _T_WHY) for p in ("p2s", "h3c", "p3c")})
+T9_KNOWN.update({"friend_" + p: (_T % "1001|65279|65535", _T_WHY) for p in ("h2c", "h2d")})
 
 
 def t9_result(name, noisy):
@@ -141,6 +150,10 @@ def t16_result(name, rows):
     if " | ".join("%s: %s" % (n, d) for n, ok, d in rows if not ok) == known:
         return True, detail + "; KNOWN FAILURE: " + why
     return bool(rows) and all(ok for _n, ok, _d in rows), detail
+
+
+# Studio gives each of the two filaments its own nozzle on these printers, so it counts 0 filament changes. T7 proves both print on each layer.
+T8_NOZZLES = {"friend_h3c", "friend_p3c"}
 
 
 # T5 is not proven yet for these printers: no real slice of them has been graded. Grade it after the first CI report is read.
@@ -290,7 +303,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         ok, d = H.check_filaments_result(sp, slots, ids, sup)
         ok2_, d2 = H.check_layer_tools(parsed[k]["layers"], ranges)
         t7.append((ok and ok2_, "plate %d: %s; %s" % (k, d, d2)))
-        ok, d = H.check_tower(sp, len(slots | sup))
+        ok, d = H.check_tower(sp, len(slots | sup), name in T8_NOZZLES)
         t8.append((ok, "plate %d: %s" % (k, d)))
         if len(slots | sup) > 1:
             ok, d = H.check_tower_clear(parsed[k]["tower"], parsed[k]["layers"])
