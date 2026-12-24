@@ -356,6 +356,10 @@ check("Linux, a job file name that is not UTF-8: the summary is written", got is
 bad_exe = write("anna/studio", "not a program")
 ok, msg, _p = studio_detect.slice_details(bad_exe, dst)
 check("a Studio program that cannot start: the result names no path", not ok and tmp not in msg and "anna" not in msg, msg)
+run, studio_detect.subprocess.run = studio_detect.subprocess.run, lambda cmd, **k: subprocess.CompletedProcess(cmd, 126, b"/usr/bin/xvfb-run: 184: %s: Permission denied\n" % bad_exe.encode())
+ok, msg, _p = studio_detect.slice_details(bad_exe, dst)
+studio_detect.subprocess.run = run
+check("... nor when xvfb-run (Linux without a screen) cannot start it", not ok and tmp not in msg and "anna" not in msg and "Permission denied" in msg, msg)
 slow = write("anna/slow", "#!%s\nimport time\ntime.sleep(20)\n" % sys.executable)
 os.chmod(slow, 0o755)
 ok, msg, _p = studio_detect.slice_details(slow, dst, timeout=0.5)

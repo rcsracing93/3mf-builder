@@ -514,7 +514,7 @@ def clear_tower(objs, cfg, n, heights, bed, towers, lines, combined, blocked):
     where it is when no such place fits (_fits); tower_collisions then reports it. blocked: plates whose group undo_tower_shifts put
     back (R41 explains those)."""
     for k, grows in towers.items():
-        keep = [wipetower.reach(cfg, t) for t in wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)]
+        keep = [wipetower.reach(cfg, t, heights[k]) for t in wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)]
         group = [(ob, slot) for ob in objs if ob.src["plate"] == k and ob.src["position"] is None for slot in ob.inst]
         fixed = [(ob, *ob.inst[0]) for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
         near = [b for ob, s in group for b in [_box(ob, *s, getattr(ob, "grow", 0.0))] if any(wipetower.hits(b, t) for t in keep)]
@@ -557,17 +557,20 @@ def undo_tower_shifts(objs, cfg, n, heights, bed, shifted, towers):
 
 def tower_collisions(objs, cfg, n, heights, bed, towers, lines, combined, errs, warns):
     """R37: on a plate that gets a prime tower (tower_plates), the tower must lie inside the printable area and clear of every object, at the
-    position in the file and at the position Studio derives itself (it may recompute it on load). Its brim, and its growth with a raft
-    (measured with supports only), give warnings."""
+    position in the file and at the position Studio derives itself (it may recompute it on load). Its brim, and its growth with supports
+    or a raft, give warnings. The bed test uses Studio's own size: in real slices (P1S, A1, A1 mini, P2S, H2S, H2D) the tower had that size, and
+    the larger box that keeps parts away would stop jobs that print."""
     for k, grows in towers.items():
-        boxes = wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows == "supports")
+        boxes = wipetower.tower_boxes(cfg, n, heights[k], bed, k)
         if not boxes:
             continue
         obs = [ob for ob in objs if ob.src["plate"] == k]
         placed = [(ob, x, y) for ob in obs for x, y in ob.inst]
         auto = sum(ob.src["position"] is None for ob, _x, _y in placed)
-        r = wipetower.reach(cfg, wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)[0])     # the builder writes the position Studio derives
-        out = max(bed[0] - r[0], bed[1] - r[1], r[2] - bed[2], r[3] - bed[3])
+        r = wipetower.reach(cfg, wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)[0], heights[k])     # the builder writes the position Studio derives
+        w0, d0 = wipetower.estimate_size(cfg, n, heights[k])
+        own = [(x0, y0, x0 + w0, y0 + d0) for x0, y0, *_rest in boxes]
+        out = wipetower.beyond(bed, wipetower.reach(cfg, own[0], heights[k]))
         if out > 1e-6:
             warns.append("R37 plate %d: the brim of the prime tower goes %.1f mm over the edge of the printable area. Set a smaller "
                          "prime_tower_brim_width in [settings]." % (k, out))
@@ -588,9 +591,10 @@ def tower_collisions(objs, cfg, n, heights, bed, towers, lines, combined, errs, 
             warns.append("R37 plate %d: [[object]] #%d (%s)%s is in the brim of the prime tower (x %.0f..%.0f, y %.0f..%.0f with the brim); "
                          "the first layers would print over each other. %s." % (
                              k, ob.index, ob.name, "" if wipetower.hits(_box(ob, x, y), r) else " with its own brim", r[0], r[2], r[1], r[3], fix))
-        for (x0, y0, x1, y1, _src) in boxes:
-            if x0 < bed[0] - 1e-6 or y0 < bed[1] - 1e-6 or x1 > bed[2] + 1e-6 or y1 > bed[3] + 1e-6:
+        for x0, y0, x1, y1 in own:
+            if wipetower.beyond(bed, (x0, y0, x1, y1)) > 1e-6:
                 errs.append("R37 plate %d: the prime tower (x %.0f..%.0f, y %.0f..%.0f) is not inside the printable area. Use a smaller prime_tower_width or fewer colors." % (k, x0, x1, y0, y1))
+        for (x0, y0, x1, y1, _src) in boxes:
             for ob in obs:
                 if any(wipetower.hits(_box(ob, x, y), (x0, y0, x1, y1)) for x, y in ob.inst):
                     errs.append("R37 plate %d: [[object]] #%d (%s) overlaps the prime tower (x %.0f..%.0f, y %.0f..%.0f). %s." % (
@@ -788,7 +792,7 @@ def custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs=(), warns=None):
         level, text = rangesmod.layer_note(z, first, lh, own, [r["min_z"] for o in here for r in o.get("height_ranges") or []], raft > 0, k) or (None, None)
         if level == "warn":
             if warns is not None:
-                warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the next layer top" % (gs(z), text))
+                warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the nearest layer" % (gs(z), text))
         elif level:
             lo = max(first, nearest)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (z, first, lh, gs(lo)))

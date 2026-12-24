@@ -18,14 +18,16 @@
 ### Changed
 - The space kept free for the prime tower now has the tower's brim (`prime_tower_brim_width`), and 3.5 mm more width and depth when an object
   on the plate has supports (measured in real slices). Parts without a `position` move clear of it when there is room. A part in the brim
-  gets a warning with the distance and, when one fits, a new `position`; it never stops a build. New stops, because the tower is printed there: with
-  supports, a part on those 3.5 mm; with one filament and smooth timelapse or wrapping detection, a part on the tower.
+  gets a warning with the distance and, when one fits, a new `position`; it never stops a build. An automatic tower brim (the preset value
+  of the H2, A2L and other printers) grows with the height of the print: 0.08 mm for each mm, 8 mm at most, as measured in real slices. New stop,
+  because the tower is printed there: with one filament and smooth timelapse or wrapping detection, a part on the tower.
 
 ### Fixed
 - No more false "overlaps the prime tower" stop on a plate that has no tower: one used color on that plate, by-object printing, or spiral mode.
 - 3MF as a mesh: a file in inches, centimeters or another unit put its bodies in the wrong place; a mirrored body was subtracted; a body set to not
   printable was built as a solid; `units = "inch"` scaled an inch file twice. A hole, modifier or support body in such a file became a solid: now the
-  builder refuses the file and says what to do. Bodies that touch, and a model part with another file name, are read.
+  builder refuses the file and says what to do. A body that is inside-out is
+  turned outward, with a warning. Bodies that touch, and a model part with another file name, are read.
 - STL and OBJ files that were refused without need are read: upper case, a byte order mark or a few bytes at the end (STL); tabs, comments and lines
   that go on (OBJ); collapsed triangles. A damaged mesh file is named in the error.
 - A modifier part with `filament` now prints in that filament. It was written without it. A modifier without the key keeps the object's filament.

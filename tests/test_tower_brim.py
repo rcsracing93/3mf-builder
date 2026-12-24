@@ -94,8 +94,10 @@ X0, Y0, X1, Y1 = wipetower.tower_boxes(s.config, 2, 5.0, BED, 1)[0][:4]
 
 # ---- the brim width ----
 if hasattr(wipetower, "brim_width"):
-    for v, want in (("3", 3.5), ("0", 0.0), ("-1", 3.5), ("6", 6.5), ("x", 3.5)):
+    for v, want in (("3", 3.5), ("0", 0.0), ("-1", 8.5), ("6", 6.5), ("x", 3.5)):
         check("brim_width %s reserves %g mm" % (v, want), wipetower.brim_width({"prime_tower_brim_width": v}) == want)
+    for h, want in ((40.0, 3.7), (60.0, 5.3), (120.0, 8.5)):         # real slices on the H2D: 3.2, 4.7 and 8 mm
+        check("automatic brim, a print of %g mm: %g mm" % (h, want), abs(wipetower.brim_width({"prime_tower_brim_width": "-1"}, h) - want) < 1e-9)
 else:
     check("wipetower.brim_width exists", False)
 
@@ -128,6 +130,16 @@ front = 128 - D / 2
 s, e = build("noroom", obj("A", (200, D, 5)) + obj("Front", (200, 10, 5), 2, (128, front - 6)))
 check("no room (a positioned part 1 mm in front): builds, the part stays, a warning", s and len(r37(s)) == 1 and abs(edges(s)[1] - front) < 1e-6, (e, r37(s)))
 
+# ---- a real slice of this job has its tower at x 165..224.5, y 182.3..243.1 of 256: the larger box that keeps parts away must not stop it ----
+FINE = HEAD.replace("0.20mm Standard", "0.08mm Extra Fine") % "enable_support = true" + "".join('[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#%06X"\n' % (c * 4000) for c in range(1, 5))
+with open(os.path.join(tmp, "fine.toml"), "w") as f:
+    f.write(FINE + "".join(obj("Cube %d" % c, (20, 20, 20), c) for c in range(1, 7)))
+try:
+    s6, e = package.build(load_job(os.path.join(tmp, "fine.toml")), os.path.join(tmp, "fine.3mf")), ""
+except JobError as x:
+    s6, e = None, x.problems
+check("P1S, 6 colors, 0.08 mm layers, supports: builds, and no brim over the edge", s6 and r37(s6) == [], e or r37(s6))
+
 # ---- supports: the body is 3.5 mm bigger ----
 SUP = "enable_support = true"
 bx = wipetower.tower_boxes(s.config, 2, 5.0, BED, 1, support=True)[0][:4] if hasattr(wipetower, "brim_width") else (0, 0, 0, 0)
@@ -135,7 +147,7 @@ check("with supports the tower box is 3.5 mm wider and deeper, from the same cor
       bx[:2] == (X0, Y0) and abs(bx[2] - X1 - 3.5) < 1e-9 and abs(bx[3] - Y1 - 3.5) < 1e-9, bx)
 PX = (X1 + 2 + 10, Y0 + 8)
 s, e = build("sup", obj("A", (20, 20, 5), 1, PX) + SECOND, SUP)
-check("supports on: a part 2 mm right of the box without supports is on the body: an error", s is None and "overlaps the prime tower" in e, e)
+check("supports on: a part 2 mm right of the box without supports builds, with a warning, as in the validator", s and len(r37(s)) == 1, (e, s and r37(s)))
 s, e = build("sup_off", obj("A", (20, 20, 5), 1, PX) + SECOND)
 rep = validate.validate(os.path.join(tmp, "sup_off.3mf")) if s else None
 check("supports off: the same part gets the brim warning only", s and len(r37(s)) == 1 and not rep.errors, e)

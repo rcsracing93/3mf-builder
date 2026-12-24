@@ -18,6 +18,8 @@ import re
 import sys
 from xml.parsers.expat import ExpatError
 
+from . import privacy
+
 _VER = re.compile(r"(\d{2})\.(\d{2})\.(\d{2})\.(\d{2})")
 
 
@@ -315,7 +317,8 @@ def slice_details(exe, f3mf, timeout=900):
         plates.sort(key=lambda p: p["plate"])
         if r.returncode == 0 and res and res.get("return_code") == 0 and gcodes:
             return True, "Studio sliced it: %d plate(s), no error" % len(gcodes), plates
-        why = (res or {}).get("error_string") or r.stdout.decode("utf-8", "replace").strip().splitlines()[-1:] or "no result"
+        why = (res or {}).get("error_string") or (r.stdout.decode("utf-8", "replace").strip().splitlines() or ["no result"])[-1]
+        why = privacy.PATH_RE.sub("<path>", str(why))        # xvfb-run names the program's path when it cannot start it
         return False, "Studio could not slice it (exit %s): %s" % (r.returncode, why), plates
     finally:
         shutil.rmtree(out, ignore_errors=True)

@@ -666,7 +666,8 @@ def check_wipe_tower(pkg, rep, cfg):
         try:
             src, raw, box = wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k)
             support = any(wipetower.support_on(ob["meta"], cfg) for ob in objs_on.get(k, []))
-            wide = wipetower.reach(cfg, wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k, support)[2])
+            wide = wipetower.reach(cfg, wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k, support)[2], max_h)
+            w0, d0 = wipetower.estimate_size(cfg, max(len(used), 1), max(max_h, 1.0))
         except (KeyError, ValueError, TypeError, ZeroDivisionError) as e:
             rep.err("R37", "Metadata/project_settings.config", "cannot size the prime tower from the settings (%s: %s)" % (type(e).__name__, e))
             return
@@ -690,7 +691,7 @@ def check_wipe_tower(pkg, rep, cfg):
                              "(x %.0f..%.0f, y %.0f..%.0f); the first layers can print over each other. Move the part a few mm away from the tower" % (
                                  b[0], b[2], b[1], b[3], " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
                     break
-        out = max(bed[0] - wide[0], bed[1] - wide[1], wide[2] - bed[2], wide[3] - bed[3])
+        out = wipetower.beyond(bed, wipetower.reach(cfg, (bx0, by0, bx0 + w0, by0 + d0), max_h))
         if out > 1e-6:
             rep.warn("R37", "plate %d" % k, "the brim of the prime tower goes %.1f mm over the edge of the printable area" % out)
 

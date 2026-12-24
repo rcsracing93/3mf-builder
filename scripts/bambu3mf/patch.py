@@ -285,7 +285,7 @@ def _check_layers(layers, cfg, src, edits, warns):
                                         [b[0] for o in here for b in bands.get(o["id"], [])],
                                         any(o["id"] in profiled or _first(o["meta"].get("raft_layers", cfg.get("raft_layers")), 0) > 0 for o in here), g["plate"]) or (None, None)
         if level == "warn":
-            warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the next layer top" % (gs(g["z"]), text))
+            warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the nearest layer" % (gs(g["z"]), text))
         elif level:
             near = max(first, first + round((g["z"] - first) / lh) * lh)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (g["z"], first, lh, gs(near)))

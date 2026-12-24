@@ -108,9 +108,11 @@ check("3MF whose model part has another name: read", not e and m.n_triangles == 
 # a body whose own triangles are inside out is a solid body too, mirrored by its transform or not
 IN = [(a, c, b) for a, b, c in F]
 m, e, w = load(f3mf("inside.3mf", obj3(1, 20) + obj3(2, 10, tris=IN), item(1) + item(2, 60)))
-check("3MF with one inside-out body: both bodies are solid", not e and abs(m.volume() - 9000) < 1e-3, e or m.volume())
+check("3MF with one inside-out body: both bodies are solid, with a warning", not e and abs(m.volume() - 9000) < 1e-3 and any("inside-out" in x for x in w), e or (m.volume(), w))
 m, e, w = load(f3mf("fixed.3mf", obj3(1, 20) + obj3(2, 10, tris=IN), item(1) + item(2, 60, True)))
 check("3MF with a mirrored body that its writer turned outward already: the same", not e and abs(m.volume() - 9000) < 1e-3, e or m.volume())
+m, e, w = load(f3mf("right.3mf", obj3(1, 20) + obj3(2, 10), item(1) + item(2, 60)))
+check("3MF with two right bodies: no such warning", not e and not w, e or w)
 prusa = '<config><object id="1"><volume firstid="0" lastid="11"><metadata type="volume" key="volume_type" value="%s"/></volume></object></config>'
 m, e, w = load(f3mf("prusa.3mf", obj3(1, 20), item(1), more=[("Metadata/Slic3r_PE_model.config", prusa % "ParameterModifier")]))
 check("PrusaSlicer project with a modifier: refused, naming the file", e and "prusa.3mf" in e[0] and "separately" in e[0], e)

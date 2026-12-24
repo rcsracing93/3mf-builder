@@ -78,9 +78,9 @@ def position(cfg, n, max_height, bed):
 # Measured in real Studio 2.9.2 slices on a P1S (tests/data/support_sample.gcode): with supports the body is 27.5 mm wide and deep where
 # the estimate says 24.0, from the same corner. Why is not proven (that tower has two blocks per layer), so the measured difference is kept free.
 SUPPORT_EXTRA = 3.5
-# shortcut: a negative prime_tower_brim_width (automatic, the preset value of the H2, A2L and other printers) counts as 3 mm, the option
-#   table's default; upgrade when a real slice shows what Studio makes of it on a tall print
-AUTO_BRIM = 3.0
+# A negative prime_tower_brim_width is automatic (the preset value of the H2, A2L and other printers). Measured in real Studio 2.9.2 slices
+# (H2D, prints of 40, 60, 90 and 120 mm): 3.2, 4.7, 7 and 8 mm. That is 0.08 x the height of the print, 8 mm at most.
+AUTO_BRIM = 3.0                     # no value, or not a number: the option table's default
 BRIM_LINE = 0.5                     # the brim is whole lines: 3 mm prints as 3.2 mm
 
 
@@ -91,21 +91,28 @@ def body_size(cfg, n, max_height, support=False):
     return (w + extra if cfg.get("prime_tower_rib_wall", "1") == "1" else w), d + extra
 
 
-def brim_width(cfg):
-    """mm to keep free round the tower's body for its brim (prime_tower_brim_width)."""
+def brim_width(cfg, height=100.0):
+    """mm to keep free round the tower's body for its brim (prime_tower_brim_width). height: the tallest object on the plate."""
     try:
         w = float(cfg.get("prime_tower_brim_width", AUTO_BRIM))
     except (TypeError, ValueError):
         w = AUTO_BRIM
-    if not math.isfinite(w) or w < 0:
+    if not math.isfinite(w):
         w = AUTO_BRIM
+    if w < 0:
+        w = min(0.08 * height, 8.0)
     return w + BRIM_LINE if w else 0.0
 
 
-def reach(cfg, box):
-    """The tower box (x0, y0, x1, y1, ...) with its brim."""
-    b = brim_width(cfg)
+def reach(cfg, box, height=100.0):
+    """The tower box (x0, y0, x1, y1, ...) with its brim. height: the tallest object on the plate."""
+    b = brim_width(cfg, height)
     return box[0] - b, box[1] - b, box[2] + b, box[3] + b
+
+
+def beyond(bed, box):
+    """mm that the box goes over the edge of the bed (below 0: inside)."""
+    return max(bed[0] - box[0], bed[1] - box[1], box[2] - bed[2], box[3] - bed[3])
 
 
 def hits(a, b):

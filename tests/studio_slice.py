@@ -26,7 +26,7 @@ Checks per job (names follow the design review):
   T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
   T7 and T16 known failures (T7_KNOWN, T16_KNOWN): a listed job with exactly the listed failure passes and says KNOWN FAILURE
   T9 known log lines (T9_KNOWN): the ZFiller line is ignored in orient_p6 only, the T commands of Bambu's own G-code in the friend jobs only
-  RECORDED (is_graded): T5 of the T5_RECORD jobs, and T6 in a Studio before 2.9.2. Such a result is neither passed nor failed.
+  RECORDED (is_graded): T5 of the T5_RECORD jobs, and T6 and the T14 of the T14_RECORD jobs in a Studio before 2.9.2. Such a result is neither passed nor failed.
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
@@ -150,10 +150,14 @@ T8_NOZZLES = {"friend_h3c", "friend_p3c"}
 T5_RECORD = {"friend_p2s", "friend_h2c", "friend_h3c", "friend_p3c", "friend_h2d"}
 
 
+# Studio 2.9.1 makes the tower of these jobs (supports in a second filament) up to 4 mm larger than 2.9.2 does, README "Limits".
+T14_RECORD = {"support_interface", "support_t2", "support_t6"}
+
+
 def is_graded(test, name, version):
     """False when the result is only recorded: T5 of a T5_RECORD job, and T6 in a Studio before 2.9.2 (there --uptodate puts back that
-    Studio's own preset values, so plain and --uptodate differ for a good file)."""
-    return not (test == "T5" and name in T5_RECORD or test == "T6" and not H._at_least(version, (2, 9, 2)))
+    Studio's own preset values, so plain and --uptodate differ for a good file), and there T14 of a T14_RECORD job."""
+    return not (test == "T5" and name in T5_RECORD or (test == "T6" or test == "T14" and name in T14_RECORD) and not H._at_least(version, (2, 9, 2)))
 
 
 def raw_job(path):
@@ -309,7 +313,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
             mcfg = job.profiles.resolve("machine", raw["printer"])[0]
             boxes = [b for b in wipetower.tower_boxes(summ.config, len(summ.config["filament_colour"]), summ.max_height, package.bed_rect(mcfg), k,
                                                       package.tower_plates(summ.objects, summ.config, nplates).get(k)) if b[4] == "file"]
-            ok, d = t14_result(ext, wipetower.reach(summ.config, boxes[0]) if boxes else None, purgeline._offset(mcfg))
+            ok, d = t14_result(ext, wipetower.reach(summ.config, boxes[0], summ.max_height) if boxes else None, purgeline._offset(mcfg))
             rep.add(name, "T14", ok, "plate %d %s" % (k, d))
 
     # T10
@@ -363,7 +367,7 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
                 txt = z.read(rg.FILE).decode() if rg.FILE in z.namelist() else ""
             got, _p = rg.parse(txt) if txt else ({}, [])
             built, _p = rg.parse(zipfile.ZipFile(f3).read(rg.FILE).decode())
-            same = {i: rg.signature(v) for i, v in got.items()} == {i: rg.signature(v) for i, v in built.items()}
+            same = {i: rg.signature(v, None) for i, v in got.items()} == {i: rg.signature(v, None) for i, v in built.items()}   # every band counts
             kept = "re-export keeps the ranges" if same else "re-export ranges differ: %s" % got
             res.append((same, kept))
         else:

@@ -529,7 +529,7 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
             level, text = rg.layer_note(z, first, lh, own, [r[0] for w in here for r in ranges.get(w, [])], unknown, pid) or (None, None)
             high = pid in heights and z > heights[pid] + 0.0011 + rg.raft_room(raft)
             if level == "warn" and not high:
-                rep.warn("R32", W, "top_z %s: %s; Studio runs it at the next layer top" % (ly.get("top_z"), text))
+                rep.warn("R32", W, "top_z %s: %s; Studio runs it at the nearest layer" % (ly.get("top_z"), text))
             elif level == "error":
                 rep.err("R32", W, "top_z %s is not the top of a layer (first layer %.3g mm, then %.3g mm each)" % (ly.get("top_z"), first, lh))
             elif high:

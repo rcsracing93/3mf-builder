@@ -24,6 +24,7 @@ class Mesh:
         self.t = array.array("I")
         self._index = {}
         self.again = ()                     # functions, each the same mesh read another way: check_mesh tries them before it refuses this one
+        self.turned = 0                     # bodies of a 3MF that were inside out and are turned outward: check_mesh reports them
         self.unit = "millimeter"            # the unit a 3MF names; its values are converted to mm
 
     # ---- building -------------------------------------------------------------------------
@@ -455,6 +456,7 @@ def read_3mf(path):
             one.t = own.t[a:b]
             one.flip()
             own.t[a:b] = one.t
+            m.turned += 1
     if len(bodies) > 1 and m.edge_report()[0]:          # one closed body, saved as several open meshes: join the corners
         m._index = {}
         ids = [m.vertex(*m.v[i:i + 3]) for i in range(0, len(m.v), 3)]
@@ -537,6 +539,9 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     if turned:
         vol = mesh.volume()
         warns.append("%s: %d of its separate bodies %s inside-out; the builder turned %s outward" % (where, turned, *(("was", "it") if turned == 1 else ("were", "them"))))
+    if mesh.turned:
+        warns.append("%s: %d of the bodies in %s %s inside-out; the builder turned %s outward, so %s solid. Was one meant as a hole? Then cut it in your CAD or "
+                     "mesh tool and export again" % (where, mesh.turned, mesh.name, *(("was", "it", "it is") if mesh.turned == 1 else ("were", "them", "they are"))))
     if vol < 1e-9:
         errs.append("%s: the mesh has zero volume" % where)
         return errs, warns

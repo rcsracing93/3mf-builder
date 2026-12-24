@@ -244,8 +244,8 @@ for colors, purge cost, the prime tower and the pause.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2D) build and validate, with fewer real-slicer tests than single-nozzle printers.
-- Multi-color jobs: the builder keeps the prime tower and its brim (3 mm in most presets) free, and 3.5 mm more with supports, as measured on the P1S.
-  Where the preset lets Studio choose the brim width (H2 series, A2L and others) it keeps 3 mm; look at the first layer in Studio's preview.
+- Multi-color jobs: the builder keeps the prime tower and its brim (3 mm in many presets; up to 8 mm on a tall print where the preset says automatic) free, and 3.5 mm more with supports, as measured on the P1S.
+  Studio 2.9.1 can make that tower 4 mm larger still when the supports use a second filament: leave more room there, or use Studio 2.9.2.
 - Not supported yet:
   - patch mode for printers with more than one nozzle;
   - per-nozzle (per-extruder variant) overrides of print settings;
