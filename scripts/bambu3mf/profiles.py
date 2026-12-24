@@ -12,6 +12,7 @@ import collections
 import difflib
 import json
 import os
+import re
 import unicodedata
 import zipfile
 import zlib
@@ -152,6 +153,7 @@ class ProfileSet:
         self._cache = {}
         self.user_enabled = False        # off unless the builder turns it on: the validator never reads the Studio data folder
         self.user_override = None
+        self.printer = None              # the job's printer, once it is known to exist: suggest() names its presets first
 
     def source_line(self):
         return "Profiles %s from %s" % (self.source.version, self.source.label)
@@ -227,12 +229,24 @@ class ProfileSet:
         return "".join(c for c in s.casefold() if not c.isspace() and unicodedata.category(c) != "Cf")
 
     def suggest(self, kind, name, n=3):
-        """The n closest selectable preset names. A name that differs only in case or spaces comes first."""
+        """The n closest selectable preset names. A name that differs only in case or spaces comes first, then the presets made for the job's
+        printer. A printer can be asked for by its short name: P1S, X1C, "P2S 0.6"."""
         if not isinstance(name, str):
             return []
         names = self.names(kind)
         sq = self._squash(name)
         same = [x for x in names if self._squash(x) == sq]
+        if kind == "machine":
+            name = re.sub(r"(?i)\bX1C\b", "X1 Carbon", name.strip())
+            name = name if name.lower().startswith("bambu") else "Bambu Lab " + name
+            if "nozzle" not in name.lower():
+                name += " nozzle" if re.search(r"\d\.\d$", name) else " 0.4 nozzle"
+            same += [x for x in names if self._squash(x) == self._squash(name) and x not in same]
+        elif self.printer:
+            def near(x):                                        # the material first, then the whole name
+                return (difflib.SequenceMatcher(None, name.split(" @")[0], x.split(" @")[0]).ratio(), difflib.SequenceMatcher(None, name, x).ratio())
+            made = sorted(((near(x), x) for x in self.compatible(kind, self.printer) if x not in same), reverse=True)
+            same += [x for (material, _whole), x in made[:n] if material >= 0.6]
         rest = difflib.get_close_matches(name, [x for x in names if x not in same], n=n, cutoff=0.5)
         return (same + rest)[:n]
 

@@ -509,21 +509,20 @@ def _tool_changes(pkg, plate_count):
     return out
 
 
-BED_TEMP_KEY = {"Cool Plate": "cool_plate_temp", "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
-                "Textured PEI Plate": "textured_plate_temp", "Supertack Plate": "supertack_plate_temp"}
-
-
-def _check_bed_temp(cfg, rep, plate, used):
+def _check_bed_temp(cfg, rep, plate, used, own=None):
     """R39, after Print::validate (Print.cpp, both tags): a filament the plate prints with must have a bed temperature above 0 for the plate's
-    bed type, else Studio refuses to slice: "Plate %d: %s does not support filament %s"."""
-    key = BED_TEMP_KEY.get(cfg.get("curr_bed_type"))
+    bed type, else Studio refuses to slice: "Plate %d: %s does not support filament %s". own: the plate's own bed_type; it wins over the
+    project's curr_bed_type."""
+    from .job import PLATE_KEY
+    ptype = own if own in PLATE_KEY else cfg.get("curr_bed_type")
+    key = PLATE_KEY.get(ptype)
     vals = cfg.get(key) if key else None
     if not isinstance(vals, list):
         return
     for f in sorted(used):
         if 1 <= f <= len(vals) and str(vals[f - 1]).strip() in ("0", "0.0"):
             rep.err("R39", "plate %d" % plate, "%s is 0 for filament %d: Studio does not slice a plate with %s on it (Print::validate: \"Plate %d: %s does not support filament %d\")" % (
-                key, f, cfg.get("curr_bed_type"), plate, cfg.get("curr_bed_type"), f))
+                key, f, ptype, plate, ptype, f))
 
 
 def check_wipe_tower(pkg, rep, cfg):
@@ -537,6 +536,7 @@ def check_wipe_tower(pkg, rep, cfg):
     - the position Studio derives itself is used only when the file has no entry for the plate."""
     if cfg is None:
         return
+    from . import purgeline
     from . import rules_package as rp
     fil = cfg.get("filament_colour") or []
     n = len(fil)
@@ -557,6 +557,8 @@ def check_wipe_tower(pkg, rep, cfg):
     sy = (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
     by_plate, objs_on, n_print = {}, {}, {}
     plate_seq = plate_print_sequences(pkg)
+    own_type = {str(p["meta"].get("plater_id")): p["meta"].get("bed_type") for p in (ms or {}).get("plates", [])}
+    corner = purgeline.excluded(cfg)
     for it in insts:
         k = plate_map.get((it["wid"], it["idx"]), 1)
         ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
@@ -579,7 +581,11 @@ def check_wipe_tower(pkg, rep, cfg):
         if not items:
             continue                                         # nothing is printed on this plate
         used = wipetower.plate_filaments(cfg, objs_on.get(k, []), changes.get(k, ())) | range_fil.get(k, set())
-        _check_bed_temp(cfg, rep, k, used)
+        _check_bed_temp(cfg, rep, k, used, own_type.get(str(k)))
+        for (b, _z) in items:
+            if corner and wipetower.hits(b, corner):
+                rep.warn("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s" % (b[0], b[2], b[1], b[3], purgeline.excluded_message(corner)))
+                break
         if not wipetower.has_wipe_tower(cfg, used):
             continue
         if plate_seq.get(k, str(cfg.get("print_sequence", "by layer"))) == "by object" and n_print.get(k, 0) != 1:

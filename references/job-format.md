@@ -13,7 +13,7 @@ problem with its key name, and builds nothing until the file is clean.
 | `title` | no | Project title shown by Studio. |
 | `printer` | yes | Printer preset, e.g. `"Bambu Lab P1S 0.4 nozzle"`. |
 | `process` | yes | Process preset made for that printer, e.g. `"0.20mm Standard @BBL X1C"`. |
-| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
+| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). Without this key the file has Studio's default, `"Cool Plate"`; for a filament that does not support it (PETG, ABS, ASA, ...) the builder warns. `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
 | `allow_large` | no | `true` lets a build go on above 10 million triangles in total (default `false`). Use it only after the user agreed. |
 | `purge` | no | `"auto"` (default: Studio's color-based purge volumes) or `"default"` (140 + 140 mm3 for every pair), or a table of hand-set volumes, e.g. `{ "1>2" = 450, "2>1" = 300 }` (see "Manual purge matrix" below). |
 | `settings` | no | Table of Studio process settings, applied to the whole project. |
@@ -125,11 +125,11 @@ Each object needs at least one `[[object.part]]`.
 
 | Key | Meaning |
 |---|---|
-| `mesh` | Path to `.stl`, `.obj` or `.3mf`. STEP is not supported. |
+| `mesh` | Path to `.stl`, `.obj` or `.3mf`. STEP is not supported. A `.3mf` gives its printable bodies as one part; one that holds a hole, modifier or support body is refused: export each body separately and set its `type`. |
 | `name` | Part name. Same character rule as the object name. |
-| `filament` | Filament slot number for this part. |
+| `filament` | Filament slot number for this part (default 1). A modifier without this key keeps the object's filament. |
 | `type` | `normal_part` (default), `modifier_part`, `negative_part`, `support_blocker`, `support_enforcer`. Needs a normal part in the same object (R29). |
-| `units` | `"mm"` (default) or `"inch"`. |
+| `units` | `"mm"` (default) or `"inch"`. A `.3mf` that names a unit other than mm is converted without this key; `"inch"` is then ignored with a warning. |
 | `settings` | Per-part process settings. |
 
 Mesh limits, counted over all parts together and per part: warning above 2 million triangles, strong warning above 5 million, refused

@@ -90,7 +90,8 @@ def load_geometry(job, bed, height):
         ob.parts = []
         for pj, p in enumerate(o["parts"], 1):
             where = "[[object]] #%d part #%d (%s)" % (oi, pj, os.path.basename(p["mesh"]))
-            key = (p["mesh"], p["units"], o.get("rotate"))      # o.get: the calibration tower has no rotate key
+            # o.get: the calibration tower has no rotate key; the last one because only a normal part is checked against the bed
+            key = (p["mesh"], p["units"], o.get("rotate"), p["type"] == "normal_part")
             if key not in cache:
                 try:
                     m = p["mesh_obj"] if p.get("mesh_obj") is not None else meshmod.read_mesh(p["mesh"])
@@ -134,6 +135,9 @@ def load_geometry(job, bed, height):
             hi = [max(h[i] for h in his) for i in range(3)]
             ob.lo, ob.hi = lo, hi
             ob.w, ob.d, ob.h = hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]
+            if ob.h > height + 1e-6:
+                errs.append("[[object]] #%d (%s): its parts together are %.1f mm high; the printer prints up to %.0f mm. Check that the meshes come from one "
+                            "assembly (same origin and unit), or put the parts in separate objects" % (ob.index, ob.name, ob.h, height))
             ob.shift = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0)
             # Studio's own form (bbs_3mf.cpp, center_geometry_after_creation): every part mesh is centered on its own
             # bbox, the component transform carries the part's offset inside the object, and the part "matrix" holds
@@ -365,17 +369,22 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
                 break
 
 
+def _own_filament(p):
+    """The part's filament goes into the file for a normal part, and for a modifier when the job names one; else the object's counts."""
+    return p.subtype == "normal_part" or p.subtype == "modifier_part" and bool(p.src.get("filament_given"))
+
+
 def tower_plates(objs, cfg, nplates):
     """{plate: "supports", "raft" or ""} for the plates that get a prime tower: more than one used filament (or smooth timelapse, wrapping
     detection), as the validator's R37. The value says what makes the tower grow (wipetower.SUPPORT_EXTRA)."""
     out = {}
     for k in range(1, nplates + 1):
         obs = [ob for ob in objs if ob.src["plate"] == k]
-        # as model_settings() writes it: the object has its first normal part's filament, only a normal part has its own
+        # as model_settings() writes it: the object has its first normal part's filament, a part only where _own_filament() says so
         used = wipetower.plate_filaments(cfg, [{
             "meta": dict(ob.src["settings"], extruder=next(p.filament for p in ob.parts if p.subtype == "normal_part")),
             "parts": [{"subtype": p.subtype, "paint": None,
-                       "meta": dict(p.src["settings"], **({"extruder": p.filament} if p.subtype == "normal_part" else {}))} for p in ob.parts]} for ob in obs])
+                       "meta": dict(p.src["settings"], **({"extruder": p.filament} if _own_filament(p) else {}))} for p in ob.parts]} for ob in obs])
         used |= {r["filament"] for ob in obs for r in ob.src.get("height_ranges") or [] if r.get("filament")}
         by_object = cfg.get("print_sequence") == "by object" and sum(len(ob.inst) for ob in obs) != 1
         if wipetower.has_wipe_tower(cfg, used) and not by_object:
@@ -580,7 +589,7 @@ def model_settings(job, objs, nplates, by, n):
             out.append(_meta("source_offset_x", g9(p.csrc[0]), "      "))
             out.append(_meta("source_offset_y", g9(p.csrc[1]), "      "))
             out.append(_meta("source_offset_z", g9(p.csrc[2]), "      "))
-            if p.subtype == "normal_part":
+            if _own_filament(p):
                 out.append(_meta("extruder", p.filament, "      "))
             for k in sorted(p.src["settings"]):
                 out.append(_meta(k, _value(by, k, p.src["settings"][k]), "      "))
@@ -777,6 +786,10 @@ def build(job, out_path=None):
     load_line_collisions(objs, lines, [], late, combined, undone, pname)
     warns[before_lint:before_lint] = late
     tower_collisions(objs, cfg, n, max_h, bed, towers, lines, combined, errs, warns)
+    corner = purgeline.excluded(mcfg)
+    for ob in objs if corner else []:
+        if any(wipetower.hits(_box(ob, x, y), corner) for x, y in ob.inst):
+            warns.append("R41 plate %d: [[object]] #%d (%s) %s (position = [x, y])." % (ob.src["plate"], ob.index, ob.name, purgeline.excluded_message(corner)))
     xml_gc = None
     try:
         xml_gc = custom_gcode_xml(job, cfg, n, plate_heights, nplates)

@@ -23,6 +23,20 @@
 
 ### Fixed
 - No more false "overlaps the prime tower" stop on a plate that has no tower: one used color on that plate, by-object printing, or spiral mode.
+- 3MF as a mesh: a file in inches, centimeters or another unit put its bodies in the wrong place; a mirrored body was subtracted; a body set to not
+  printable was built as a solid; `units = "inch"` scaled an inch file twice. A hole, modifier or support body in such a file became a solid: now the
+  builder refuses the file and says what to do. Bodies that touch, and a model part with another file name, are read.
+- STL and OBJ files that were refused without need are read: upper case, a byte order mark or a few bytes at the end (STL); tabs, comments and lines
+  that go on (OBJ); collapsed triangles. A damaged mesh file is named in the error.
+- A modifier part with `filament` now prints in that filament. It was written without it. A modifier without the key keeps the object's filament.
+- A filament slot that does not exist is refused in every `*_filament` setting. Studio used another slot without a word.
+- An object whose parts together are higher than the printer is refused; so is a too large part whose mesh was first used as a modifier.
+- New warnings: a filament that cannot print on the Cool Plate in a job without `plate_type`; a part in the corner that the P1 and X1 keep free.
+- The validator reads the plate's own plate type for the bed temperature check, and knows the 3D Effect Plate.
+- `filament_dev_*` settings (AMS drying) in a job: every value of the slot is set and listed as changed, so Studio keeps it.
+- No false "no part uses this slot" for a slot that only a height range or a `*_filament` setting uses.
+- Clear messages: a number that is not a whole number names its key, a control character in a name is refused, and a wrong printer or filament name
+  gets suggestions for the right printer ("P1S", "X1C" and the like work as a hint).
 - README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
 - Validator: no false R3 warning about the AMS drying settings when one filament of the file is a preset made from scratch.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.

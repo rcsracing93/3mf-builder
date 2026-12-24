@@ -148,7 +148,7 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         fv = _listify(fc.get("filament_extruder_variant") or [])
         stray = [v for v in fv if v not in pv]
         if stray:
-            raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. Pick a filament made for this printer." % (
+            raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. The builder cannot use this preset on this printer yet, also when Studio offers it. Pick another filament made for this printer, or build with that one and change the filament in Studio." % (
                 i + 1, job.filaments[i]["preset"], ", ".join(stray)))
         if len(fv) == len(pv) and fv != pv:                      # as many as the printer: in its order (R7, Fable 1.5.3 item 3)
             raise ConfigError("filament %d (%s) lists the extruder variants %s; the printer lists them as %s. Pick a filament made for this printer." % (
@@ -157,6 +157,7 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     cfg = {}
     system = {}          # key -> system (preset) value, same shape as cfg[key]
     sys_fil = [dict() for _ in range(n)]   # per filament: key -> slice
+    dev_fil = [dict() for _ in range(n)]   # the same with the job's values, for FILAMENT_DEV_OPTIONS (each its own length)
 
     for k in keys:
         o = by[k]
@@ -207,7 +208,8 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
                         if isinstance(ov, list):
                             slot = list(ov)
                         else:
-                            slot = [ov] * vf[i] if o["variant"] == "filament" else [ov]
+                            slot = [ov] * (vf[i] if o["variant"] == "filament" else max(len(slot), 1))
+                    dev_fil[i][k] = slot
                     parts.extend(slot)
                 else:
                     sys_fil[i][k] = bv
@@ -286,7 +288,7 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
             o = by[k]
             if o["vector"]:
                 if k in FILAMENT_DEV_OPTIONS:
-                    cur = slot
+                    cur = dev_fil[i][k]
                 else:
                     start = sum(vf[:i]) if o["variant"] == "filament" else i
                     width = vf[i] if o["variant"] == "filament" else 1

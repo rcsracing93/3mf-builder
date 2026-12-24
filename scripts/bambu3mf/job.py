@@ -208,11 +208,9 @@ def _height_ranges(raw, by, ver, w, chk, ps, nfil):
                 st.pop(k)
         fil = 0
         if "filament" in r:
-            try:
-                fil = int(r["filament"])
-            except (TypeError, ValueError):
-                fil = -1
-            if not (1 <= fil <= max(nfil, 1)):
+            before = len(chk.errors)
+            fil = _number(r, "filament", rw, chk, 0)
+            if len(chk.errors) == before and not (1 <= fil <= max(nfil, 1)):
                 chk.err(rw + ".filament", "slot %s does not exist; the job defines %d filament slot(s)" % (r["filament"], nfil))
                 fil = 0
         out.append({"min_z": lo, "max_z": hi, "layer_height": lh, "filament": fil, "settings": st})
@@ -270,6 +268,31 @@ def _num(v):
     if isinstance(v, (list, tuple)):
         v = v[0]
     return float(str(v).strip().rstrip("%"))
+
+
+def _number(tbl, key, where, chk, default=1, whole=True):
+    """The number in tbl[key]; a text such as "2" is read too. Anything else is an error that names the key."""
+    v = tbl.get(key, default)
+    try:
+        f = float("no" if isinstance(v, bool) else v)
+        if whole and f != int(f) or f != f:
+            raise ValueError
+        return int(f) if whole else f
+    except (TypeError, ValueError, OverflowError):
+        chk.err("%s.%s" % (where, key), "%r is not a %snumber" % (v, "whole " if whole else ""))
+        return default
+
+
+CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _no_control(text, where, chk):
+    if CONTROL.search(str(text or "")):
+        chk.err(where, "%r holds a control character, which a 3MF cannot store. Remove it" % (text,))
+
+
+# settings that name a filament slot (0: the part's own)
+SLOT_KEYS = ("wall_filament", "sparse_infill_filament", "solid_infill_filament", "support_filament", "support_interface_filament")
 
 
 def _whole(tbl, key, where, chk, default=None, minimum=None):
@@ -519,6 +542,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         chk.err("purge", "%r. Use \"auto\" (Studio's color-based purge volumes), \"default\" (140 + 140 mm3 for every pair) or a table such as { \"1>2\" = 450 }" % job.purge)
     job.output = str(raw.get("output") or os.path.splitext(os.path.basename(path))[0] + ".3mf")
     job.title = str(raw.get("title") or os.path.splitext(job.output)[0])
+    _no_control(job.title, "title", chk)
     job.printer = raw.get("printer")
     job.process = raw.get("process")
     printer_ok = False
@@ -533,6 +557,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 chk.err(field, "%r is a base template, not a selectable preset" % name)
             elif field == "printer":
                 printer_ok = True
+                ps.printer = name
             if meta.get("user"):
                 _user_warning(chk, field, name, meta, _cfg, ps)
         except ProfileError as e:
@@ -628,8 +653,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
 
     # bed temperature for the chosen plate must be non-zero for every filament
     plate_key = PLATE_KEY
-    if job.plate_type and job.plate_type in plate_key:
-        k = plate_key[job.plate_type]
+    plate = job.plate_type or str(bed_opt["default"])       # config.build_config writes the default when the job sets none
+    if plate in plate_key:
+        k = plate_key[plate]
         for i, f in enumerate(job.filaments, 1):
             if "meta" not in f:
                 continue
@@ -637,7 +663,11 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             vals = f["settings"].get(k)
             vals = [vals] if vals is not None else cfg.get(k, [])
             if vals and all(str(v) == "0" for v in vals):
-                chk.err("[[filament]] #%d" % i, "%s does not support %s (%s = 0). Pick another plate or filament." % (f["preset"], job.plate_type, k))
+                if job.plate_type:
+                    chk.err("[[filament]] #%d" % i, "%s does not support %s (%s = 0). Pick another plate or filament." % (f["preset"], plate, k))
+                else:                                   # a warning: the file is fine once another plate is chosen in Studio
+                    chk.warn("[[filament]] #%d" % i, "%s cannot print on the %s, the plate of a job without plate_type (%s = 0): Studio does not slice the file as it is. "
+                             "Set the plate you print on, e.g. plate_type = \"Textured PEI Plate\"" % (f["preset"], plate, k))
 
     # ---- objects --------------------------------------------------------------------------
     job.objects = []
@@ -670,8 +700,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, OBJECT_KEYS))) if _closest(k, OBJECT_KEYS) else ""))
         if any(c in str(o.get("name") or "") for c in BAD_NAME_CHARS):
             chk.err(w + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (o.get("name"), " ".join(BAD_NAME_CHARS)))
-        ent = {"name": str(o.get("name") or "Object %d" % i), "plate": int(o.get("plate", 1)), "position": None,
-               "copies": int(o.get("copies", 1)), "parts": []}
+        _no_control(o.get("name"), w + ".name", chk)
+        ent = {"name": str(o.get("name") or "Object %d" % i), "plate": _number(o, "plate", w, chk), "position": None,
+               "copies": _number(o, "copies", w, chk), "parts": []}
         if ent["plate"] < 1:
             chk.err(w + ".plate", "plates count from 1")
         if ent["copies"] < 1:
@@ -704,7 +735,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                     chk.err("%s.%s" % (pw, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, PART_KEYS))) if _closest(k, PART_KEYS) else ""))
             if any(c in str(p.get("name") or "") for c in BAD_NAME_CHARS):
                 chk.err(pw + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (p.get("name"), " ".join(BAD_NAME_CHARS)))
-            pe = {"name": str(p.get("name") or "Part %d" % j), "mesh": None, "filament": int(p.get("filament", 1)),
+            _no_control(p.get("name"), pw + ".name", chk)
+            pe = {"name": str(p.get("name") or "Part %d" % j), "mesh": None, "filament": _number(p, "filament", pw, chk), "filament_given": "filament" in p,
                   "type": p.get("type", "normal_part"), "units": str(p.get("units", "mm"))}
             if pe["type"] not in PART_TYPES:
                 chk.err(pw + ".type", "%r. Choose one of: %s" % (pe["type"], ", ".join(PART_TYPES)))
@@ -712,12 +744,11 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 chk.err(pw + ".units", "must be \"mm\" or \"inch\"")
             if not (1 <= pe["filament"] <= max(nfil, 1)):
                 chk.err(pw + ".filament", "slot %d does not exist; the job defines %d filament slot(s)" % (pe["filament"], nfil))
-            else:
-                used.add(pe["filament"])
             mp = p.get("mesh")
             if not mp:
                 chk.err(pw, "mesh is required (path to an .stl, .obj or .3mf, relative to the job file)")
             else:
+                _no_control(mp, pw + ".mesh", chk)
                 full = mp if os.path.isabs(mp) else os.path.normpath(os.path.join(base, mp))
                 if not os.path.isfile(full):
                     chk.err(pw + ".mesh", "file not found: %s" % full)
@@ -734,7 +765,30 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                     chk.err("%s.settings.%s" % (pw, k), "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, pe["type"]))
                     pe["settings"].pop(k)
             ent["parts"].append(pe)
+        body = next((p["filament"] for p in ent["parts"] if p["type"] == "normal_part"), 1)
+        for p in ent["parts"]:
+            if p["type"] == "modifier_part" and not p["filament_given"]:
+                p["filament"] = body                            # it keeps the object's filament
+            used.add(p["filament"])
         job.objects.append(ent)
+    tables = [("[settings]", job.settings)]
+    try:
+        pcfg, meta = ps.resolve("process", job.process)
+        if meta.get("user"):                                    # a system preset names no other slot
+            tables.append(("process preset %r" % job.process, {k: str(int(_num(pcfg[k]))) for k in SLOT_KEYS if k in pcfg and k not in job.settings}))
+    except ProfileError:
+        pass                                                    # reported above
+    for i, o in enumerate(job.objects, 1):
+        ranges = o.get("height_ranges") or []
+        used.update(r["filament"] for r in ranges)
+        tables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
+        tables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
+    for where, t in tables:
+        for k in SLOT_KEYS:
+            if k in t:
+                used.add(int(float(t[k])))
+                if nfil and int(float(t[k])) > nfil:
+                    chk.err("%s.%s" % (where, k), "slot %s does not exist; the job defines %d filament slot(s) (0: the part's own filament)" % (t[k], nfil))
     if nfil:
         for s in range(1, nfil + 1):
             if s not in used and job.objects:
@@ -752,7 +806,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         kinds = [k for k in ("temperature", "pause", "gcode") if k in g]
         if len(kinds) != 1:
             chk.err(w, "give exactly one of temperature, pause or gcode"); continue
-        job.layer_gcode.append({"plate": int(g.get("plate", 1)), "z": float(g["z"]), "kind": kinds[0], "value": g[kinds[0]]})
+        if isinstance(g[kinds[0]], str):
+            _no_control(g[kinds[0]], "%s.%s" % (w, kinds[0]), chk)
+        job.layer_gcode.append({"plate": _number(g, "plate", w, chk), "z": _number(g, "z", w, chk, whole=False), "kind": kinds[0], "value": g[kinds[0]]})
     tw = raw.get("temperature_tower")
     job.calibration = None
     if tw is not None:
@@ -773,10 +829,10 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if miss:
                 chk.err(w, "missing: %s" % ", ".join(miss))
             else:
-                for n in range(int(tw["steps"])):
-                    job.layer_gcode.append({"plate": int(tw.get("plate", 1)),
-                                            "z": round(float(tw["first_z"]) + n * float(tw["step_height"]), 4),
-                                            "kind": "temperature", "value": int(tw["start"]) + n * int(tw["step"]), "tower": True})
+                plate, steps, start, step = (_number(tw, k, w, chk) for k in ("plate", "steps", "start", "step"))
+                first_z, step_height = (_number(tw, k, w, chk, whole=False) for k in ("first_z", "step_height"))
+                for n in range(steps):
+                    job.layer_gcode.append({"plate": plate, "z": round(first_z + n * step_height, 4), "kind": "temperature", "value": start + n * step, "tower": True})
     for g in job.layer_gcode:
         if g["kind"] == "temperature":
             nt = by["nozzle_temperature"]

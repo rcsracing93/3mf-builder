@@ -236,6 +236,12 @@ def excluded(cfg):
     return box if box[2] > box[0] and box[3] > box[1] else None
 
 
+def excluded_message(b):
+    return ("reaches with its box into the corner of the plate that the printer keeps free (bed_exclude_area, x %g..%g, y %g..%g; a round part can be clear of it); "
+            "Studio may refuse to slice it. Move it so "
+            "its left edge is at x %g or more, or its front edge at y %g or more" % (b[0], b[2], b[1], b[3], b[2], b[3]))
+
+
 def model(cfg):
     """The printer's name for messages: printer_model without "Bambu Lab " ("X1 Carbon"), or "printer's" when unknown."""
     m = _one(cfg.get("printer_model")) if isinstance(cfg, dict) else None
