@@ -17,15 +17,14 @@ Checks per job (names follow the design review):
   T10 temperature tower / pause: the change sits on the layer the job asked for
   T11 re-export (--export-3mf) validates, and re-slicing the export succeeds
   T12 (needs --other-studio-dir) the file built for version N slices in the other Studio
-  T13 the real prime tower does not overlap the printed model; T14 it sits inside the box R37 reserves
+  T13 the real prime tower does not overlap the printed model; T14 it sits, with its brim, inside the box R37 reserves
   Expectations of intent come from the job FILE (raw TOML) and the meshes; T5 and T14 compare the written file with the G-code.
   T5b the settings, colors and presets the job file asks for are in the G-code with the job's value; T10p pauses sit on the layer asked for
   T15 height ranges: every layer inside a range has the range's height, the layers away from the ranges the base height, and Studio's
       re-save keeps the ranges
   T16 support jobs (a support recipe or enable_support): tests/support_check.py G1-G6 on the G-code
   T2 passes with zero strict findings, except the probe jobs in T2_ALLOW: they must have exactly the rules named there (R43 by design)
-  T14 known failures (T14_KNOWN, with the reason): a listed job's tower outside the reserved box passes and says KNOWN FAILURE
-  T7 and T16 known failures (T7_KNOWN, T16_KNOWN): the same for a listed job with exactly the listed failure
+  T7 and T16 known failures (T7_KNOWN, T16_KNOWN): a listed job with exactly the listed failure passes and says KNOWN FAILURE
   T9 known log lines (T9_KNOWN): the ZFiller line is ignored in orient_p6 only, the T commands of Bambu's own G-code in the friend jobs only
   RECORDED (is_graded): T5 of the T5_RECORD jobs, and T6 in a Studio before 2.9.2. Such a result is neither passed nor failed.
 """
@@ -34,7 +33,7 @@ import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zi
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from bambu3mf import package, job as jobmod, validate, wipetower, mesh as meshmod  # noqa: E402
+from bambu3mf import package, job as jobmod, purgeline, validate, wipetower, mesh as meshmod  # noqa: E402
 sys.path.insert(0, HERE)
 import harness as H  # noqa: E402
 tomllib = jobmod.tomllib
@@ -91,22 +90,13 @@ def t2_result(name, findings):
     return ok, detail
 
 
-T14_KNOWN = {j: "R37 underestimates the tower with supports; alpha.3 (DECISIONS 147)" for j in ("support_t2", "support_t6")}   # known T14 failures, with the reason
-
-
-# The G-code of these printers draws the tower brim (3 mm, README "Limits") with moves parse_body reads; on the others it does not read them.
-T14_BRIM = {"friend_p2s", "friend_h3c", "friend_p3c"}
-
-
-def t14_result(name, ext, bx):
-    """(ok, detail) for T14: the real tower ext (x0, y0, x1, y1) sits inside the reserved box bx, 1 mm slack (4 mm for a T14_BRIM job: 1 mm
-    and the 3 mm brim). A T14_KNOWN job whose tower is outside a reserved box passes, and the detail says KNOWN FAILURE and why."""
-    s = 4 if name in T14_BRIM else 1
-    ok = bool(bx) and ext[0] >= bx[0] - s and ext[1] >= bx[1] - s and ext[2] <= bx[2] + s and ext[3] <= bx[3] + s
-    detail = "real tower %s inside reserved box %s" % (tuple(round(v, 1) for v in ext), tuple(round(v, 1) for v in bx[:4]) if bx else None)
-    if not ok and bx and name in T14_KNOWN:
-        return True, detail + "; KNOWN FAILURE: " + T14_KNOWN[name]
-    return ok, detail
+def t14_result(ext, bx, offset=(0.0, 0.0)):
+    """(ok, detail) for T14: the real tower ext (x0, y0, x1, y1 in the G-code, brim included) sits inside the reserved box bx (with its brim,
+    wipetower.reach), 1 mm slack. offset: the printer's extruder_offset; Studio writes plate positions minus it."""
+    dx, dy = offset
+    ext = (ext[0] + dx, ext[1] + dy, ext[2] + dx, ext[3] + dy)
+    ok = bool(bx) and ext[0] >= bx[0] - 1 and ext[1] >= bx[1] - 1 and ext[2] <= bx[2] + 1 and ext[3] <= bx[3] + 1
+    return ok, "real tower %s inside reserved box %s" % (tuple(round(v, 1) for v in ext), tuple(round(v, 1) for v in bx[:4]) if bx else None)
 
 
 # Known T7 and T16 failures of the orientation probe jobs: {job: (the exact failure, the reason)}, the same on Studio 2.8.2 to 2.9.2.65
@@ -315,10 +305,11 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
     # T14: the real tower sits inside the box R37 reserves (and so cannot be on a part)
     for k in range(1, nplates + 1):
         ext = parsed[k]["tower"]
-        if ext and len({s for s, _a, _b in H.part_ranges(raw, root, read_mesh, k)}) > 1:
-            boxes = [b for b in wipetower.tower_boxes(summ.config, len(summ.config["filament_colour"]), summ.max_height, package.bed_rect(
-                job.profiles.resolve("machine", raw["printer"])[0]), k) if b[4] == "file"]
-            ok, d = t14_result(name, ext, boxes[0] if boxes else None)
+        if ext and len({s for s, _a, _b in H.part_ranges(raw, root, read_mesh, k)} | sup) > 1:
+            mcfg = job.profiles.resolve("machine", raw["printer"])[0]
+            boxes = [b for b in wipetower.tower_boxes(summ.config, len(summ.config["filament_colour"]), summ.max_height, package.bed_rect(mcfg), k,
+                                                      package.tower_plates(summ.objects, summ.config, nplates).get(k)) if b[4] == "file"]
+            ok, d = t14_result(ext, wipetower.reach(summ.config, boxes[0]) if boxes else None, purgeline._offset(mcfg))
             rep.add(name, "T14", ok, "plate %d %s" % (k, d))
 
     # T10

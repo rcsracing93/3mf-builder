@@ -226,6 +226,16 @@ def band(cfg):
     return None
 
 
+def excluded(cfg):
+    """bed_exclude_area as one box in plate coordinates (P1 and X1: the front left corner, x 0..18, y 0..28), or None."""
+    try:
+        pts = [tuple(float(v) for v in str(p).split("x")) for p in cfg.get("bed_exclude_area") or []]
+        box = tuple(f(p[i] for p in pts) for f in (min, max) for i in (0, 1))
+    except (ValueError, IndexError):
+        return None
+    return box if box[2] > box[0] and box[3] > box[1] else None
+
+
 def model(cfg):
     """The printer's name for messages: printer_model without "Bambu Lab " ("X1 Carbon"), or "printer's" when unknown."""
     m = _one(cfg.get("printer_model")) if isinstance(cfg, dict) else None

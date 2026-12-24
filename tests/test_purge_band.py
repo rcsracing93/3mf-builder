@@ -608,7 +608,7 @@ def towerjob(gap, name):
     """The wide box's back edge, centred, is `gap` mm in front of the tower."""
     wd = TY0 - gap - (128.0 - TH / 2)
     return job2(obj(box_stl(200.0, wd, 5.0, "wide%s.stl" % name), position=None).replace('"Box"', '"Wide"')
-                + obj(box_stl(100.0, TH - wd - 5.0, 5.0, "narrow%s.stl" % name)).replace('"Box"', '"Narrow"'), name)
+                + obj(box_stl(100.0, TH - wd - 5.0, 5.0, "narrow%s.stl" % name)).replace('"Box"', '"Narrow"') + "filament = 2\n", name)      # two used filaments: a tower
 
 
 e, s = build_errors(towerjob(1.0, "tw1"), "tw1.3mf")

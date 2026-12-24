@@ -73,14 +73,52 @@ def position(cfg, n, max_height, bed):
     return round(x, 3), round(y, 3)
 
 
-def tower_boxes(cfg, n, max_height, bed, plate):
-    """Footprints (x0, y0, x1, y1) in plate coordinates the prime tower can occupy on a plate, or [] when there is no tower.
+# Measured in real Studio 2.9.2 slices on a P1S (tests/data/support_sample.gcode): with supports the body is 27.5 mm wide and deep where
+# the estimate says 24.0, from the same corner. Why is not proven (that tower has two blocks per layer), so the measured difference is kept free.
+SUPPORT_EXTRA = 3.5
+# shortcut: a negative prime_tower_brim_width (automatic, the preset value of the H2, A2L and other printers) counts as 3 mm, the option
+#   table's default; upgrade when a real slice shows what Studio makes of it on a tall print
+AUTO_BRIM = 3.0
+BRIM_LINE = 0.5                     # the brim is whole lines: 3 mm prints as 3.2 mm
+
+
+def body_size(cfg, n, max_height, support=False):
+    """(width, depth) to keep free for the tower's body. support: an object on the plate prints with supports."""
+    w, d = estimate_size(cfg, n, max_height, conservative=True)
+    extra = SUPPORT_EXTRA if support else 0.0
+    return (w + extra if cfg.get("prime_tower_rib_wall", "1") == "1" else w), d + extra
+
+
+def brim_width(cfg):
+    """mm to keep free round the tower's body for its brim (prime_tower_brim_width)."""
+    try:
+        w = float(cfg.get("prime_tower_brim_width", AUTO_BRIM))
+    except (TypeError, ValueError):
+        w = AUTO_BRIM
+    if not math.isfinite(w) or w < 0:
+        w = AUTO_BRIM
+    return w + BRIM_LINE if w else 0.0
+
+
+def reach(cfg, box):
+    """The tower box (x0, y0, x1, y1, ...) with its brim."""
+    b = brim_width(cfg)
+    return box[0] - b, box[1] - b, box[2] + b, box[3] + b
+
+
+def hits(a, b):
+    """Two boxes overlap (by more than rounding)."""
+    return a[2] > b[0] + 1e-6 and a[0] < b[2] - 1e-6 and a[3] > b[1] + 1e-6 and a[1] < b[3] - 1e-6
+
+
+def tower_boxes(cfg, n, max_height, bed, plate, support=False):
+    """Footprints (x0, y0, x1, y1) in plate coordinates the body of the prime tower can occupy on a plate, or [] when there is no tower.
     Each box is (x0, y0, x1, y1, source), source "file" or "derived". Two candidates: the position written in the file (wipe_tower_x/y, index plate-1) and the position Studio derives itself
     (set_default_wipe_tower_pos_for_plate), because Studio may recompute it on load. Sizes use the conservative estimate."""
     enabled = str(cfg.get("enable_prime_tower", "1")).lower() in ("1", "true")
-    if n < 2 or not enabled:
+    if not enabled or n < 2 and cfg.get("timelapse_type") != "1" and not _on(cfg.get("enable_wrapping_detection")):
         return []
-    w, d = estimate_size(cfg, n, max_height, conservative=True)
+    w, d = body_size(cfg, n, max_height, support)
     cands = []
     try:
         fx, fy = float(cfg["wipe_tower_x"][plate - 1]), float(cfg["wipe_tower_y"][plate - 1])
@@ -233,14 +271,14 @@ def has_wipe_tower(cfg, used):
     return not _on(cfg.get("spiral_mode", "0")) and len(used) > 1
 
 
-def tower_at(cfg, n, max_height, bed, plate):
+def tower_at(cfg, n, max_height, bed, plate, support=False):
     """The prime tower of one plate as Studio places it when it loads the file. n: the number of filaments the plate prints with (Studio sizes the
     tower for the plate's used filaments when it clamps, PartPlate.cpp estimate_wipe_tower_size with plate_extruder_size 0).
     Returns (source, raw box, box after Studio's clamp), boxes (x0, y0, x1, y1) in plate coordinates. source is "file" when the file has a
     wipe_tower_x/y entry for the plate (Studio keeps it and clamps it into the plate: set_default_wipe_tower_pos_for_plate, keep_existing),
     else "default" (the position Studio derives itself). The clamp and the raw box use Studio's own size estimate; the box after the clamp
-    keeps the corner the clamp gives and is as big as the conservative estimate (see estimate_size). ValueError for a position that is not finite."""
-    w, d = estimate_size(cfg, n, max_height, conservative=True)
+    keeps the corner the clamp gives and is as big as body_size(). ValueError for a position that is not finite."""
+    w, d = body_size(cfg, n, max_height, support)
     w0, d0 = estimate_size(cfg, n, max_height)
     xmin, ymin, xmax, ymax = bed
     try:

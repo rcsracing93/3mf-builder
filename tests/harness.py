@@ -284,17 +284,18 @@ def parse_body(gcode_path):
             if m and in_body:
                 temps.append((z, int(m.group(1))))
                 continue
-            if line.startswith(("G1 ", "G0 ")):
+            if line.startswith(("G1 ", "G0 ", "G2 ", "G3 ")):
                 mx, my = re.search(r" X(-?[\d.]+)", line), re.search(r" Y(-?[\d.]+)", line)
                 if mx:
                     x = float(mx.group(1))
                 if my:
                     y = float(my.group(1))
                 me = re.search(r" E(-?[\d.]+)", line)
-                if me and float(me.group(1)) > 0 and mx and my and in_body:
-                    if feat == "Prime tower":
-                        txs.append(x); tys.append(y)
-                    elif feat in MODEL_FEATURES:
+                if me and float(me.group(1)) > 0 and (mx or my) and in_body:
+                    if feat == "Prime tower":              # its brim is drawn with arcs, or with moves along one axis
+                        if x is not None and y is not None:
+                            txs.append(x); tys.append(y)
+                    elif feat in MODEL_FEATURES and mx and my and line[1] in "01":
                         L = layers.setdefault(z, {"tools": set(), "xs": [], "ys": []})
                         L["tools"].add(tool)
                         L["xs"].append(x); L["ys"].append(y)

@@ -64,10 +64,9 @@ try:
                          ("colors_2", 65535, False)):
         ok, d = studio_slice.t9_result(job, harness.scan_log(tline % t))
         check("T9 %s with T%d: %s" % (job, t, "known" if want else "fails"), ok == want, d)
-    box, brim = (165.0, 220.7, 189.0, 244.7), (161.8, 217.5, 189.2, 244.3)
-    check("T14 friend_p2s: the 3 mm brim passes", studio_slice.t14_result("friend_p2s", brim, box)[0])
-    check("T14 friend_p2s: 5 mm outside fails", not studio_slice.t14_result("friend_p2s", (160.0,) + brim[1:], box)[0])
-    check("T14 the brim in another job fails", not studio_slice.t14_result("colors_2", brim, box)[0])
+    box, brim = studio_slice.wipetower.reach({"prime_tower_brim_width": "3"}, (165.0, 220.7, 189.0, 244.7)), (161.8, 217.5, 189.2, 244.3)
+    check("T14 friend_p2s: the 3 mm brim passes", studio_slice.t14_result(brim, box)[0])
+    check("T14 friend_p2s: 5 mm outside fails", not studio_slice.t14_result((160.0,) + brim[1:], box)[0])
     row = {"feature_type_times": {"Prime tower": 282}, "filament_change_times": 0}
     check("T8 0 changes passes only with a nozzle for each filament", harness.check_tower(row, 2, True)[0] and not harness.check_tower(row, 2)[0])
 except AttributeError as e:

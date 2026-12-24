@@ -588,6 +588,8 @@ def check_wipe_tower(pkg, rep, cfg):
         max_h = max([z1 for _b, z1 in items], default=0.0)
         try:
             src, raw, box = wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k)
+            support = any(wipetower.support_on(ob["meta"], cfg) for ob in objs_on.get(k, []))
+            wide = wipetower.reach(cfg, wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k, support)[2])
         except (KeyError, ValueError, TypeError, ZeroDivisionError) as e:
             rep.err("R37", "Metadata/project_settings.config", "cannot size the prime tower from the settings (%s: %s)" % (type(e).__name__, e))
             return
@@ -600,10 +602,20 @@ def check_wipe_tower(pkg, rep, cfg):
             (rep.warn if src == "file" else rep.err)("R37", "plate %d" % k, msg)
         bx0, by0, bx1, by1 = box
         for (b, _z) in items:
-            if b[2] > bx0 and b[0] < bx1 and b[3] > by0 and b[1] < by1:
+            if wipetower.hits((b[0] + 0.01, b[1] + 0.01, b[2] - 0.01, b[3] - 0.01), box):       # rounding in the file is not an overlap
                 rep.err("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f) overlaps the prime tower (%s position x %.0f..%.0f, y %.0f..%.0f); the plate prints with %d filament(s) and has a tower" % (
                     b[0], b[2], b[1], b[3], "saved, after Studio moves it inside the plate" if src == "file" else "Studio default", bx0, bx1, by0, by1, len(used)))
                 break
+        else:
+            for (b, _z) in items:
+                if wipetower.hits((b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05), wide):      # the builder may put a part against it
+                    rep.warn("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f) is in the space the prime tower needs with its brim%s "
+                             "(x %.0f..%.0f, y %.0f..%.0f); the first layers can print over each other. Move the part a few mm away from the tower" % (
+                                 b[0], b[2], b[1], b[3], " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
+                    break
+        out = max(bed[0] - wide[0], bed[1] - wide[1], wide[2] - bed[2], wide[3] - bed[3])
+        if out > 1e-6:
+            rep.warn("R37", "plate %d" % k, "the brim of the prime tower goes %.1f mm over the edge of the printable area" % out)
 
 
 def check_load_line(pkg, rep, cfg):

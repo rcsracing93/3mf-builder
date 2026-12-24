@@ -13,7 +13,15 @@
   else changes; the report says "Partial support". Does not work, and is refused by name: presets, colors, slots, layer G-code, the filament of
   an object, `reset_to_preset`, and a project without such a list. For those, open the project, save it and patch the copy, as before.
 
+### Changed
+- The space kept free for the prime tower now has the tower's brim (`prime_tower_brim_width`), and 3.5 mm more width and depth when an object
+  on the plate has supports (measured in real slices). Parts without a `position` move clear of it when there is room. A part in the brim
+  gets a warning with the distance and, when one fits, a new `position`; it never stops a build. New stops, because the tower is printed there: with
+  supports, a part on those 3.5 mm; with one filament and smooth timelapse or wrapping detection, a part on the tower.
+
 ### Fixed
+- No more false "overlaps the prime tower" stop on a plate that has no tower: one used color on that plate, by-object printing, or spiral mode.
+- README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.
 - The installed Studio's version is also read from a `BambuStudio.conf` with a checksum line at its end.
 

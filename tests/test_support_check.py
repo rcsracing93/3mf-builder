@@ -141,22 +141,18 @@ except Exception as e:                                  # noqa: BLE001  a crash 
     check("(z4) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 
 try:
-    # (z6) NOTE-P11 1, NOTE-P12: T14 known failure for support_t2 and support_t6 only (DECISIONS 147); every other job keeps T14
+    # (z6) the real tower of support_t2 (G-code, extruder_offset 0x2) is inside the box since 2.1.0 (brim, and 3.5 mm with supports), so
+    # T14 has no known failures any more
     import studio_slice
-    out_box, box = (166.9, 217.6, 190.5, 243.7), (165.0, 220.7, 189.0, 244.7)
-    ok, d = studio_slice.t14_result("support_t7", out_box, box)
-    check("(z6) an unlisted job with the tower outside the box fails T14", not ok, d)
-    for nm in ("support_t2", "support_t6"):              # NOTE-P12: support_t6 is the same case as support_t2
-        ok, d = studio_slice.t14_result(nm, out_box, box)
-        check("(z6) %s with the tower outside the box: T14 passes as a known failure, with the reason" % nm,
-              ok and "KNOWN FAILURE" in d and "DECISIONS 147" in d, d)
-        ok, d = studio_slice.t14_result(nm, out_box, None)
-        check("(z6) %s with no reserved box still fails T14" % nm, not ok, d)
-    ok, d = studio_slice.t14_result("colors_2", (166.0, 221.0, 188.0, 244.0), box)
-    check("(z6) a tower inside the box passes T14", ok and "KNOWN" not in d, d)
-    check("(z6) support_t2 and support_t6 are the only T14 allow entries, with the same reason",
-          set(studio_slice.T14_KNOWN) == {"support_t2", "support_t6"} and len(set(studio_slice.T14_KNOWN.values())) == 1,
-          studio_slice.T14_KNOWN)
+    real, old = (166.9, 217.6, 190.5, 243.7), (165.0, 220.7, 189.0, 244.7)
+    box = studio_slice.wipetower.reach({"prime_tower_brim_width": "3"}, old[:2] + (old[2] + 3.5, old[3] + 3.5))
+    ok, d = studio_slice.t14_result(real, box, (0.0, 2.0))
+    check("(z6) support_t2: the real tower is inside the reserved box", ok, d)
+    ok, d = studio_slice.t14_result(real, old, (0.0, 2.0))
+    check("(z6) ... and outside the box without brim and supports", not ok, d)
+    ok, d = studio_slice.t14_result(real, None)
+    check("(z6) no reserved box fails T14", not ok, d)
+    check("(z6) T14 has no allow list", not hasattr(studio_slice, "T14_KNOWN") and not hasattr(studio_slice, "T14_BRIM"))
 except Exception as e:                                  # noqa: BLE001  a crash is a failure
     check("(z6) ran to the end", False, "%s: %s" % (type(e).__name__, e))
 

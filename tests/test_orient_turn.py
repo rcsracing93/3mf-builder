@@ -159,9 +159,9 @@ if ok(r, "t11 probe build (2 filaments, arm + cube)"):
     boxes = wipetower.tower_boxes(cfg, 2, 80.0, bed, 1)
     y0 = min(b[1] for b in boxes)
     x0, x1 = max(b[0] for b in boxes), min(b[2] for b in boxes)
-    pos = "position = [%.3f, %.3f]\n" % ((x0 + x1) / 2, y0 - 12.0)
+    pos = "position = [%.3f, %.3f]\n" % ((x0 + x1) / 2, y0 - 13.6)         # 3.5 mm of it is the tower's brim
     r = run(TWO + tall + obj(CUBE, None, name="cube", extra=pos))
-    ok(r, "t11 flat cube 2 mm in front of the tower box")
+    ok(r, "t11 flat cube 3.6 mm in front of the tower box")
     r = run(TWO + tall + obj(CUBE, "[45, 0, 0]", name="cube", extra=pos))
     check("t11 the same cube turned [45, 0, 0] (28.28 deep): R37 stops", not r["ok"] and "R37" in r["text"] and "prime tower" in r["text"], r["text"])
 

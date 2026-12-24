@@ -44,6 +44,7 @@ try:
     big = os.path.join(tmp, "big.toml")
     src = open(os.path.join(H, "jobs", "four_color_282.toml")).read().replace('mesh = "../data/cube20.stl"', 'mesh = "%s"' % os.path.join(H, "data", "cube20.stl"))
     src = src.replace('name = "Cube"', 'name = "Cube"\nposition = [185.0, 225.0]')
+    src += '[[object]]\nname = "B"\nposition = [60.0, 60.0]\n[[object.part]]\nmesh = "%s"\nfilament = 2\n' % os.path.join(H, "data", "cube20.stl")   # a second used color: a tower
     open(big, "w").write(src)
     try:
         package.build(load_job(big), os.path.join(tmp, "big.3mf")); ok = False
