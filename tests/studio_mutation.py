@@ -16,7 +16,7 @@ BASE = os.path.join(HERE, "data", "mutation_base.toml")
 
 
 def run(sdir, version, work, tamper, job=BASE, loader=None):
-    rep = S.Report()
+    rep = S.Report(version)
     real = S.jobmod.load_job
     if loader:
         def patched(*a, **k):
@@ -28,7 +28,7 @@ def run(sdir, version, work, tamper, job=BASE, loader=None):
         S.check_job(job, sdir, version, work, rep, tamper=tamper)
     finally:
         S.jobmod.load_job = real
-    return rep.rows
+    return rep.graded()
 
 
 def main():

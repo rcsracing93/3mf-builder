@@ -7,7 +7,7 @@ problem with its key name, and builds nothing until the file is clean.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `studio` | no | `"auto"` (default) or `"2.9.2"` (the full tag `"2.9.2.62"` also works). The builder has the tables of one Studio version, 2.9.2, and always builds for it. With `"auto"` it looks at the Studio installed on this computer: a newer or an older one gives a warning in the console and the summary file, not a stop. Studio opens an older 2.x project with all its settings; an older Studio may leave out settings it does not know. A newer MAJOR version (3.x) gets a stronger warning, and `--slice-check` runs by itself when the Studio program is found. A pin to another version (`"2.9.1"`, `"2.8.2"`) builds for 2.9.2 with a warning. `strict_version = true` turns each of these warnings into an error. The system presets come from the installed Studio when there is one (see [studio-format.md](studio-format.md)); `--profiles DIR` names another folder. |
+| `studio` | no | `"auto"` (default) or `"2.9.2"` (the full tag `"2.9.2.62"` also works). The builder has the tables of one Studio version, 2.9.2, and always builds for it. With `"auto"` it looks at the Studio installed on this computer: a newer or an older one gives a warning in the console and the summary file, not a stop. Studio opens an older 2.x project with all its settings; an older Studio ignores settings it does not know, and the warning names those the job sets that are new in 2.9.2 (`"2.9.2"` gives no warning). A newer MAJOR version (3.x) gets a stronger warning, and `--slice-check` runs by itself when the Studio program is found. A pin to another version (`"2.9.1"`, `"2.8.2"`) builds for 2.9.2 with a warning. `strict_version = true` turns each of these warnings into an error. The system presets come from the installed Studio when there is one (see [studio-format.md](studio-format.md)); `--profiles DIR` names another folder. |
 | `strict_version` | no | `true` keeps the old hard stop: with `"auto"`, any installed Studio that is not a supported version exactly is an error, and so is a pin to another version. The `--strict-version` flag does the same. Default `false`. |
 | `output` | no | Output file name. `--out` on the command line wins. |
 | `title` | no | Project title shown by Studio. |
@@ -21,7 +21,7 @@ problem with its key name, and builds nothing until the file is clean.
 | `nozzle_material` | no | `"hardened_steel"` or `"stainless_steel"` (Studio's names): the nozzle on your printer. No Studio preset holds it, so the job states it. Only lint rule 8 reads it (an abrasive filament without `"hardened_steel"` gets a warning, see "Lint"). It is not written to the 3MF; the summary file shows it. Another value is refused (E11). |
 | `ledger` | no | Path of a calibration ledger, used by `[[filament]]` tables that have `spool` (see "Calibration ledger"). |
 
-List real preset names with `python3 scripts/build_bambu_3mf.py --list printer|process|filament [--printer NAME] [--studio V] [--match text]`.
+List real preset names with `python3 scripts/build_bambu_3mf.py --list printer|process|filament [--printer NAME] [--match text]`.
 Base templates (names starting with `fdm_`) are not selectable presets and are refused.
 
 ### Your own Studio presets (user presets)
@@ -571,7 +571,7 @@ Any other unknown name fails with the three closest real names.
 
 ## 3D Effect Plate
 
-`plate_type = "3D Effect Plate"` needs Studio 2.9.2 or newer. A job for an older Studio is refused with a message that says so. Set `studio = "2.9.2"`.
+`plate_type = "3D Effect Plate"` needs Studio 2.9.2 or newer. An older Studio ignores it; when one is installed and the job has no `studio = "2.9.2"` line, the build warning says so.
 
 - The bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer` (whole degrees, 0 to 120). A filament with 0 does not support the plate, and the builder refuses it.
 - With this plate type, `bed_temp` and `bed_temp_first_layer` set those two keys. You can also write the keys under `[filament.settings]`. Either way the value is a changed setting in the file.

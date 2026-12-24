@@ -134,6 +134,44 @@ with fake_studio(NEWER_2X):
 with fake_studio(OLDER):
     j = jobmod.load_job(job_file())
     check("B7 older installed Studio: builds, with the warning", j.studio == NEWEST and any("which is older" in w for w in j.warnings), j.warnings)
+    check("B7 a job with no setting that is new in 2.9.2: the warning names none", not any(" ignores: " in w for w in j.warnings), j.warnings)
+NEW_KEYS = '''plate_type = "3D Effect Plate"
+purge = { "1>2" = 1200, "2>1" = 300 }
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+[settings]
+seam_headroom = 20
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#FF0000"
+[filament.settings]
+bed_temp = 60
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#00FF00"
+[[object]]
+name = "Block"
+[[object.part]]
+mesh = "%s"
+filament = 1
+[object.part.settings]
+color_penetration_cross_parts = false
+''' % MESH
+nk = os.path.join(tmp, "newkeys.toml")
+with open(nk, "w") as fh:
+    fh.write(NEW_KEYS)
+IGNORED = (" Studio %s ignores: 3D Effect Plate, cross_part_color_penetration, effect_plate_temp, purge volumes above 900 mm3, seam_embedded_headroom.")
+for installed, named in ((OLDER, True), ("2.8.2.61", True), (NEWEST.rsplit(".", 1)[0] + ".1", False), (NEWER_2X, False), (NEWEST, False)):
+    with fake_studio(installed):
+        w = [x for x in jobmod.load_job(nk).warnings if " ignores: " in x]
+        check("B10 Studio %s: the warning %s" % (installed, "names the settings it ignores" if named else "names no ignored setting"),
+              (len(w) == 1 and "which is older" in w[0] and w[0].endswith(IGNORED % installed)) if named else not w, w)
+rng = os.path.join(tmp, "range.toml")
+with open(rng, "w") as fh:
+    fh.write(open(job_file()).read() + '[object.settings]\nseam_headroom = 5\n')
+with fake_studio(OLDER):
+    w = [x for x in jobmod.load_job(rng).warnings if " ignores: " in x]
+    check("B11 a setting on one object is named too", len(w) == 1 and w[0].endswith("ignores: seam_embedded_headroom."), w)
 j = jobmod.load_job(job_file('studio = "2.8.2"'))
 check("B8 a pin to a version that is not bundled: builds for the bundled version and says so",
       j.studio == NEWEST and any('studio = "2.8.2"' in w and NEWEST in w for w in j.warnings), j.warnings)

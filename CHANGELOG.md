@@ -41,8 +41,16 @@ old code.
   Its profiles are one file, `studio/2.9.2.62/profiles.zip`.
 
 ### Changed
-- An installed Studio older than 2.9.2 is a warning, not a stop. A job that pins `studio = "2.8.2"` or `"2.9.1"` builds for 2.9.2 with a
-  warning (`strict_version = true`: an error).
+- An installed Studio older than 2.9.2 is a warning, not a stop. That Studio ignores the settings that are new in 2.9.2 (seam headroom, color
+  penetration, the 3D Effect Plate, purge volumes above 900 mm3); the warning names those the job sets (a job that pins
+  `studio = "2.9.2"` gets no warning, as before). Way around: update Studio to 2.9.2, or keep 2.0.0-alpha.3, which stops such a job when it has
+  no `studio` line.
+- `--slice-check` always fails with an installed Studio 2.8.x, because its command line refuses a 2.9 file. Way around: update Studio, open the
+  file in the Studio app, or keep 2.0.0-alpha.3.
+- A job that pins `studio = "2.9.2"` on a computer with an older Studio takes that Studio's presets, not the 2.9.2 set, without a warning. A
+  preset that is new in 2.9.2 is not found. Way around: `--profiles <skill folder>/studio/2.9.2.62/profiles.zip`.
+- No file is built for exactly 2.8.2 or 2.9.1 any more: a job that pins `studio = "2.8.2"` or `"2.9.1"` builds for 2.9.2 with a
+  warning (`strict_version = true`: an error). Way around: use 2.0.0-alpha.3, or open and save the project in Studio 2.9.2.
 - The validator reads a file saved by an older 2.x (2.8.2 or newer) with the 2.9.2 tables. What only the version explains (a newer key that
   is missing, another preset value) is a warning.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. An older project is refused: open it in Studio 2.9.2, save it and patch that file.
@@ -51,6 +59,10 @@ old code.
 - The load-line check (R41) uses the printer's nozzle offset. On the P1 and X1 printers the line lies 2 mm further back on the plate than the
   check assumed: on a P1S with the 0.4 mm nozzle a part must now start at y 13, not y 11, and a crowded
   plate moves back 2 mm more. So the deepest grid is 2 mm shorter: 243 mm on that printer, 245 mm before. Files for other printers do not change.
+  A project with a part in those 2 mm is also refused as patch input. Way around: move the part 2 mm to the back.
+- A preset whose path in `BBL.json` leaves the profiles folder or zip is not read: a job that uses it stops with the reason. A preset file that cannot be read stops the build as before, and
+  the message now gives the way out (start Studio once, or `--profiles` with the bundled presets).
+- Python 3.9 or newer (before: 3.8).
 - The validator now warns (R21) when the objects of the model and of `model_settings.config` do not match, when a component is not an object,
   and when an object has no components.
 - `--list` lists the presets that a build would use; `--studio` is ignored there.
@@ -64,6 +76,8 @@ old code.
 - Tests that only compared the wording of the docs are gone.
 - CI runs Python 3.9 and the newest Python (before: 3.8 to 3.12). The real-Studio check runs 2.9.2.62 and 2.9.1.70, both on files built for 2.9.2. New: one PLA
   job each for the P2S, H2C, H3C, P3C and H2D. The mutation check runs only when the workflow is started by hand.
+- The real-Studio check records two results without grading them, and prints them as RECORDED: T6 (plain against `--uptodate`) in Studio 2.9.1, and T5
+  (written settings against the G-code) for those five printers.
 - The support checks on sliced G-code look at the right place: they now use the printer's `extruder_offset` (2 mm in Y on the P1S).
 - Two orientation probe jobs have known T7 and T16 results in the real-Studio tests. Only the exact known failure passes. One known
   Studio log line (ZFiller) is ignored in `orient_p6` only.

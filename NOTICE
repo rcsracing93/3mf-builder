@@ -17,7 +17,7 @@ Third-party material in this repository
      mesh is copied. The temperature tower shape follows Bambu Studio's calibration tower (Bambu Lab, AGPL-3.0), which
      derives from gaaZolee's Smart compact temperature calibration tower (Thingiverse 2729076).
 2. tomli 2.0.1 (https://github.com/hukkin/tomli), MIT, copyright Taneli Hukkinen.
-   Vendored in scripts/bambu3mf/_vendor/tomli/ with its license, used only on Python 3.8 to 3.10.
+   Vendored in scripts/bambu3mf/_vendor/tomli/ with its license, used only on Python 3.9 and 3.10.
 3. Prior art, MIT. Ideas were read and re-implemented from the published source. No code was copied.
    - alexjfalcao/bambu-3mf-skill (https://github.com/alexjfalcao/bambu-3mf-skill)
    - m-esm/bambu-3mf-export (https://github.com/m-esm/bambu-3mf-export)

@@ -42,7 +42,7 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 - Every setting is checked against the Studio option table (name, type, range, allowed values) before anything is written.
 - System presets come from your installed Studio (its data folder, then the app), else from the copy in the skill. So a new Bambu preset works
   without a builder update.
-- Python 3.8 or newer, standard library only. No network calls.
+- Python 3.9 or newer, standard library only. No network calls.
 
 ### The calibration temperature tower
 
@@ -65,7 +65,7 @@ $ python3 scripts/build_bambu_3mf.py --calib-status "My PLA"
 Calibration status of "My PLA" (user preset)
 File: user/<id>/filament/My PLA.json
 Parent: Bambu PLA Basic @BBL P1S 0.4 nozzle (system)
-Profiles 02.09.02.62 from the Studio data folder
+Profiles 02.09.00.89 from the Studio data folder
 Slot: Direct Drive Standard
 
   Temperature        nozzle_temperature                215    parent 220    CHANGED
@@ -126,7 +126,7 @@ look at the preview, and slice it yourself.
 
 ## Install
 
-Needs Python 3.8 or newer (CI runs 3.9 and the newest). Nothing else to install. Pick one of three ways.
+Needs Python 3.9 or newer (way 3 also needs git). Nothing else to install. Pick one of three ways.
 
 **1. Claude Code** (terminal or IDE; update Claude Code if `/plugin` is unknown)
 
@@ -150,12 +150,13 @@ The marketplace commands do not work there, and the skill is not in Anthropic's 
 
 1. Download `3mf-builder-skill-slim.zip` from the release [v2.0.0](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.0.0). Do not
    unpack it. (`3mf-builder-skill.zip` has more files and is not needed there.)
-2. In Claude, open Customize, then Skills. Click "+", then "+ Create skill", then "Upload a skill", and pick the zip.
-3. Turn on code execution. Without it the skill cannot run its scripts.
+2. In Claude, open Plugins (claude.ai/plugins), click Add, then Upload plugin, and pick the zip. If your sidebar says Customize: Customize,
+   Skills, Upload skill.
+3. Settings, Capabilities, Code execution and file creation: on. Without it the skill cannot run its scripts.
 
 There Claude cannot reach your computer: no installed Studio, no test slice, no presets of your own. It uses the presets in the skill.
 
-**3. Plain command line, without Claude**
+**3. Plain command line, without Claude** (on Windows the command is `python` or `py`, not `python3`)
 
 ```
 git clone --branch v2.0.0 https://github.com/rcsracing93/3mf-builder
@@ -175,7 +176,7 @@ redirects to the new one.
   /plugin marketplace add rcsracing93/3mf-builder
   /plugin install 3mf-builder@3mf-builder
   ```
-- Claude app: delete the skill bambu-3mf-builder (Customize, Skills), then upload `3mf-builder-skill-slim.zip` (way 2 above).
+- Claude app: delete the skill bambu-3mf-builder (Plugins, or Customize, Skills), then upload `3mf-builder-skill-slim.zip` (way 2 above).
 - The old slash name `/bambu-3mf-builder:bambu-3mf-builder` stops working. Use `/3mf-builder:3mf-builder`.
 
 ## Use
@@ -232,19 +233,30 @@ for colors, purge cost, the prime tower and the pause.
 - Bambu Lab printers only. The presets, the option rules, the AMS slots, the prime tower, the load-line check, `--calib-status` and patch mode are all
   for them, and Studio drops the project settings of a file for another brand. For
   another brand only the geometry in the 3MF is of use.
+- With a Studio older than 2.9.2:
+  - It ignores the settings that are new in 2.9.2 (seam headroom, color penetration, the 3D Effect Plate, purge volumes above 900 mm3). The build
+    goes on, and its warning names them; a job with `studio = "2.9.2"` gets no warning. Way around: update Studio to 2.9.2, or keep
+    2.0.0-alpha.3, which stops such a job when it has no `studio` line.
+  - `--slice-check` always fails with an installed Studio 2.8.x: its command line refuses a 2.9 file. Way around: update Studio, open the file
+    in the Studio app (it shows a "newer version" notice), or keep 2.0.0-alpha.3.
+  - A job with `studio = "2.9.2"` takes the presets of the installed Studio, not the 2.9.2 set, and gives no warning. A preset that is new in
+    2.9.2 is not found. Way around: `--profiles <skill folder>/studio/2.9.2.62/profiles.zip`.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2D) build and validate, with fewer real-slicer tests than single-nozzle printers.
 - Multi-color jobs: the real prime tower is bigger than the box the builder keeps free (about 2 mm lower in Y, about 3 mm wider per side in the first 6 layers, up to 3 mm deeper with supports). Keep parts about 6 mm clear of the tower.
 - Not supported yet:
   - patch mode for printers with more than one nozzle;
-  - per-nozzle (per-extruder variant) overrides of print settings.
+  - per-nozzle (per-extruder variant) overrides of print settings;
+  - a new color for one slot and a new slot in the same patch (it stops with "the purge matrix"): use two patches, one after the other;
+  - a `filament_dev_*` setting on a slot in patch mode (it stops with "every difference is one the job asked for"): leave it out of the patch.
 - Patch mode does not change the printer. Do that in Bambu Studio. It needs a project saved by Studio 2.9.2 or newer.
 - Objects are placed in a grid or at the `position` you give. There is no nesting.
 
 ## Privacy
 
-The scripts read the files you give them and write the file you ask for. They make no network calls and send nothing anywhere.
+The scripts read the files you give them and write the file you ask for. They also read the system presets and the version of an installed
+Bambu Studio (its data folder and the app). `--profiles` names another place for the presets. They make no network calls and send nothing anywhere.
 The builder writes no account IDs or user names. Text you type yourself goes into the file as you typed it (settings, G-code, and the notes of a user preset); for a user preset the builder warns when one of its values looks like a local path or an e-mail address. The validator reports a file that has them (rule R33, with `--privacy`; a warning, it never changes the exit code),
 and CI scans every test fixture. Studio's own saves carry such fields (for example `DesignerUserId`), so before you attach a 3MF
 to an issue run:

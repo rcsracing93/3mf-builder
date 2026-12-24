@@ -18,7 +18,7 @@ If the sanitizer exits with 2, a value still looks like a path, e-mail or IP add
 python3 tests/run_all.py
 ```
 
-Needs only Python 3.8 or newer. The real-slicer tests need a Bambu Studio AppImage (Linux) extracted with `--appimage-extract`:
+Needs only Python 3.9 or newer. The real-slicer tests need a Bambu Studio AppImage (Linux) extracted with `--appimage-extract`:
 
 ```
 python3 tests/studio_slice.py --studio-dir PATH/squashfs-root --version 2.9.2

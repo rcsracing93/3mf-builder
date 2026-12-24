@@ -199,6 +199,45 @@ except JobError as e:
     msg = " | ".join(e.problems)
 check("a preset file that holds a list: the same clear error", msg and PROC in msg and "cannot be read" in msg, msg)
 
+check("a preset file that cannot be read: the message gives the way out", msg and "Start Bambu Studio once to repair it, or pass --profiles" in msg and BUNDLED in msg, msg)
+pick([], given=HOLE)
+try:
+    load_job(JOB); msg = None
+except JobError as e:
+    msg = " | ".join(e.problems)
+check("the same with a folder from --profiles: only the bundled copy is named", msg and "Start Bambu Studio" not in msg and "--profiles" in msg and BUNDLED in msg, msg)
+
+# ---- a path in BBL.json that leaves the profiles folder ------------------------------------------------------------------------
+SECRET = os.path.join(tmp, "secret.json")
+with open(SECRET, "w") as fh:
+    json.dump({"type": "filament", "name": "Evil", "instantiation": "true"}, fh)
+ESC = make(os.path.join(tmp, "escape"), "02.09.00.95")
+ESCZIP = os.path.join(tmp, "escape.zip")
+with zipfile.ZipFile(ESCZIP, "w") as z:
+    z.writestr("BBL.json", "{}")
+    z.writestr("BBL/../../secret.json", "{}")
+for rel in ("../../secret.json", "filament/../../../secret.json", "..\\..\\secret.json", "\\secret.json", "C:secret.json"):
+    for where in (ESC, ESCZIP):
+        try:
+            profiles.read_profile(where, "BBL/" + rel); err = "read"
+        except ValueError as e:
+            err = str(e)
+        except (OSError, KeyError) as e:
+            err = type(e).__name__
+        check("%r in a %s is refused" % (rel, "zip" if where == ESCZIP else "folder"), "leaves the profiles folder" in err, err)
+with open(os.path.join(ESC, "BBL.json")) as fh:
+    idx = json.load(fh)
+idx["filament_list"].append({"name": "Evil", "sub_path": "../../secret.json"})
+with open(os.path.join(ESC, "BBL.json"), "w") as fh:
+    json.dump(idx, fh)
+pick([(ESC, D[1])])
+try:
+    load_job(write_job("Evil")); msg = None
+except JobError as e:
+    msg = " | ".join(e.problems)
+check("a job that names such a preset stops with that reason", msg and "leaves the profiles folder" in msg, msg)
+write_job()
+
 # ---- a key the option table does not know -----------------------------------------------------------------------------------
 NEWK = make(os.path.join(tmp, "newkey"), "02.10.00.01", extra={"zz_new_setting": "1"})
 pick([(NEWK, D[1])])

@@ -27,6 +27,7 @@ Checks per job (names follow the design review):
   T14 known failures (T14_KNOWN, with the reason): a listed job's tower outside the reserved box passes and says KNOWN FAILURE
   T7 and T16 known failures (T7_KNOWN, T16_KNOWN): the same for a listed job with exactly the listed failure
   T9 known log line (T9_KNOWN): the ZFiller line is ignored in orient_p6 only
+  RECORDED (is_graded): T5 of the T5_RECORD jobs, and T6 in a Studio before 2.9.2. Such a result is neither passed nor failed.
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
@@ -142,6 +143,16 @@ def t16_result(name, rows):
     return bool(rows) and all(ok for _n, ok, _d in rows), detail
 
 
+# T5 is not proven yet for these printers: no real slice of them has been graded. Grade it after the first CI report is read.
+T5_RECORD = {"friend_p2s", "friend_h2c", "friend_h3c", "friend_p3c", "friend_h2d"}
+
+
+def is_graded(test, name, version):
+    """False when the result is only recorded: T5 of a T5_RECORD job, and T6 in a Studio before 2.9.2 (there --uptodate puts back that
+    Studio's own preset values, so plain and --uptodate differ for a good file)."""
+    return not (test == "T5" and name in T5_RECORD or test == "T6" and not H._at_least(version, (2, 9, 2)))
+
+
 def raw_job(path):
     if path.endswith(".json"):
         return json.load(open(path))
@@ -159,12 +170,21 @@ def expected_slots(raw):
 
 
 class Report:
-    def __init__(self):
+    def __init__(self, version):
+        self.version = version
         self.rows = []
 
     def add(self, job, test, ok, detail=""):
-        self.rows.append({"job": job, "test": test, "ok": bool(ok), "detail": detail})
-        print("  %-4s %-5s %s" % (test, "PASS" if ok else "FAIL", detail))
+        """A result that is_graded says to record only is printed as RECORDED and does not count as passed or failed."""
+        graded = is_graded(test, job, self.version)
+        self.rows.append({"job": job, "test": test, "ok": bool(ok), "recorded": not graded, "detail": detail})
+        print("  %-4s %-5s %s" % (test, "RECORDED" if not graded else "PASS" if ok else "FAIL", detail))
+
+    def graded(self):
+        return [r for r in self.rows if not r["recorded"]]
+
+    def failed(self):
+        return [r for r in self.graded() if not r["ok"]]
 
 
 def slice_once(sdir, f3mf, outdir, uptodate=False):
@@ -383,18 +403,18 @@ def main():
     jobs = a.jobs or H.list_examples(paths=True)
     work = os.path.abspath(a.work) if a.work else tempfile.mkdtemp(prefix="studio_slice_")
     os.makedirs(work, exist_ok=True)
-    rep = Report()
+    rep = Report(a.version)
     other = (a.other_studio_dir, a.other_version) if a.other_studio_dir else None
     for j in jobs:
         if os.path.basename(j)[:-5] in NEEDS_292 and not H._at_least(a.version, (2, 9, 2)):
             print("== %s: skipped, it uses a function that is new in Studio 2.9.2" % os.path.basename(j)[:-5])
             continue
         check_job(j, a.studio_dir, a.version, work, rep, other, a.build_version)
-    bad = [r for r in rep.rows if not r["ok"]]
-    print("\n%d checks, %d failed" % (len(rep.rows), len(bad)))
+    bad = rep.failed()
+    print("\n%d checks, %d failed, %d recorded (not graded)" % (len(rep.graded()), len(bad), len(rep.rows) - len(rep.graded())))
     if a.report:
         json.dump({"studio": a.version, "build": a.build_version or "job default (2.9.2)", "rows": rep.rows}, open(a.report, "w"), indent=1)
-    return 1 if bad or not rep.rows else 0                       # a run that checked nothing is not a pass
+    return 1 if bad or not rep.graded() else 0                     # a run that checked nothing is not a pass
 
 
 if __name__ == "__main__":

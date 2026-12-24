@@ -44,6 +44,8 @@ _ZIPS = {}
 
 def read_profile(where, rel):
     """The bytes of one profile file. where: a profiles folder, or a zip with the same layout (the bundled copy)."""
+    if "\\" in rel or ":" in rel or ".." in rel.split("/"):          # rel comes from BBL.json; "\\" and ":" lead out on Windows
+        raise ValueError("path leaves the profiles folder: %r" % rel)
     if not where.endswith(".zip"):
         with open(os.path.join(where, *rel.split("/")), "rb") as f:
             return f.read()
@@ -247,8 +249,11 @@ class ProfileSet:
             try:
                 data = _read_table(self.dir, "BBL/" + sub)
             except BROKEN as e:
-                raise ProfileError("The %s preset %r is listed in the presets of %s (%s), but its file cannot be read: %s" % (
-                    kind, name, self.source.label, self.dir, e))
+                way_out = "" if self.source.label == BUNDLED else ". %s --profiles \"%s\" to use the bundled presets" % (
+                    "Start Bambu Studio once to repair it, or pass" if self.source.label == "the Studio data folder" else "Pass",
+                    os.path.join(studio_root(), self.version, "profiles.zip"))
+                raise ProfileError("The %s preset %r is listed in the presets of %s (%s), but its file cannot be read: %s%s" % (
+                    kind, name, self.source.label, self.dir, e, way_out))
             self._file_cache[key] = self._aux_fan_fallback(data)
         return self._file_cache[key]
 

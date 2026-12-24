@@ -2,13 +2,13 @@
 """CI (no Studio needed): what the workflows run exists, the job files for the printers no one here owns build, a file built for 2.9.2 is
 graded fairly in Studio 2.9.1, a slice run that checked nothing fails, and the tracked tree holds no Studio output.
 GitHub itself reports a workflow it cannot parse. Run: python3 -I tests/test_ci_workflows.py"""
-import os, re, subprocess, sys, tempfile
+import contextlib, io, os, re, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, H)
 import harness, studio_slice  # noqa: E402
-from bambu3mf import package, validate  # noqa: E402
+from bambu3mf import package, validate, versions  # noqa: E402
 from bambu3mf.job import load_job  # noqa: E402
 
 fails = []
@@ -46,6 +46,22 @@ with tempfile.TemporaryDirectory() as tmp:
     written = dict({k: "1" for k in harness.NEW_IN_292}, wall_loops="2")
     check("Studio 2.9.1 does not print the options that are new in 2.9.2: not a failure", harness.compare_config(written, {"wall_loops": "2"}, {}, 1, "2.9.1") == ([], []))
     check("Studio 2.9.2 must print them", set(harness.compare_config(written, {"wall_loops": "2"}, {}, 1, "2.9.2")[1]) == harness.NEW_IN_292)
+    check("the builder's warning and the grader know the same new options", versions.NEW_IN_292 == harness.NEW_IN_292)
+    check("T6 is graded in Studio 2.9.2, recorded in 2.9.1", studio_slice.is_graded("T6", "single_p1s", "2.9.2") and not studio_slice.is_graded("T6", "single_p1s", "2.9.1"))
+    check("T5 is recorded for the five friend jobs, graded for every other job",
+          studio_slice.T5_RECORD == {os.path.basename(f)[:-5] for f in friends} and not studio_slice.is_graded("T5", "friend_h2c", "2.9.2")
+          and studio_slice.is_graded("T5", "single_p1s", "2.9.1"))
+    check("every other check of a friend job is graded", all(studio_slice.is_graded(t, "friend_h2c", "2.9.2") for t in ("T1", "T2", "T3", "T4", "T6", "T7", "T8")))
+    rep, said = studio_slice.Report("2.9.1"), io.StringIO()
+    with contextlib.redirect_stdout(said):
+        rep.add("friend_h2c", "T5", False, "3 differ")
+        rep.add("single_p1s", "T6", True, "0 keys")
+    check("a recorded result says RECORDED, never PASS or FAIL", said.getvalue().count("RECORDED") == 2 and "PASS" not in said.getvalue() and "FAIL" not in said.getvalue(), said.getvalue())
+    check("the report marks it", all(r["recorded"] for r in rep.rows), rep.rows)
+    check("a recorded result alone does not fail the run, and is not a check that passed", rep.failed() == [] and rep.graded() == [])
+    with contextlib.redirect_stdout(said):
+        rep.add("j", "T3", False)
+    check("a graded failure still fails the run", [r["test"] for r in rep.failed()] == ["T3"] and len(rep.graded()) == 1)
     check("the examples the older row skips exist", studio_slice.NEEDS_292 <= {e[:-5] for e in harness.list_examples()})
     r = subprocess.run([sys.executable, "-I", os.path.join(H, "studio_slice.py"), "--studio-dir", tmp, "--version", "2.9.1", "--work", tmp,
                         "--jobs", os.path.join(ROOT, "examples", "effect_plate.toml")], capture_output=True, text=True)

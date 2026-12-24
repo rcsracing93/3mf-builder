@@ -432,6 +432,20 @@ def _user_warning(chk, where, name, meta, cfg, ps):
             len(meta["dropped"]), kind, ps.version))
 
 
+def _ignored_before_292(job):
+    """Names of what this job sets and a Studio before 2.9.2 does not know, sorted."""
+    from .flush import G_MAX
+    tables = [job.settings] + [f["settings"] for f in job.filaments]
+    for o in job.objects:
+        tables += [o["settings"]] + [x["settings"] for x in o["parts"] + (o.get("height_ranges") or [])]
+    names = {k for t in tables for k in t if k in versions.NEW_IN_292}
+    if job.plate_type == "3D Effect Plate":
+        names.add("3D Effect Plate")
+    if any(v > G_MAX for v in (job.purge_manual or {}).values()):
+        names.add("purge volumes above %d mm3" % G_MAX)
+    return sorted(names)
+
+
 def load_job(path, root=None, user_presets=None, strict_version=False):
     chk = _Check()
     base = os.path.dirname(os.path.abspath(path))
@@ -774,6 +788,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
 
     if chk.errors:
         raise JobError(chk.errors)
+    if choice.mode == "older" and versions.vtuple(job.studio_installed)[:3] < (2, 9, 2):
+        names = _ignored_before_292(job)
+        if names:
+            i = chk.warnings.index("studio: " + choice.warning)
+            job.studio_warning += versions.IGNORES.format(installed=job.studio_installed, names=", ".join(names))
+            chk.warnings[i] = "studio: " + job.studio_warning
     note = ps.left_out([("machine", job.printer), ("process", job.process)] + [("filament", f["preset"]) for f in job.filaments])
     if note:
         chk.warn("profiles", note)

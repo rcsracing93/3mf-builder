@@ -19,6 +19,10 @@ NEWER_MAJOR = ("Built for Studio {built}. Your Studio is {installed}, a newer MA
                "for full support.")
 OLDER = ("Built for Studio {built}. Your Studio is {installed}, which is older. It can warn about a newer file and ignore settings it does "
          "not know. Update Studio if a setting is missing after you open the file.")
+IGNORES = " Studio {installed} ignores: {names}."
+# Options that came with 2.9.2 (tests/harness.py has its own copy, tests/test_ci_workflows.py compares the two)
+NEW_IN_292 = {"cross_part_color_penetration", "effect_plate_temp", "effect_plate_temp_initial_layer", "filament_dev_value_count",
+              "process_nozzle_diameter_mode", "project_support_bottom_z_distance", "project_support_top_z_distance", "seam_embedded_headroom"}
 OLDEST_FILE = (2, 8, 2)
 UNREADABLE = "Could not read the installed Studio version ({text}). Built for Studio {built}."
 
