@@ -99,12 +99,21 @@ def open_source(path):
     s.tag, kind = versions.file_choice(saved_by, STUDIO_VERSIONS)
     s.older = app_v[:3] if kind == "older" else None            # (x, y, z) of an older Studio
     have = studio_detect.version_of(profiles.source().path) if s.older else None
-    if kind is None or s.older and (_vtuple(have) or ())[:3] != s.older:
-        # the diff lists of an older file need that Studio's own presets: never the bundled ones
-        raise PatchRefused(["This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)
-                            + (" It would also work with the presets of an installed Bambu Studio %s; the presets in use are %s." % (
-                                ".".join(str(x) for x in s.older), "from Studio %s" % have if have else "not from an installed Studio whose version is known") if s.older else "")])
-    if s.older:
+    way = "This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)
+    if kind is None:
+        raise PatchRefused([way])
+    s.partial = None                                            # an older file without its Studio's presets: the way that stays (text)
+    if s.older and (_vtuple(have) or ())[:3] != s.older:
+        # the diff lists need that Studio's own presets, never others: only single settings can change, and the file's own list grows by them
+        name = ".".join(str(x) for x in s.older)
+        s.partial = way + " It would also work with the presets of an installed Bambu Studio %s; the presets in use are %s." % (
+            name, "from Studio %s" % have if have else "not from an installed Studio whose version is known")
+        dl, fils = cfg.get("different_settings_to_system"), cfg.get("filament_colour")
+        if s.older not in versions.TABLES_READ:
+            raise PatchRefused(["The settings of Studio %s are not known for certain." % name, s.partial])
+        if not isinstance(dl, list) or not isinstance(fils, list) or len(dl) != len(fils) + 2 or not all(isinstance(x, str) for x in dl):
+            raise PatchRefused(["The file has no list of changed settings that can be used (different_settings_to_system), and without the presets of Studio %s it cannot be made." % name, s.partial])
+    elif s.older:
         s.warnings.append("The file was saved by Studio %s. It is patched with the presets of your installed Studio %s; the version of the file stays." % (saved_by, have))
     elif kind == "newer":
         # forward-compatible mode: a file from a newer 2.x is patched with the tables of the newest supported version

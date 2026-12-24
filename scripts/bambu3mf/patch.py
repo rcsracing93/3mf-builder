@@ -61,8 +61,18 @@ def build_request(job, src, ps):
 
     def settings(tbl, owners, by_, ver, where, *rest):
         out = _settings_table(tbl, owners, by_, ver, where, *rest)
+        for k in sorted(patch_cfg.FILAMENT_DEV_OPTIONS & set(out)) if src.partial else ():
+            chk.err("%s.%s" % (where, k), "its place in the list is known only from the presets of the Studio that saved the file.")
+            del out[k]
         return {k: v for k, v in out.items() if older_ok("%s.%s" % (where, k), k, v)}
 
+    if src.partial:
+        for where, asked in ([("process", job.process), ("reset_to_preset", job.reset)]
+                             + [("[[filament]] slot %s %s" % (f["slot"], k), f[k]) for f in job.filaments for k in ("preset", "color", "remove")]
+                             + [(e["where"] + ".filament", e["filament"]) for o in job.objects for e in [o] + o["parts"]]
+                             + [("[[layer_gcode]] z=%s" % g["z"], True) for g in job.layer_gcode]):
+            if asked:
+                chk.err(where, "without the presets of the Studio that saved the file, only settings and the plate type can be changed.")
     if job.plate_type is not None:
         if job.plate_type not in ps.bed_types:
             chk.err("plate_type", _bad_plate(job.plate_type, ps))
@@ -220,7 +230,7 @@ def build_request(job, src, ps):
                 continue
         layers.append(g)
     if chk.errors:
-        raise PatchRefused(chk.errors)
+        raise PatchRefused(chk.errors + ([src.partial] if src.partial else []))
     # a later edit of the same key wins
     last = {}
     for e in edits:
@@ -316,7 +326,10 @@ def run(job, out_path=None, log=None):
         pe, pw = patch_slots.plate_map_edits(src, n_old, n)
         ms_edits = [e for e in ms_edits if not (e[0][0] == "plate" and e[1] in ("filament_maps", "filament_volume_maps"))] + pe
         ext_warns += pw
-    res = patch_cfg.apply_config(srcx, ps, req)
+    try:
+        res = patch_cfg.apply_config(srcx, ps, req)
+    except PatchRefused as e:
+        raise PatchRefused(e.problems + ([src.partial] if src.partial else []))
     cfg = res.cfg
     lay = patch_cfg.Layout(cfg, n)
     errs = _check_layers(layers, cfg)
@@ -488,6 +501,15 @@ def run(job, out_path=None, log=None):
     if recolored:
         r.changes.append("custom G-code: %d colour/tool-change layer(s) given the new slot colour" % recolored)
     r.dropped, r.kept = res.dropped, res.kept
+    r.partial = None
+    if src.partial:
+        lists = ("different_settings_to_system", "inherits_group")
+        what = [(k, w) for k, w in patch_cfg.diff_config(src.cfg, cfg, n, ps.options, lay) if k not in lists]
+        for i, (a, b) in enumerate(zip(src.cfg[lists[0]], cfg[lists[0]])):      # a value that was already so, now in the list
+            what += [(k, i - 1 if i else None) for k in set(b.split(";")) - set(a.split(";"))]
+        names = {k if w is None else "%s (filament %d)" % (k, w + 1) for k, w in what} | {k for s, k, v in ms_edits if _ms_old(src, s, k) != v}
+        names |= {"root-model metadata " + k for k, _w, _t in head_removed} | ({"the G-code of the old slicing"} if src.sliced else set())
+        r.partial = "Partial support: this project was saved by Studio %s. Changed only: %s." % (".".join(str(x) for x in src.older), ", ".join(sorted(names)))
     r.warnings = list(src.warnings) + path_warns + list(ext_warns) + list(res.warnings) + warns + ([SLICED_NOTE % len(src.gcode)] if src.sliced else []) + [PICTURE_NOTE]
     note = ps.left_out([(kind, base) for kind, _name, base in patch_cfg.rules_config.slot_bases(cfg, ps, n) if base])
     r.warnings += [note] if note and not src.older else []         # an older preset's extra key is one Studio dropped since, not a new one
@@ -501,6 +523,14 @@ def run(job, out_path=None, log=None):
     r.slots = n
     r.n_old = n_old
     return r
+
+
+def _ms_old(src, scope, key):
+    """The input's value of a planned model_settings edit, or None."""
+    if scope[0] == "plate":
+        return next(p for i, p in enumerate(src.ms["plates"], 1) if int(p["meta"].get("plater_id", i)) == scope[1])["meta"].get(key)
+    o = next(o for o in src.ms["objects"] if o["id"] == scope[1])
+    return (o if scope[0] == "object" else next(p for p in o["parts"] if p["id"] == scope[2]))["meta"].get(key)
 
 
 def _ms_line(src, scope, key, value):
@@ -540,7 +570,7 @@ def _rm(path):
 # ---- summary ---------------------------------------------------------------------------------------------------------
 def format_summary(r):
     L = ["Patched %s" % os.path.abspath(r.path), "  from %s | Bambu Studio %s (build %s) | %s | %s" % (r.source, r.tag, r.build, r.printer, r.process),
-         "  Profiles %s from %s" % (r.profiles.version, r.profiles.label), ""]
+         "  " + r.partial if r.partial else "  Profiles %s from %s" % (r.profiles.version, r.profiles.label), ""]
     L.append("Changes (%d)" % len(r.changes))
     L += ["  - " + c for c in r.changes] or ["  none"]
     for title, lst in (("Designer's changes dropped (the preset was swapped; keep_changes = true keeps them)", r.dropped),
@@ -565,7 +595,7 @@ def format_summary_md(r, slice_info=None):
     from .summary import _studio_text
     L = ["# Patch summary: %s" % os.path.basename(r.path), "",
          "- Source file: %s" % r.source, "- Bambu Studio: %s (build %s)" % (r.tag, r.build),
-         "- Profiles: %s from %s" % (_studio_text(r.profiles.version), r.profiles.label),
+         "- " + r.partial if r.partial else "- Profiles: %s from %s" % (_studio_text(r.profiles.version), r.profiles.label),
          "- Printer: %s" % r.printer, "- Process: %s" % r.process, "", "## Changes", ""]
     L += ["- " + c for c in r.changes] or ["None."]
     L += ["", "## Designer's changes dropped (a preset was swapped)", ""]

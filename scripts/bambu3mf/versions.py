@@ -51,6 +51,7 @@ tree_support_tip_diameter
 cross_part_color_penetration effect_plate_temp effect_plate_temp_initial_layer filament_dev_value_count process_nozzle_diameter_mode
 project_support_bottom_z_distance project_support_top_z_distance seam_embedded_headroom
 """.split())}
+TABLES_READ = {(2, 8, 2), (2, 9, 1)}                        # the older versions whose own option table was read for the lists here
 VALUES_ADDED_IN = {(2, 9, 1): {"globalmonotonicline", "ironingarchimedeanspiral", "TPU285"}, (2, 9, 2): {"3D Effect Plate"}}
 
 

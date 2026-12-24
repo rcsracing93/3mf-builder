@@ -86,7 +86,7 @@ Built for Bambu Studio **2.9.2**. Not made by or affiliated with Bambu Lab.
 
 | Your Studio | Build | Check a file it saved | Patch a file it saved | Real-slicer tests |
 |---|---|---|---|---|
-| 2.8.2, 2.9.1 | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (what only the version explains is a warning) | yes, when that same version is the installed Studio; else open and save it in 2.9.2 first | 2.9.1.70: Linux CI slices the 2.9.2 files |
+| 2.8.2, 2.9.1 | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (what only the version explains is a warning) | yes, when that same version is the installed Studio; else single settings only (partial support, see Limits) | 2.9.1.70: Linux CI slices the 2.9.2 files |
 | 2.9.2 | yes | yes | yes | 2.9.2.62: Linux CI |
 | newer 2.x | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (unknown settings are warnings) | yes, with a warning | - |
 | newer major (3.x) | yes, for 2.9.2, with a stronger warning and an automatic slice check | tables skipped, with a warning | no | - |
@@ -251,8 +251,13 @@ for colors, purge cost, the prime tower and the pause.
   - a new color for one slot and a new slot in the same patch (it stops with "the purge matrix"): use two patches, one after the other;
   - a `filament_dev_*` setting on a slot in patch mode (it stops with "every difference is one the job asked for"): leave it out of the patch.
 - Patch mode does not change the printer. Do that in Bambu Studio.
-- Patch mode needs a project saved by Studio 2.9.2 or newer. A project of an older Studio (2.8.2 or newer) works when your installed Studio
-  is the same version (x.y.z): its presets are needed. After a Studio update they are gone: open the project, save it and patch the copy.
+- Patch mode needs a project saved by Studio 2.9.2 or newer. A project of an older Studio (2.8.2 or newer) works in full when your installed Studio
+  is the same version (x.y.z): its presets are needed. After a Studio update they are gone. Then a project of 2.8.2 or 2.9.1 has partial support:
+  - works: a setting (project, filament slot, object or part) that both versions have, with a value that both allow, and the plate type;
+  - does not work: another preset, a color, a slot, a pause or other layer G-code, the filament of an object, `reset_to_preset`, and any change in a project
+    where nothing was changed from the presets before (Studio then saves no list of changed settings).
+
+  For those, open the project, save it and patch the copy.
 - Objects are placed in a grid or at the `position` you give. There is no nesting.
 
 ## Privacy

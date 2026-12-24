@@ -189,11 +189,12 @@ def apply_config(src, ps, req):
     for i, s in sorted(req.slots.items()):
         if s.get("preset"):
             _compat_check(ctx, "filament", s["preset"], "[[filament]] slot %d preset" % (i + 1))
-    sysc, skipped, why = rules_config.system_config(nm, ps, n, src.nplates)
+    # an older file without its Studio's presets: no system value is known (base_equal is always False), so an asked key stays in the list
+    sysc, skipped, why = ({}, set(), "") if src.partial else rules_config.system_config(nm, ps, n, src.nplates)
     if sysc is None:
         raise PatchRefused(["The system values of this file's presets cannot be rebuilt (%s), so the patch cannot be checked. Open the file in Studio and save it first." % why])
     new_bases = rules_config.slot_bases(nm, ps, n)
-    lay_s = Layout(sysc, n)
+    lay_s = Layout(sysc or cfg, n)
     dev_old, dev_new = {}, {}
     for k in FILAMENT_DEV_OPTIONS:
         if k in cfg and k in sysc:
@@ -498,7 +499,7 @@ def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
             entries.append(idx)
             kind, nm, _b = ctx.bases[idx]
             name_now = cfg["print_settings_id"] if idx == 0 else cfg["filament_settings_id"][idx - 1]
-            if rules_config._is_system(ctx.ps, "process" if idx == 0 else "filament", name_now):
+            if not ctx.src.partial and rules_config._is_system(ctx.ps, "process" if idx == 0 else "filament", name_now):
                 new_inh[idx] = ""
     res.diff_entries = entries
     if not entries:
@@ -510,6 +511,8 @@ def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
         out = [old_dl[i] if set(filter(None, old_dl[i].split(";"))) == new_lists[i] else out[i] for i in range(n + 2)]
     # Studio writes each list only if one of its entries is not empty (PresetBundle.cpp add_if_some_non_empty)
     for key, vals in (("different_settings_to_system", out), ("inherits_group", new_inh)):
+        if key == "inherits_group" and ctx.src.partial:
+            continue
         if any(vals):
             _put_sorted(cfg, key, vals)
         else:

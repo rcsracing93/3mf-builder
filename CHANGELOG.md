@@ -7,8 +7,11 @@
   bottom layers, infill density and pattern (the object's own final values), and each modifier part with its box and the settings it sets.
   The 3MF does not change.
 - Patch mode for a project of an older Studio (2.8.2 or newer), when that same version (x.y.z) is installed: it uses that Studio's own
-  presets. A setting, value or plate type that the older version does not have is refused by name. If you updated Studio, its old presets
-  are gone: open the project, save it and patch the copy, as before.
+  presets. A setting, value or plate type that the older version does not have is refused by name.
+- Partial support in patch mode for a project of Studio 2.8.2 or 2.9.1 when that version is no longer installed. Works: a setting that both
+  versions have, with a value that both allow, and the plate type. The file's own list of changed settings gets the new setting and nothing
+  else changes; the report says "Partial support". Does not work, and is refused by name: presets, colors, slots, layer G-code, the filament of
+  an object, `reset_to_preset`, and a project without such a list. For those, open the project, save it and patch the copy, as before.
 
 ### Fixed
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.
