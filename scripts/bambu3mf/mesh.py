@@ -23,6 +23,7 @@ class Mesh:
         self.v = array.array("d")
         self.t = array.array("I")
         self._index = {}
+        self.unit = "millimeter"            # the unit a 3MF names; its values are converted to mm
 
     # ---- building -------------------------------------------------------------------------
     def vertex(self, x, y, z):
@@ -146,6 +147,18 @@ class Mesh:
                 bad += 1
         return bad
 
+    def drop_degenerate(self):
+        t = self.t
+        self.t = array.array("I", (i for k in range(0, len(t), 3) if len({t[k], t[k + 1], t[k + 2]}) == 3 for i in t[k:k + 3]))
+
+    def drop_unused(self):
+        """Corners that no triangle uses go: they would count for the size and the place on the plate."""
+        used = sorted(set(self.t))
+        if len(used) < self.n_vertices:
+            new = {old: i for i, old in enumerate(used)}
+            self.v = array.array("d", (self.v[i * 3 + k] for i in used for k in range(3)))
+            self.t = array.array("I", (new[i] for i in self.t))
+
 
 # ---- readers -----------------------------------------------------------------------------------
 def _stl_binary(data, name):
@@ -160,7 +173,7 @@ def _stl_binary(data, name):
     return m.finish()
 
 
-_VERT = re.compile(rb"vertex\s+(\S+)\s+(\S+)\s+(\S+)")
+_VERT = re.compile(rb"vertex\s+([-+.\d]\S*|nan\S*|inf(?=\s))\s+(\S+)\s+(\S+)", re.I)
 
 
 def _stl_ascii(data, name):
@@ -180,14 +193,17 @@ def read_stl(path):
     with open(path, "rb") as f:
         data = f.read()
     name = os.path.basename(path)
-    if len(data) >= 84:
-        n = struct.unpack_from("<I", data, 80)[0]
-        if 84 + 50 * n == len(data):
-            return _stl_binary(data, name)
+    tail = len(data) - 84 - 50 * struct.unpack_from("<I", data, 80)[0] if len(data) >= 84 else -1
+    if tail == 0:
+        return _stl_binary(data, name)
+    if data[:3] == b"\xef\xbb\xbf":                       # a UTF-8 byte order mark
+        data = data[3:]
     if data.lstrip()[:5].lower() == b"solid":
         m = _stl_ascii(data, name)
         if m.n_triangles:
             return m
+    if 0 < tail < 50 and len(data) > 134:               # a few bytes after the last triangle; a whole triangle more is a wrong count
+        return _stl_binary(data, name)
     raise MeshError("%s: not a valid STL file (neither binary nor ASCII)" % name)
 
 
@@ -195,16 +211,22 @@ def read_obj(path):
     m = Mesh(os.path.basename(path))
     verts = []
     with open(path, "rb") as f:
+        held = b""
         for lineno, raw in enumerate(f, 1):
+            raw = held + raw.split(b"#", 1)[0].strip()
+            held = b""
+            if raw.endswith(b"\\") and raw[:1] in (b"v", b"f"):      # the line goes on
+                held = raw[:-1] + b" "
+                continue
+            p = raw.split()
             try:
-                if raw.startswith(b"v "):
-                    p = raw.split()
+                if p[:1] == [b"v"]:
                     verts.append((float(p[1]), float(p[2]), float(p[3])))
                     continue
-                if not raw.startswith(b"f "):
+                if p[:1] != [b"f"]:
                     continue
                 idx = []
-                for tok in raw.split()[1:]:
+                for tok in p[1:]:
                     i = int(tok.split(b"/")[0])
                     if i == 0 or abs(i) > len(verts):
                         raise IndexError
@@ -223,14 +245,20 @@ _UNIT_MM = {"micron": 0.001, "millimeter": 1.0, "centimeter": 10.0, "meter": 100
 
 
 def read_3mf(path):
-    """Plain 3MF (any producer): all mesh objects referenced by build items, transforms applied, unit converted to mm."""
+    """Plain 3MF (any producer): all mesh objects referenced by printable build items, transforms applied, unit converted to mm. An object
+    that is not a solid body (a hole, modifier or support in a Studio project) is refused: it would print as a solid."""
     name = os.path.basename(path)
     z = zipfile.ZipFile(path)
     root_name = None
     rels = z.read("_rels/.rels").decode("utf-8")
-    mt = re.search(r'Target="(/?[^"]*3dmodel\.model)"', rels)
+    tag = next((t for t in re.findall(r"<Relationship\s[^>]*>", rels) if re.search(r"""Type=["'][^"']*/3dmodel["']""", t)), rels)
+    mt = re.search(r"""Target=["'](/?[^"']+\.model)["']""", tag)
     root_name = (mt.group(1).lstrip("/") if mt else "3D/3dmodel.model")
     m = Mesh(name)
+    single = "Export each body separately (STL) and give each one its own [[object.part]] with its type"
+    prusa = "Metadata/Slic3r_PE_model.config"             # PrusaSlicer names its modifiers there, not on the object
+    if prusa in z.namelist() and re.search(rb'key="volume_type" value="(?!ModelPart")', z.read(prusa)):
+        raise MeshError("%s: this PrusaSlicer project holds a hole, modifier or support body. As a mesh it would print as a solid. %s" % (name, single))
 
     def parse(partname):
         tree = ET.fromstring(z.read(partname))
@@ -242,7 +270,7 @@ def read_3mf(path):
             mesh = o.find(q("mesh"))
             comps = [(c.get("objectid"), c.get("transform"), c.get("{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"))
                      for c in o.iter(q("component"))]
-            objs[o.get("id")] = (mesh, comps)
+            objs[o.get("id")] = (mesh, comps, o.get("type", "model"))
         return tree, q, scale, objs
 
     tree, q, scale, objs = parse(root_name)
@@ -251,7 +279,10 @@ def read_3mf(path):
     def mat(s):
         if not s:
             return (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
-        return tuple(float(x) for x in s.split())
+        M = tuple(float(x) for x in s.split())
+        if len(M) != 12:
+            raise ValueError("a transform needs 12 numbers: %s" % s[:60])
+        return M
 
     def apply(M, p):
         x, y, z_ = p
@@ -268,14 +299,21 @@ def read_3mf(path):
         return tuple(out) + t
 
     def emit(objid, M, objs_, q_, scale_):
-        mesh, comps = objs_[objid]
+        mesh, comps, typ = objs_[objid]
+        if typ != "model":
+            raise MeshError("%s: object %s is not a solid body (type \"%s\": a hole, modifier or support). As a mesh it would print as a solid. %s" % (name, objid, typ, single))
         if mesh is not None:
-            vs = [(float(v.get("x")) * scale_, float(v.get("y")) * scale_, float(v.get("z")) * scale_) for v in mesh.iter(q_("vertex"))]
-            ids = [m.vertex(*apply(M, p)) for p in vs]
+            f = scale_ / scale                          # to the unit of the main model part: its transforms are in that unit too
+            m._index = {}                               # bodies that touch keep their own corners
+            bodies.append(len(m.t))
+            ids = [m.vertex(*(c * scale for c in apply(M, (float(v.get("x")) * f, float(v.get("y")) * f, float(v.get("z")) * f)))) for v in mesh.iter(q_("vertex"))]
+            b, c = ("v2", "v3") if (M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6])) >= 0 \
+                else ("v3", "v2")                       # a mirrored body would be inside out
             for t in mesh.iter(q_("triangle")):
-                m.triangle(ids[int(t.get("v1"))], ids[int(t.get("v2"))], ids[int(t.get("v3"))])
+                m.triangle(ids[int(t.get("v1"))], ids[int(t.get(b))], ids[int(t.get(c))])
         for cid, tr, path in comps:
-            Mc = compose(M, mat(tr))
+            T = mat(tr)
+            Mc = compose(M, T[:9] + tuple(x * scale_ / scale for x in T[9:]))      # a sub-model can have its own unit
             if path:
                 part = path.lstrip("/")
                 if part not in cache:
@@ -288,22 +326,38 @@ def read_3mf(path):
     items = list(tree.iter(q("item")))
     if not items:
         raise MeshError("%s: no build items" % name)
+    bodies = []
     for it in items:
-        emit(it.get("objectid"), mat(it.get("transform")), objs, q, scale)
+        if it.get("printable", "1") not in ("0", "false"):
+            emit(it.get("objectid"), mat(it.get("transform")), objs, q, scale)
     if not m.n_triangles:
-        raise MeshError("%s: no triangles found" % name)
+        raise MeshError("%s: no triangles found in the bodies that are set to print" % name)
+    for a, b in zip(bodies, bodies[1:] + [len(m.t)]) if len(bodies) > 1 else ():       # one body: check_mesh turns it
+        one = Mesh()
+        one.v, one.t = m.v, m.t[a:b]
+        if one.volume() < 0 and not one.edge_report()[0]:
+            one.flip()
+            m.t[a:b] = one.t
+    if len(bodies) > 1 and m.edge_report()[0]:          # one closed body, saved as several open meshes: join the corners
+        m._index = {}
+        ids = [m.vertex(*m.v[i:i + 3]) for i in range(0, len(m.v), 3)]
+        m.t = array.array("I", (ids[i] for i in m.t))
+    m.unit = tree.get("unit", "millimeter")
     return m.finish()
 
 
 def read_mesh(path):
-    low = path.lower()
-    if low.endswith(".stl"):
-        return read_stl(path)
-    if low.endswith(".obj"):
-        return read_obj(path)
-    if low.endswith(".3mf"):
-        return read_3mf(path)
-    raise MeshError("%s: unsupported format" % os.path.basename(path))
+    ext = os.path.splitext(path)[1].lower()
+    reader = {".stl": read_stl, ".obj": read_obj, ".3mf": read_3mf}.get(ext)
+    if reader is None:
+        raise MeshError("%s: unsupported format" % os.path.basename(path))
+    try:
+        return reader(path)
+    except (MeshError, MemoryError):
+        raise
+    except Exception as e:                              # noqa: BLE001 - whatever a damaged file causes, the user gets its name
+        raise MeshError("%s cannot be read as a %s file; it is damaged or not of that type. Export it again (%s: %s)" % (
+            os.path.basename(path), ext[1:].upper(), type(e).__name__, e))
 
 
 # ---- checks ------------------------------------------------------------------------------------
@@ -315,7 +369,11 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     bed = (xsize, ysize, zsize) printable volume in mm, or None. rot = the object's (x, y, z) turn in degrees, or None: the mesh is
     turned after the volume check and before the size check; mesh.bbox0 keeps the box before the turn."""
     errs, warns = [], []
-    if units == "inch":
+    if _UNIT_MM.get(mesh.unit, 1.0) != 1.0:              # a 3MF that names its unit is in mm already
+        if units == "inch":
+            warns.append("%s: %s says that its unit is %s and was converted to mm already, so units = \"inch\" is ignored. Remove it" % (where, mesh.name, mesh.unit))
+        units = mesh.unit
+    if units == "inch" and mesh.unit != "inch":
         mesh.scale(25.4)
     for x in mesh.v:
         if not math.isfinite(x):
@@ -331,7 +389,9 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
         warns.append("%s: %s triangles is large. A 0.4 mm nozzle cannot print detail finer than 0.01-0.02 mm; decimating is free." % (where, format(n, ",")))
     deg = mesh.degenerate()
     if deg:
-        warns.append("%s: %d degenerate triangles (repeated corner); Studio drops them" % (where, deg))
+        warns.append("%s: %d degenerate triangles (repeated corner) were dropped, as Studio does" % (where, deg))
+        mesh.drop_degenerate()
+    mesh.drop_unused()
     open_e, nonman, incons = mesh.edge_report()
     if open_e or nonman or incons:
         errs.append("%s: the mesh is not a closed manifold (%d open edges, %d edges shared by 3+ faces, %d with mixed orientation). Repair it in your CAD or mesh tool, or in Studio's repair, and export again." % (

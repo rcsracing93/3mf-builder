@@ -98,7 +98,7 @@ class MeshTests(unittest.TestCase):
         m = read_mesh(self.p("p.3mf"))
         lo, hi = m.bbox()
         self.assertAlmostEqual(hi[0] - lo[0], 25.4, places=3)     # 1 inch
-        self.assertAlmostEqual(lo[0], 10.0, places=3)
+        self.assertAlmostEqual(lo[0], 254.0, places=3)            # the transform is in the file's unit too (3MF core spec)
 
 
 def unit_cube():
