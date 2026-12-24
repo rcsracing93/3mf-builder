@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0 (unreleased)
+## 2.1.0 (2026-12-24)
 
 ### Added
 - The FEA handoff block in `summary.md` is there for every object, not only for a turned one. New lines: walls, wall line widths, top and
