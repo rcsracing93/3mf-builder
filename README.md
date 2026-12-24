@@ -292,7 +292,7 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 
 ## Changelog
 
-**2.0.0** (unreleased)
+**2.0.0** (2026-12-23)
 - System presets from your installed Studio, so a new Bambu preset works without an update.
 - `--calib-status` shows what your own filament preset changed, and the next calibration step.
 - A slim skill zip for claude.ai.

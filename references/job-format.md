@@ -215,7 +215,7 @@ build_dir_in_mesh = [0, 0.707106781, 0.707106781]
 size_on_plate_mm = [20, 28.284, 24.042]
 layer_height = 0.2
 filament = { slot = 1, type = "PLA" }
-builder = "2.0.0-alpha.3"
+builder = "2.0.0"
 ```
 
 ## `[[object.height_range]]` (height ranges: a layer height, and other settings, for a band of one object)
