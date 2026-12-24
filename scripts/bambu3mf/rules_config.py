@@ -465,6 +465,10 @@ def check_diff(cfg, rep, ps, n, nplates, dl, where):
             continue
         if o["preset"] not in ("print", "filament", "printer"):
             continue
+        # shortcut: each filament's AMS drying list has its own length and the file does not say where it starts, so with a skipped slot a
+        #   list whose length is not the system one is not compared; upgrade when one of them changes a print
+        if k in cfgmod.FILAMENT_DEV_OPTIONS and any(1 <= i <= n for i in skipped) and len(_lst(v)) != len(_lst(sysc[k])):
+            continue
         if v == sysc[k]:
             continue
         idx = 0 if o["preset"] == "print" else (n + 1 if o["preset"] == "printer" else None)

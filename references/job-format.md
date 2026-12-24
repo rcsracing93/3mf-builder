@@ -205,7 +205,8 @@ FEA handoff: `summary.md` has a section "## Orientation" with, per object, a blo
 builder never runs FEA. `build_dir_in_mesh` is the print Z axis in the frame of the source mesh (the third row of `matrix`); an object
 with no turn has `[0, 0, 1]`. The print settings are the final ones of the object: its own settings, and those of its tallest normal part,
 win over the job's. A normal part with other settings and each height range is named in a comment line. Each modifier part has its box in
-mm, in the frame of the source mesh, and only the settings it sets. `units` is the unit of the mesh file; all lengths here are mm:
+mm, in the frame of the source mesh, and only the settings it sets. Each negative part has its box too: it cuts material away, so there is
+a hole (in the shape of that part) where the body mesh is solid. `units` is the unit of the mesh file; all lengths here are mm:
 
 ```toml
 [orientation."holder"]
@@ -231,6 +232,11 @@ name = "Boss"
 box_min_mm = [0, 0, 0]
 box_max_mm = [10, 10, 5]
 settings = {sparse_infill_density = "100%"}
+[[orientation."holder".negative_part]]
+name = "Screw hole"
+box_min_mm = [8, 8, 0]
+box_max_mm = [12, 12, 20]
+removes_material = true
 ```
 
 ## `[[object.height_range]]` (height ranges: a layer height, and other settings, for a band of one object)

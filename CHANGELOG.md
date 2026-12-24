@@ -6,6 +6,8 @@
 - The FEA handoff block in `summary.md` is there for every object, not only for a turned one. New lines: walls, wall line widths, top and
   bottom layers, infill density and pattern (the object's own final values), and each modifier part with its box and the settings it sets.
   The 3MF does not change.
+- The FEA handoff block names each negative part with its box and `removes_material = true`, so a strength check does not count that
+  material as solid.
 - Patch mode for a project of an older Studio (2.8.2 or newer), when that same version (x.y.z) is installed: it uses that Studio's own
   presets. A setting, value or plate type that the older version does not have is refused by name.
 - Partial support in patch mode for a project of Studio 2.8.2 or 2.9.1 when that version is no longer installed. Works: a setting that both
@@ -22,6 +24,7 @@
 ### Fixed
 - No more false "overlaps the prime tower" stop on a plate that has no tower: one used color on that plate, by-object printing, or spiral mode.
 - README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
+- Validator: no false R3 warning about the AMS drying settings when one filament of the file is a preset made from scratch.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.
 - The installed Studio's version is also read from a `BambuStudio.conf` with a checksum line at its end.
 

@@ -99,6 +99,18 @@ if r["ok"]:
           and mod[0].get("settings") == {"sparse_infill_density": "100%", "outer_wall_line_width": 0.5}, mod)
     check("fea: the turn moved the modifier (the box is not the one on the plate)", r["s"].objects[0].parts[1].mesh.bbox() != (lo, hi))
     check("fea: an object without a modifier has no modifier table", "modifier" not in plain, plain)
+# ---- 2.1 C2: a part that cuts material away is named, so a strength check does not see solid material there ------------------------------
+r = run(fil(PLA) + obj(CUBE, "[90, 0, 0]", name="cut", parts=part(os.path.join(EX, "slab2.stl"), typ="negative_part") + 'name = "Slot"\n'
+                       + part(os.path.join(EX, "slab3.stl"), typ="modifier_part")) + obj(CUBE, None, name="plain"))
+check("fea: negative part job builds", r["ok"], r["text"])
+if r["ok"]:
+    b = blocks(summary.format_summary_md(r["job"], r["s"]))
+    cut, (lo, hi) = b.get("cut", {}), r["s"].objects[0].parts[1].mesh.bbox0
+    neg = cut.get("negative_part") or []
+    check("fea: a negative part has its own entry: name, box as drawn, and that it removes material",
+          neg == [{"name": "Slot", "box_min_mm": [round(x, 3) for x in lo], "box_max_mm": [round(x, 3) for x in hi], "removes_material": True}], cut)
+    check("fea: it is not in the modifier list, and an object without one has no such table",
+          [m["name"] for m in cut.get("modifier", [])] == ["Part 3"] and "negative_part" not in b.get("plain", {}), b)
 r = run(fil(PLA, "Bambu PETG HF @BBL P1S 0.4 nozzle") + obj(CUBE, None, name="a").replace("filament = 1", "filament = 2") + obj(CUBE, None, name="b"), head=HEAD + 'plate_type = "High Temp Plate"\n')
 check("fea: two-filament job builds", r["ok"], r["text"])
 if r["ok"]:

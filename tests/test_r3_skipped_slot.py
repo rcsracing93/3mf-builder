@@ -32,7 +32,7 @@ tmp = tempfile.mkdtemp(prefix="r3skip.")
 def built(name, fils):
     p = os.path.join(tmp, name + ".toml")
     with open(p, "w") as fh:
-        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\n' % (X1C, PROC))
+        fh.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\nplate_type = "Textured PEI Plate"\n' % (X1C, PROC))
         for f in fils:
             fh.write('[[filament]]\npreset = "%s"\ncolor = "#808080"\n' % f)
         fh.write('[[object]]\nname = "Cube"\n[[object.part]]\nmesh = "%s"\n' % os.path.join(ROOT, "examples", "data", "cube20.stl"))
@@ -80,6 +80,18 @@ for case, fils in (("A", (GEN, PLA)), ("B", (PLA, GEN))):
     check("case %s, filament 1 skipped and filament 2's flow ratio changed but not listed: R3 names only that" % case,
           len(got) == 1 and "filament_flow_ratio (filament 2)" in got[0] and "(filament 1)" not in got[0]
           and "filament_extruder_variant" not in got[0], got)
+
+# 2.1.0: the AMS drying lists have their own length per filament and no index in the file, so a stand-in of another length moved filament 2's
+for fils in (("Bambu ABS @BBL X1C", "Bambu PETG Basic @BBL X1C"), ("Bambu PETG Basic @BBL X1C", "Bambu PA-CF @BBL X1C")):
+    got, rep = r3(skipped(built("dry", fils)))
+    check("%s (skipped) + %s, nothing changed: no R3 for the AMS drying lists" % fils, not got, got)
+
+
+def dry47(c):
+    c["filament_dev_ams_drying_temperature"][-1] = "47"
+got, rep = r3(skipped(built("dry2", (PLA, PLA)), dry47))
+check("... and a changed value that is not listed is still reported when the lists have the system length",
+      len(got) == 1 and "filament_dev_ams_drying_temperature (filament 2)" in got[0], got)
 
 shutil.rmtree(tmp, ignore_errors=True)
 for f in fails:

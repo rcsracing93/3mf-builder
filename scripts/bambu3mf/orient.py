@@ -112,7 +112,8 @@ def _toml(v):
 
 def fea_block(ob, cfg):
     """The FEA handoff block of an object (design 6.2, D10): R = Rz Ry Rx, the print Z axis in the source mesh frame, the final print
-    settings of the object (its tallest normal part's), and each modifier part with its box as drawn and the keys it sets."""
+    settings of the object (its tallest normal part's), and each modifier part with its box as drawn and the keys it sets, and each negative part with
+    its box (it cuts that material away)."""
     from . import __version__
     rot = ob.src.get("rotate") or (0.0, 0.0, 0.0)
     cs = []
@@ -133,10 +134,12 @@ def fea_block(ob, cfg):
     other += ["height range %s to %s mm" % (_n(r["min_z"]), _n(r["max_z"])) for r in ob.src.get("height_ranges") or []]
     mods = []
     for p in ob.parts:
-        if p.subtype == "modifier_part":
+        if p.subtype in ("modifier_part", "negative_part"):
             lo, hi = p.mesh.bbox0
-            mods += ["[[orientation.%s.modifier]]" % _q(ob.name), "name = %s" % _q(p.name),
+            cut = p.subtype == "negative_part"
+            mods += ["[[orientation.%s.%s]]" % (_q(ob.name), "negative_part" if cut else "modifier"), "name = %s" % _q(p.name),
                      "box_min_mm = [%s]" % ", ".join(_n(x, 3) for x in lo), "box_max_mm = [%s]" % ", ".join(_n(x, 3) for x in hi),
+                     "removes_material = true" if cut else
                      "settings = {%s}" % ", ".join("%s = %s" % (k, _toml(v)) for k, v in sorted(p.src["settings"].items()))]
     return "\n".join([
         "[orientation.%s]" % _q(ob.name),
