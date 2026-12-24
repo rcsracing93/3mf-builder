@@ -29,7 +29,8 @@
 - STL and OBJ files that were refused without need are read: upper case, a byte order mark or a few bytes at the end (STL); tabs, comments and lines
   that go on (OBJ); collapsed triangles. A damaged mesh file is named in the error.
 - A modifier part with `filament` now prints in that filament. It was written without it. A modifier without the key keeps the object's filament.
-- A filament slot that does not exist is refused in every `*_filament` setting. Studio used another slot without a word.
+- A filament slot that does not exist is refused in every `*_filament` setting. Studio used another slot without a word. It is a warning when the
+  job has one filament, or when the slot is for supports and nothing has supports (`support_*` under `[settings]` is refused, as before).
 - An object whose parts together are higher than the printer is refused; so is a too large part whose mesh was first used as a modifier.
 - New warnings: a filament that cannot print on the Cool Plate in a job without `plate_type`; a part in the corner that the P1 and X1 keep free.
 - The validator reads the plate's own plate type for the bed temperature check, and knows the 3D Effect Plate.
@@ -77,6 +78,8 @@
 - Validator: an object that is not printed no longer gives errors about its filament; more than 25 warnings are no error; the filament of a height range
   counts for its own object; height ranges that keep the layer height are fine on a plate with a prime tower; a pause on an object with a raft or
   variable layer heights is a warning (the builder warns about the raft too).
+- Patch mode: a file with a fault that a patch can repair (a slot number, the prime tower, bed temperature 0, layer heights, the load line) is no longer
+  refused before the patch. A slot number and a bed temperature must be repaired by it; one of the others that stays exactly as it was is a warning.
 - Patch mode: a pause is checked against the object's own layer height, and `bed_temp` of a slot that prints only supports, walls, painted areas or a
   height range goes to the plate it prints on.
 - Infill: a process preset with a pattern other than Grid (the system "High Quality" presets have gyroid, or your own preset) keeps it. The builder wrote

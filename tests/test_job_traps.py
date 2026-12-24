@@ -107,7 +107,7 @@ check("validator: ABS on the 3D Effect Plate: R39", s and len(r39(plate_type(Non
 
 # ---- filament slots -------------------------------------------------------------------------------------------------
 TWO = (PLA, PLA)
-for where, kw in (("[settings]", {"settings": "%s = 5"}), ("[object.settings]", {"obj": "[object.settings]\n%s = 5"})):
+for where, kw in (("[settings]", {"settings": "%s = 5"}), ("[object.settings]", {"obj": "[object.settings]\nenable_support = true\n%s = 5"})):
     for key in ("sparse_infill_filament", "wall_filament", "support_interface_filament"):
         s, e = build(job(part(filament=1), part(box_stl(5, 5, 5), filament=2), fil=TWO, **{k: v % key for k, v in kw.items()}))
         check("%s %s = 5 with two filaments: refused by name" % (where, key), s is None and key in e and "5" in e and "RAW" not in e, e)
@@ -149,7 +149,7 @@ with open(os.path.join(mine, "Mine.json"), "w") as f:
 s, e = build(job(part(filament=1), fil=TWO, process="Mine"))
 check("a slot that only the walls of a user process preset use: no 'no part uses this slot' warning", s and not any("no part uses" in w for w in s.warnings), (e, s and s.warnings))
 s, e = build(job(part(filament=1), process="Mine"))
-check("... and with one filament in the job: refused, naming the preset", s is None and "wall_filament" in e and "Mine" in e, e)
+check("... and with one filament in the job: a warning, naming the preset", s and any("wall_filament" in x and "Mine" in x for x in s.warnings), (e, s and s.warnings))
 
 # ---- AMS drying keys keep the preset's length, and are listed as changed ---------------------------------------------------
 K = "filament_dev_ams_drying_temperature"

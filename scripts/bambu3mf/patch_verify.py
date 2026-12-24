@@ -95,7 +95,9 @@ def verify(src, out_path, plan, ps):
     finally:
         zo.close()
     ck.report = rep = validate.validate(out_path)
-    ck.add("validator: 0 errors", not rep.errors, "; ".join("%s %s" % (f.rule, f.msg if f.rule == "R40" else f.msg[:100]) for f in rep.errors[:3]))
+    old = {(f.rule, f.where, f.msg) for f in plan.before.errors if curable(f, True)}
+    new = [f for f in rep.errors if (f.rule, f.where, f.msg) not in old]             # an old fault that stays is a warning of the patch
+    ck.add("validator: 0 errors", not new, "; ".join("%s %s" % (f.rule, f.msg if f.rule == "R40" else f.msg[:100]) for f in new[:3]))
     asked = set(plan.req.settings) | {"%s (filament %d)" % (k, i + 1) for i, s in plan.req.slots.items() for k in s["settings"]}
     had = _reset_keys(plan.before)
     had |= getattr(plan, "left", set())
@@ -103,6 +105,12 @@ def verify(src, out_path, plan, ps):
     lost = sorted(k for k in _reset_keys(rep) if k in asked or not {k, k.split(" (")[0]} & had)
     ck.add("no setting is reset when Studio opens the file, except what the input already lost (R3, S1)", not lost, ", ".join(lost[:6]))
     return ck
+
+
+def curable(f, stay=False):
+    """Whether a patch can repair this fault of its input: a slot number, bed temperature 0, or on one plate the prime tower, the layer heights, the
+    load line. stay: only those that may also stay as they are, with a warning."""
+    return f.rule in ("R37", "R40", "R41") and f.where.startswith("plate") or not stay and f.rule in ("R27", "R39") and f.where != "validator"
 
 
 def _reset_keys(rep):

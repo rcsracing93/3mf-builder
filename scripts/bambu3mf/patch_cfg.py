@@ -668,7 +668,7 @@ def bed_temp_problem(cfg, n, lay, by, slots, plate_type):
         return []
     o = by[key]
     out = []
-    for i in sorted(slots):
+    for i in sorted(s for s in slots if s < n):              # a slot above n is R27's finding
         if o["variant"] == "filament" and len(vals) == lay.total:
             seg = vals[lay.starts[i]:lay.starts[i] + lay.widths[i]]
         elif len(vals) == n:

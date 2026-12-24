@@ -348,8 +348,8 @@ def tower_steps(tw, w, chk):
     if not 1 <= t["steps"] <= 1000:
         chk.err(w + ".steps", "%d. Use 1 to 1000" % t["steps"])
         return []
-    if t["step_height"] <= 0:
-        chk.err(w + ".step_height", "must be more than 0")
+    if t["step_height"] == 0 and t["steps"] > 1:
+        chk.err(w + ".step_height", "must not be 0")
         return []
     return [{"plate": t["plate"], "z": round(t["first_z"] + n * t["step_height"], 4), "kind": "temperature", "value": t["start"] + n * t["step"], "tower": True}
             for n in range(t["steps"])]
@@ -858,7 +858,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     plates = {o["plate"] for o in job.objects}
     if plates and max(plates) > len(plates):                    # said here: the layout goes through every number up to the highest
         chk.errors.append("Plate %d has no objects. Plates must be numbered 1, 2, 3 without gaps." % min(k for k in range(1, len(plates) + 2) if k not in plates))
-    stables = [("[settings]", job.settings)]
+    stables, pcfg = [("[settings]", job.settings)], {}
     try:
         pcfg, meta = ps.resolve("process", job.process)
         if meta.get("user"):                                    # a system preset names no other slot
@@ -870,6 +870,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         used.update(r["filament"] for r in ranges)
         stables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
         stables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
+    supports = any(p["type"] == "support_enforcer" for o in job.objects for p in o["parts"]) or any(
+        str(t.get(k)).strip().lower() not in ("none", "", "0", "0.0", "false")
+        for t in [dict(pcfg, **job.settings)] + [t for w, t in stables if w.startswith("[[object]]")] for k in ("enable_support", "raft_layers", "enforce_support_layers"))
     for where, t in stables:
         for k in t if where.startswith("[[object]]") else ():
             _no_control(t[k], "%s.%s" % (where, k), chk)
@@ -880,7 +883,10 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if k in t:
                 used.add(int(float(t[k])))
                 if nfil and int(float(t[k])) > nfil:
-                    chk.err("%s.%s" % (where, k), "slot %s does not exist; the job defines %d filament slot(s) (0: the part's own filament)" % (t[k], nfil))
+                    sup = k.startswith("support_")
+                    # no other slot to print with, or nothing prints with it; the job's own [settings] support_* was always refused
+                    harmless = (nfil == 1 or sup and not supports) and not (sup and where == "[settings]")
+                    (chk.warn if harmless else chk.err)("%s.%s" % (where, k), "slot %s does not exist; the job defines %d filament slot(s) (0: the part's own filament)" % (t[k], nfil))
     if nfil:
         for s in range(1, nfil + 1):
             if s not in used and job.objects:

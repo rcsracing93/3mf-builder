@@ -633,7 +633,9 @@ changed: `mesh`, `position`, `copies` and part `type` are refused. The Studio ve
 `purge`, `allow_large` and `printer` are refused too. To change the printer, open the project in Bambu Studio, pick the printer there and save.
 
 The input must be saved by a supported Bambu Studio version (any build; a build other than the supported one gives a warning), with one nozzle,
-and must validate with 0 errors. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
+and must validate with 0 errors, except faults that a patch can repair: a slot number (R27), bed temperature 0 (R39), and on a plate
+the prime tower (R37), different layer heights (R40) or the load line (R41). The patch must repair the first two. One of the others that stays exactly as
+it was is a warning. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
 rules of the newest supported version, a setting that version does not know is a warning and is kept as it is. A file from a newer MAJOR version (3.x) is refused.
 A file saved by an older Studio (2.8.2 or newer) is accepted when the presets in use belong to an installed Studio of the same version (x.y.z):
 its data folder, or on a Mac also the app. The lists of changed settings are made with those presets, and a setting, value or plate type that

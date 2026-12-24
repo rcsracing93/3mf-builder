@@ -213,6 +213,10 @@ def build_request(job, src, ps):
             continue
         asks = any(k in f["settings"] for k in ("bed_temp", "bed_temp_first_layer"))
         types = {t for i, t in kinds.items() if slot - 1 in (_all_slots(src, edits, i, req.settings, n) if asks else ())} or {req.plate_type or src.cfg.get("curr_bed_type")}
+        if len(types) > 1 and req.plate_type in types:
+            warns.append("%s.settings: slot %d prints on plates of different types. bed_temp is set for plate_type = \"%s\" only; the key of the others: %s" % (
+                w, slot, req.plate_type, ", ".join(PLATE_KEY[t] for t in sorted(map(str, types)) if t in PLATE_KEY and t != req.plate_type)))
+            types = {req.plate_type}
         for k in ("bed_temp", "bed_temp_first_layer"):
             if len(types) > 1 and k in f["settings"]:
                 chk.err("%s.settings.%s" % (w, k), "slot %d prints on plates of different types (%s). Use the real key of each: %s" % (
@@ -357,9 +361,11 @@ def run(job, out_path=None, log=None):
     say("validating the input ...")
     before = validate.validate(src.path)
     errs = before.errors
+    old = {(f.rule, f.where, f.msg) for f in errs}
     broken = [f.msg for f in errs if "this check could not run" in f.msg]       # the presets on this computer, not the file
     if broken:
         raise PatchRefused(broken[:1])
+    errs = [f for f in errs if not patch_verify.curable(f)]              # the patch may be what repairs those: the output is checked
     if errs:
         raise PatchRefused(["The input does not validate (%d error(s)): %s. Open it in Studio and save it first." % (
             len(errs), "; ".join("%s %s" % (f.rule, f.msg[:90]) for f in errs[:3]))])
@@ -569,6 +575,8 @@ def run(job, out_path=None, log=None):
     r.warnings += [note] if note and not src.older else []         # an older preset's extra key is one Studio dropped since, not a new one
     had = {(f.rule, f.where, f.msg) for f in before.findings}       # R3 and S1: a new key there has refused the patch already
     r.warnings += ["%s [%s]: %s" % (f.rule, f.where, f.msg) for f in ck.report.findings if f.rule not in ("R3", "S1") and (f.rule, f.where, f.msg) not in had]
+    r.warnings += ["The file had this fault before the patch, and has it still. Studio may refuse to slice it. %s [%s]: %s" % (f.rule, f.where, f.msg)
+                   for f in ck.report.errors if (f.rule, f.where, f.msg) in old]
     r.profiles = ps.source
     r.credit = credit
     r.checks = ck.rows

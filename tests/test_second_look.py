@@ -560,6 +560,55 @@ check("a place beside the line is for one part alone: the message says so", p is
 p, w = run(head(*P1S, NOBRIM) + fil(A) + obj(box(17, 250, 20)))
 check("... not named when it is in the corner that the printer keeps free", p is None and "position = " not in w and "too large" in w, w)
 
+# ---- jobs that 2.0.0 built (comparison with the base)
+PETG = "Bambu PETG HF @BBL P1S 0.4 nozzle"
+TEX = ("Textured PEI Plate", "High Temp Plate")
+two, w = run(head(*P1S, "enable_prime_tower = false\n") + fil(A, B) + obj(CUBE, name="A", more="[object.settings]\nlayer_height = 0.12") + obj(CUBE, 2, name="B"))
+two = edit(two, cfg=lambda c: c.update(enable_prime_tower="1"))
+check("the input: two layer heights on a tower plate, which the validator refuses", "R40" in found(two, "error"), found(two))
+for name, body in (("turns the tower off", "[settings]\nenable_prime_tower = false\n"), ("prints by object", "[settings]\n" + BYOBJ),
+                   ("gives both one height", '[[object]]\nname = "A"\n[object.settings]\nlayer_height = 0.2\n'), ("makes it one color", '[[object]]\nname = "B"\nfilament = 1\n')):
+    p, w = patched(two, body)
+    check("a patch that repairs the file is not refused: it %s" % name, p and not found(p, "error") and "before the patch" not in w, w)
+p, w = patched(two, '[[filament]]\nslot = 1\ncolor = "#00AA00"\n')
+check("a patch that leaves an old fault of the file: done, and a warning names the fault", p and "before the patch" in w and "R40" in w, w)
+one, w = run(head(*P1S) + fil(A, B) + obj(CUBE, name="A", more="[object.settings]\nlayer_height = 0.2") + obj(CUBE, 2, name="B"))
+p, w = patched(one, '[[object]]\nname = "A"\n[object.settings]\nlayer_height = 0.12\n')
+check("a patch that makes the fault is refused", p is None and "R40" in w, w)
+
+twin, w = run(head(*P1S, "enable_prime_tower = false\n") + fil(A, B) + "".join(
+    obj(CUBE, f, name=n, more="plate = %d\n" % k + at(*xy)) for n, k, f, xy in (("P", 1, 1, (177, 233)), ("Q", 1, 2, (60, 60)), ("C", 2, 1, (177, 233)), ("D", 2, 1, (60, 60)))))
+twin = edit(twin, cfg=lambda c: c.update(enable_prime_tower="1"))
+check("the input: a part on the tower of plate 1, no tower on plate 2", "R37 [plate 1]" in found(twin, "error") and "plate 2" not in found(twin, "error"), found(twin, "error"))
+p, w = patched(twin, '[[object]]\nname = "D"\nfilament = 2\n')
+check("an old fault on plate 1 does not cover the same new one on plate 2: refused", p is None and "R37" in w, w)
+
+slot9 = edit(one, more={MS: [lambda t: re.sub(r'(key="name" value="B"/>\s*<metadata key="extruder" value=")2', r"\g<1>9", t)]})
+check("the input: object B in slot 9 of 2", "R27" in found(slot9, "error"), found(slot9))
+p, w = patched(slot9, "[settings]\nwall_loops = 3\n")
+check("a patch that leaves slot 9 of 2: refused, naming the slot", p is None and "'9' is not a filament slot 1..2" in w and "index" not in w, w)
+bad = edit(one, extra=[("Metadata/layer_config_ranges.xml", '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n <object id="1">\n  <range min_z="abc" max_z="5">\n   <option opt_key="layer_height">0.2</option>\n  </range>\n </object>\n</objects>\n')])
+p, w = patched(bad, "[settings]\nwall_loops = 3\n")
+check("a file with a damaged height range is refused before the patch", p is None and "does not validate" in w, w)
+
+p, w = run(head(*P1S, "wall_filament = 2\n") + fil(A) + obj(CUBE))
+check("one filament, wall_filament = 2: builds with a warning", p and "slot 2 does not exist" in w, w)
+p, w = run(head(*P1S) + fil(A, B) + obj(CUBE, more="[object.settings]\nsupport_interface_filament = 3") + obj(CUBE, 2, name="B"))
+check("a support slot that does not exist, supports off: builds with a warning", p and "slot 3 does not exist" in w, w)
+p, w = run(head(*P1S, "enable_support = true\n") + fil(A, B) + obj(CUBE, more="[object.settings]\nsupport_interface_filament = 3") + obj(CUBE, 2, name="B"))
+check("... supports on: refused", p is None and "slot 3 does not exist" in w, w)
+
+inp, w = run(head(*P1S) + fil(A) + obj(CUBE, name="A") + obj(CUBE, name="B", more="plate = 2"))
+p, w = patched(inp, 'plate_type = "%s"\n[[plate]]\nid = 2\nplate_type = "%s"\n[[filament]]\nslot = 1\n[filament.settings]\nbed_temp = 60\n' % TEX)
+check("bed_temp with plate_type in the patch, slot on two plate types: the key of plate_type, and a warning", p and settings_of(p)["textured_plate_temp"] == ["60"]
+      and settings_of(p)["hot_plate_temp"] != ["60"] and "hot_plate_temp" in w, w)
+
+TT2 = "[temperature_tower]\nstart = 200\nstep = 5\nfirst_z = %s\nstep_height = %s\nsteps = %s\n"
+p, w = run(head(*P1S) + fil(A) + obj(box(20, 20, 40)) + TT2 % (32.2, -8, 4))
+check("a temperature tower written from the top down builds", p is not None, w)
+p, w = run(head(*P1S) + fil(A) + obj(box(20, 20, 40)) + TT2 % (8.2, 0, 1))
+check("... one step with step_height = 0 too", p is not None, w)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)
