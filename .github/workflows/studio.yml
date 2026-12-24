@@ -1,6 +1,6 @@
 name: real Bambu Studio
 # Builds every example for Studio 2.9.2, slices it in a real Bambu Studio (headless AppImage) and checks the G-code.
-# The older row slices the same 2.9.2 files. The newest row also runs the round trip and one job for each printer no one here owns.
+# The older row slices the same 2.9.2 files, and patches a file that this Studio saved. The newest row also runs the round trip and one job for each printer no one here owns.
 on: [push, pull_request, workflow_dispatch]
 jobs:
   studio:
@@ -54,6 +54,9 @@ jobs:
       - name: Round trip through three Studio saves (G1-G4)
         if: always() && steps.slice.outcome != 'skipped' && matrix.newest
         run: python3 tests/studio_roundtrip.py --studio-dir studio/squashfs-root
+      - name: Patch a file this older Studio saved, with its own presets, and slice it
+        if: always() && steps.slice.outcome != 'skipped' && !matrix.newest
+        run: python3 tests/studio_patch_older.py --studio-dir studio/squashfs-root --version ${{ matrix.version }}
       - name: Mutation test - the harness must fail on broken files (only when started by hand)
         if: always() && steps.slice.outcome != 'skipped' && matrix.newest && github.event_name == 'workflow_dispatch'
         run: python3 tests/studio_mutation.py --studio-dir studio/squashfs-root --version ${{ matrix.version }} --report mutation-report.json

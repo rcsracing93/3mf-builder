@@ -32,6 +32,41 @@ OLDER_RANGES = {"nozzle_temperature": _T, "nozzle_temperature_initial_layer": _T
                 "nozzle_temperature_range_high": _T, "filament_flush_temp": _T, "filament_flush_temp_fast": _T,
                 "standby_temperature_delta": (-1500, 1500)}
 
+# What a version brought, from the option tables of 2.8.2.61, 2.9.1.70 and 2.9.2.62: settings, and values of settings that were there before.
+# shortcut: a version between two of these counts as the older one, so patch mode can refuse a setting that it has
+ADDED_IN = {(2, 9, 1): frozenset("""
+ams_nozzle_idx aux_fan_independent_control aux_fan_standard_side close_optional_fan_first_x_layers conformal_hub_radius conformal_infill
+conformal_link_flip_layers conformal_link_keep_layers conformal_pole conformal_ray_count conformal_stagger default_wipe_tower_pos
+extruder_nozzle_diameter extruder_nozzle_slot filament_diameter_map filament_idle_travel_cooling_enabled filament_pre_heating_enabled
+filament_prime_tower_speed_factor_curve filament_retract_length_toolchange filament_retract_restart_extra_toolchange fins_extrude_safe_temp
+first_x_layer_optional_fan_speed handle_hotend_as_extruder hotend_cooling_rate_on_rack initial_layer_infill_line_width min_temperature_when_ec
+modifier_ignore_infill multi_nozzle_diameter_mode optional_cooling_fan_speed optional_fan_full_speed_layer periodic_modifier
+periodic_modifier_apply_layers periodic_modifier_skip_layers prime_tower_acceleration prime_tower_feedrate_factor prime_tower_ironing_speed
+prime_tower_line_ironing prime_tower_line_width prime_tower_ramming_line_width prime_tower_side_scrape prime_tower_side_scrape_along_length
+prime_tower_side_scrape_face prime_tower_side_scrape_height prime_tower_side_scrape_length prime_tower_side_scrape_point_spacing
+prime_tower_side_scrape_speed prime_tower_side_scrape_wall_gap prime_tower_tail_slowdown_volume prime_tower_tail_speed_factor
+prime_tower_wipe_distance prime_tower_wipe_speed printer_nozzle_diameter_mode sub_top_surface_pattern sync_auxiliary_fan_to_second_fan
+tree_support_tip_diameter
+""".split()), (2, 9, 2): frozenset("""
+cross_part_color_penetration effect_plate_temp effect_plate_temp_initial_layer filament_dev_value_count process_nozzle_diameter_mode
+project_support_bottom_z_distance project_support_top_z_distance seam_embedded_headroom
+""".split())}
+VALUES_ADDED_IN = {(2, 9, 1): {"globalmonotonicline", "ironingarchimedeanspiral", "TPU285"}, (2, 9, 2): {"3D Effect Plate"}}
+
+
+def not_in_older(v, key, value):
+    """Why Studio v (x, y, z) has no such setting or does not allow this value of it (text), or None. The value has passed today's table."""
+    name = "Studio %s does not" % ".".join(str(x) for x in v)
+    for new in sorted(ADDED_IN):
+        if v < new:
+            if key in ADDED_IN[new]:
+                return "%s have the setting %s (it came with %s)." % (name, key, ".".join(str(x) for x in new))
+            if value in VALUES_ADDED_IN[new]:
+                return "%s know the value %r of %s (it came with %s)." % (name, value, key, ".".join(str(x) for x in new))
+    if v < (2, 9, 1) and ((key == "line_width" and not value.endswith("%") and float(value) > 10) or (key == "top_solid_infill_flow_ratio" and value == "nil")):
+        return "%s allow %s for %s%s." % (name, value, key, " (its highest value is 10)" if key == "line_width" else "")
+    return None
+
 
 class VersionError(Exception):
     pass

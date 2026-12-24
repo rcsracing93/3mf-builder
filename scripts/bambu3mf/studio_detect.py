@@ -43,7 +43,7 @@ def from_plist(path):
 def from_conf(path):
     try:
         with open(path, encoding="utf-8") as f:
-            d = json.load(f)
+            d = json.JSONDecoder().raw_decode(f.read().lstrip())[0]     # Studio can write a checksum line after the JSON
     except (OSError, ValueError):
         return None
     app = d.get("app", {}) if isinstance(d, dict) else {}
@@ -82,6 +82,16 @@ def profile_roots():
     for p in default_places():
         if not p.endswith(".AppImage"):
             yield os.path.join(p, *((["Contents", "Resources"] if p.endswith(".app") else ["resources"]) + ["profiles"])), "the installed Studio app"
+
+
+def version_of(path):
+    """The version of the installed Studio that a presets folder belongs to, or None. The number in BBL.json does not say it: that is the
+    preset pack's own. A data folder has BambuStudio.conf next to system/; a Mac app has its Info.plist.
+    shortcut: the app folder on Windows and Linux names no version, so it gives None; the data folder there does."""
+    up = os.path.dirname(os.path.abspath(path))
+    if os.path.basename(os.path.abspath(path)) == "system":
+        return from_conf(os.path.join(up, "BambuStudio.conf"))
+    return from_plist(os.path.join(os.path.dirname(up), "Info.plist"))
 
 
 ENV_VAR = "BAMBU_STUDIO_PATH"

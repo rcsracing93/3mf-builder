@@ -8,7 +8,7 @@ privacy edit (rule 5) and sliced input (G-code, its md5 and the plate entries of
 import os
 import tempfile
 
-from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, validate
+from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, validate, versions
 from .job import _Check, _settings_table
 from .package import _value, gs
 from .patch_job import PatchRefused
@@ -51,13 +51,25 @@ def build_request(job, src, ps):
     by, n = ps.options, len(src.cfg["filament_colour"])
     req = patch_cfg.Request()
     req.process, req.keep_process, req.reset = job.process, job.keep_changes, job.reset
+
+    def older_ok(where, key, value):
+        """The option table is today's: name what the older Studio that saved the file does not have."""
+        why = versions.not_in_older(src.older, key, value) if src.older else None
+        if why:
+            chk.err(where, why)
+        return not why
+
+    def settings(tbl, owners, by_, ver, where, *rest):
+        out = _settings_table(tbl, owners, by_, ver, where, *rest)
+        return {k: v for k, v in out.items() if older_ok("%s.%s" % (where, k), k, v)}
+
     if job.plate_type is not None:
         if job.plate_type not in ps.bed_types:
             chk.err("plate_type", _bad_plate(job.plate_type, ps))
-        else:
+        elif older_ok("plate_type", "curr_bed_type", job.plate_type):
             req.plate_type = job.plate_type
     ptype = req.plate_type or src.cfg.get("curr_bed_type")
-    req.settings = _settings_table(job.settings, ("print",), by, ps.version, "[settings]", chk,
+    req.settings = settings(job.settings, ("print",), by, ps.version, "[settings]", chk,
                                    "[settings] (process settings only; filament settings go under [[filament]] settings)")
     n0 = n
     adds, removal = [], None
@@ -99,7 +111,7 @@ def build_request(job, src, ps):
         slot, w = f["slot"], f["where"]
         if slot is None or f["remove"] or (slot > n0 and slot not in added):
             continue
-        st = _settings_table(f["settings"], ("filament",), by, ps.version, w + ".settings", chk,
+        st = settings(f["settings"], ("filament",), by, ps.version, w + ".settings", chk,
                              "[filament.settings] (filament settings only)", ptype) if f["settings"] else {}
         if slot in added:
             if st:
@@ -139,7 +151,7 @@ def build_request(job, src, ps):
             else:
                 chk.err(w, "name %r matches %d objects (%s). Add plate = N to pick one." % (ent["name"], len(cand), where_))
             continue
-        ost = _settings_table(ent["settings"], ("print",), by, ps.version, w + ".settings", chk, "[object.settings] (process settings only)")
+        ost = settings(ent["settings"], ("print",), by, ps.version, w + ".settings", chk, "[object.settings] (process settings only)")
         for k in patch_cfg.SLOT_RANGE_KEYS:
             if k in ost and not 0 <= int(ost[k]) <= n:
                 chk.err(w + ".settings.%s" % k, "filament slots are 0 (auto) to %d" % n)
@@ -169,7 +181,7 @@ def build_request(job, src, ps):
                     chk.err(pe["where"], "object %r has %d parts named %r; patch mode cannot tell them apart." % (o["meta"].get("name"), len(pm), pe["name"]))
                     continue
                 p = pm[0]
-                pst = _settings_table(pe["settings"], ("print",), by, ps.version, pe["where"] + ".settings", chk, "[object.part.settings] (process settings only)")
+                pst = settings(pe["settings"], ("print",), by, ps.version, pe["where"] + ".settings", chk, "[object.part.settings] (process settings only)")
                 for k in sorted(pst):
                     add(("part", o["id"], p["id"]), k, _value(by, k, pst[k]))
                 if pe["filament"] is not None:
@@ -187,7 +199,7 @@ def build_request(job, src, ps):
             chk.err(pj["where"] + ".id", "the file has %d plate(s)" % nplates)
         elif pj["plate_type"] not in ps.bed_types:
             chk.err(pj["where"] + ".plate_type", _bad_plate(pj["plate_type"], ps))
-        else:
+        elif older_ok(pj["where"] + ".plate_type", "curr_bed_type", pj["plate_type"]):
             plate_types[pj["id"]] = pj["plate_type"]
             add(("plate", int(ms["plates"][pj["id"] - 1]["meta"].get("plater_id", pj["id"]))), "bed_type", pj["plate_type"])
     if req.plate_type:
@@ -478,7 +490,7 @@ def run(job, out_path=None, log=None):
     r.dropped, r.kept = res.dropped, res.kept
     r.warnings = list(src.warnings) + path_warns + list(ext_warns) + list(res.warnings) + warns + ([SLICED_NOTE % len(src.gcode)] if src.sliced else []) + [PICTURE_NOTE]
     note = ps.left_out([(kind, base) for kind, _name, base in patch_cfg.rules_config.slot_bases(cfg, ps, n) if base])
-    r.warnings += [note] if note else []
+    r.warnings += [note] if note and not src.older else []         # an older preset's extra key is one Studio dropped since, not a new one
     had = {(f.rule, f.where, f.msg) for f in before.findings}       # R3 and S1: a new key there has refused the patch already
     r.warnings += ["%s [%s]: %s" % (f.rule, f.where, f.msg) for f in ck.report.findings if f.rule not in ("R3", "S1") and (f.rule, f.where, f.msg) not in had]
     r.profiles = ps.source

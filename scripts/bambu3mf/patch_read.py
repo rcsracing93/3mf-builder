@@ -6,7 +6,7 @@ needs; input validation (any error refuses). Mesh models and pictures are never 
 import json
 import re
 
-from . import rules_package, validate, versions
+from . import profiles, rules_package, studio_detect, validate, versions
 from .patch_job import PatchRefused
 from .profiles import STUDIO_VERSIONS
 
@@ -97,10 +97,16 @@ def open_source(path):
     s.build = am.group(1)
     saved_by = ".".join(str(x) for x in app_v)
     s.tag, kind = versions.file_choice(saved_by, STUDIO_VERSIONS)
-    if kind in (None, "older"):
-        # the diff lists of an older file need that Studio's own presets, and only the bundled version's are here
-        raise PatchRefused(["This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)])
-    if kind == "newer":
+    s.older = app_v[:3] if kind == "older" else None            # (x, y, z) of an older Studio
+    have = studio_detect.version_of(profiles.source().path) if s.older else None
+    if kind is None or s.older and (_vtuple(have) or ())[:3] != s.older:
+        # the diff lists of an older file need that Studio's own presets: never the bundled ones
+        raise PatchRefused(["This file was saved by Bambu Studio %s. Patch mode accepts %s and newer 2.x. Open it in Studio %s, save it and patch that file." % (saved_by, _OLDEST, _OLDEST)
+                            + (" It would also work with the presets of an installed Bambu Studio %s; the presets in use are %s." % (
+                                ".".join(str(x) for x in s.older), "from Studio %s" % have if have else "not from an installed Studio whose version is known") if s.older else "")])
+    if s.older:
+        s.warnings.append("The file was saved by Studio %s. It is patched with the presets of your installed Studio %s; the version of the file stays." % (saved_by, have))
+    elif kind == "newer":
         # forward-compatible mode: a file from a newer 2.x is patched with the tables of the newest supported version
         s.warnings.append("The file was saved by Studio %s, newer than the newest supported version. It is patched with the rules of %s. "
                           "Settings that %s does not know are kept as they are and reported as warnings. A builder update may follow." % (

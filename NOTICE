@@ -10,6 +10,8 @@ Third-party material in this repository
 1. Bambu Studio (https://github.com/bambulab/BambuStudio), AGPL-3.0, copyright Bambu Lab and contributors.
    - studio/<version>/profiles.zip and studio/<version>/flush/ hold machine, process and filament profiles and flush data
      copied unchanged from tag v02.09.02.62 (see the SOURCE file in the folder).
+   - tests/data/old-presets.zip holds a few of the same profiles from tags v02.08.02.61 and v02.09.01.70, unchanged (its two BBL.json
+     lists are cut to those files). It is test data only.
    - studio/<version>/options.json is generated from that source by scripts/gen_bambu_options.py.
    - The file-format rules in the validator were derived by reading the published source (bbs_3mf.cpp, PrintConfig.cpp,
      Preset.cpp and others) and by testing against real Studio runs.

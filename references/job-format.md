@@ -624,8 +624,10 @@ changed: `mesh`, `position`, `copies` and part `type` are refused. The Studio ve
 
 The input must be saved by a supported Bambu Studio version (any build; a build other than the supported one gives a warning), with one nozzle,
 and must validate with 0 errors. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the
-rules of the newest supported version, a setting that version does not know is a warning and is kept as it is. A file from a newer MAJOR version (3.x) is refused. Orca Slicer, PrusaSlicer, older Studio versions and X2D / H2D
-files are refused with "open and save it in Bambu Studio 2.9.2 first". A sliced file (it holds G-code) is accepted: the G-code and
+rules of the newest supported version, a setting that version does not know is a warning and is kept as it is. A file from a newer MAJOR version (3.x) is refused.
+A file saved by an older Studio (2.8.2 or newer) is accepted when the presets in use belong to an installed Studio of the same version (x.y.z):
+its data folder, or on a Mac also the app. The lists of changed settings are made with those presets, and a setting, value or plate type that
+the older version does not have is refused by name. Orca Slicer, PrusaSlicer, other older files and X2D / H2D files are refused with "open and save it in Bambu Studio 2.9.2 first". A sliced file (it holds G-code) is accepted: the G-code and
 everything that belongs to it is dropped and a warning says so (see "Sliced input" below).
 A project that already holds user presets (a slot with a name that is not a system preset) is accepted.
 

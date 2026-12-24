@@ -109,6 +109,11 @@ def use(given=None):
     raise ProfileError("the bundled presets cannot be read: %s" % path)
 
 
+def source():
+    """The presets of this run."""
+    return _source or use()
+
+
 def use_argv(argv):
     """Take --profiles DIR out of a command line and choose the presets. Returns the other arguments."""
     given = None
@@ -127,7 +132,7 @@ class ProfileSet:
             raise ProfileError("Studio version %r is not supported. Supported: %s" % (version, ", ".join(STUDIO_VERSIONS)))
         self.version = version
         base = os.path.join(root or studio_root(), version)
-        self.source = _source or use()
+        self.source = source()
         self.dir = self.source.path
         with open(os.path.join(base, "options.json")) as f:
             opts = json.load(f)
