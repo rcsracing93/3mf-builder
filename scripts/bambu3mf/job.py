@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY
+from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY, per_object
 from .serialize import normalize
 from . import studio_detect
 from . import calibration
@@ -114,6 +114,8 @@ def coerce(option, value, where, chk):
             if s.strip().lower() not in ("0", "1", "true", "false"):
                 raise ValueError("expected true or false")
         elif t in ("coInt", "coInts"):
+            if s.strip().endswith("%"):
+                raise ValueError("expected a whole number without %")
             if number(s) != int(float(s)):
                 raise ValueError("expected a whole number")
         elif t in ("coFloat", "coFloats", "coPercent", "coPercents", "coFloatOrPercent", "coFloatsOrPercents"):
@@ -126,7 +128,8 @@ def coerce(option, value, where, chk):
                 near = _closest(s, ek)
                 raise ValueError("not one of the allowed values%s" % ((". Closest: " + ", ".join(near)) if near else ""))
         elif t in ("coString", "coStrings"):
-            pass
+            if re.search("[\ud800-\udfff]", s):              # a control character is fine in the project settings (JSON), not on an object (XML)
+                raise ValueError("holds half a character (a surrogate), which a 3MF cannot store. Remove it")
         else:
             raise ValueError("this setting type (%s) cannot be set from a job file" % t)
     except ValueError as e:
@@ -322,7 +325,7 @@ def layer_value(g, kind, where, chk):
         return _number(g, kind, where, chk)
     if isinstance(v, str):
         _no_control(v, "%s.%s" % (where, kind), chk)
-    if not (isinstance(v, str) and (v.strip() or kind == "pause")) and not (kind == "pause" and v == 1):
+    if not (isinstance(v, str) and (v.strip() or kind == "pause")) and not (kind == "pause" and isinstance(v, int) and v > 0):
         chk.err("%s.%s" % (where, kind), "must be %s" % ("true, or a text to show" if kind == "pause" else "a text with the G-code"))
     return v
 
@@ -428,6 +431,8 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
         if old is not None and int(round(_num(old))) != temps[0]:
             chk.warn("[[filament]] #1.settings.%s" % key, "%s is replaced by %d, the temperature of the first band (the first layer prints at the first band's temperature)" % (key, temps[0]))
         f0["settings"][key] = str(temps[0])
+        if f0.get("spool"):                                  # the summary names only what is in the file
+            f0["spool"]["applied"] = [a for a in f0["spool"]["applied"] if a["key"] != key]
     try:
         pcfg = ps.resolve("process", job.process)[0]
     except ProfileError:
@@ -604,7 +609,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if not isinstance(raw.get("output", ""), str):
         chk.err("output", "must be a text, the name of the 3MF")
     job.output = str(raw.get("output") or os.path.splitext(os.path.basename(path))[0] + ".3mf")
-    job.title = str(raw.get("title") or os.path.splitext(job.output)[0])
+    job.title = str(raw.get("title") or os.path.splitext(os.path.basename(job.output))[0])       # never the folder: it can hold a name
     _no_control(job.output, "output", chk, True)
     _no_control(job.title, "title", chk)
     job.printer = raw.get("printer")
@@ -652,8 +657,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     job.recipes, rkeys = recipes.apply(raw.get("recipe"), job.settings, by, ver, chk, _settings_table)
     for k, v in rkeys.items():
         job.settings.setdefault(k, v)
+    try:
+        pcfg = ps.resolve("process", job.process)[0]
+    except ProfileError:                                    # reported above
+        pcfg = {}
     for k, v in DEFAULT_SETTINGS.items():
-        if k in by and k not in job.settings:
+        if k in by and k not in job.settings and pcfg.get(k, "grid") == "grid":        # only Grid is replaced, not a preset's gyroid
             job.settings[k] = v
 
     # ---- filaments ------------------------------------------------------------------------
@@ -738,6 +747,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     job.objects = []
     objs = raw.get("object")
     tw_raw = raw.get("temperature_tower")
+    job.turnable = tw_raw is None                           # rotate is refused with a temperature tower
     calib = isinstance(tw_raw, dict) and tw_raw.get("shape") == "calibration"
     o3 = [i for i, o in enumerate(objs, 1) if isinstance(o, dict) and "rotate" in o] if isinstance(objs, list) else []
     if tw_raw is not None and o3:
@@ -831,6 +841,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             for k in sorted(OBJECT_ONLY & set(pe["settings"])):
                 chk.err("%s.settings.%s" % (pw, k), "%s is an object setting: Studio reads it per object, not per part. Set it in [object.settings] or [settings]" % k)
                 pe["settings"].pop(k)
+            alone = per_object(pe["settings"])
+            if alone:
+                chk.warn(pw + ".settings", "Studio reads %s per object, not per part, so it changes nothing here. Set it in [object.settings] or [settings]" % ", ".join(alone))
             if pe["type"] != "normal_part":
                 for k in sorted(MODEL_PART_ONLY & set(pe["settings"])):
                     chk.err("%s.settings.%s" % (pw, k), "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, pe["type"]))
@@ -838,7 +851,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             ent["parts"].append(pe)
         body = next((p["filament"] for p in ent["parts"] if p["type"] == "normal_part"), 1)
         for p in ent["parts"]:
-            if p["type"] == "modifier_part" and not p["filament_given"]:
+            if p["type"] != "normal_part" and not p["filament_given"]:
                 p["filament"] = body                            # it keeps the object's filament
             used.add(p["filament"])
         job.objects.append(ent)
@@ -858,6 +871,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         stables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
         stables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
     for where, t in stables:
+        for k in t if where.startswith("[[object]]") else ():
+            _no_control(t[k], "%s.%s" % (where, k), chk)
         for k in ("layer_height", "initial_layer_print_height"):
             if k in t and _num(t[k]) <= 0:
                 chk.err("%s.%s" % (where, k), "must be more than 0")
@@ -907,8 +922,11 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 chk.err(w, "missing: %s" % ", ".join(miss))
             else:
                 job.layer_gcode += tower_steps(tw, w, chk)
-    hot = {}
+    hot, there = {}, {}
     for g in job.layer_gcode:
+        one = (g["kind"], g["value"] if isinstance(g["value"], str) or g["kind"] != "pause" else "")           # true and "" are the same plain pause
+        if there.setdefault((g["plate"], g["z"]), one) != one and g["kind"] + there[(g["plate"], g["z"])][0] != "temperature" * 2:
+            chk.warn("layer_gcode z=%g" % g["z"], "plate %d has two different changes at this height, and Studio may run only one of them. Put them on two layers, or in one gcode text" % g["plate"])
         if g["kind"] == "temperature":
             if hot.setdefault((g["plate"], g["z"]), g["value"]) != g["value"]:
                 chk.err("layer_gcode z=%g" % g["z"], "plate %d has a temperature change at this height twice" % g["plate"])

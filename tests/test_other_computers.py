@@ -227,5 +227,192 @@ ok, msg, _p = studio_detect.slice_details(fake, dst)
 del studio_detect.open
 check("... and with a Windows code page", ok, msg)
 
+# ---- second look (G9) ------------------------------------------------------------------------------------------------------------------
+good = write("keep/x.3mf", seed)
+
+
+def refuse(path, *_a, **_k):
+    os.remove(path)
+    raise JobError(["support: refused"])
+
+
+two = job().replace("[[object]]", '[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#222222"\n[[object]]', 1)
+p = write("keep/x.toml", two)
+s, e = patched(package, "_check_support_output", refuse, lambda: build(p))
+check("a job that the last check refuses: the user's earlier 3MF stays, nothing is left over",
+      s is None and "refused" in e and os.path.isfile(good) and open(good, "rb").read() == seed and sorted(os.listdir(os.path.dirname(p))) == ["x.3mf", "x.toml"],
+      (e, os.listdir(os.path.dirname(p))))
+
+
+def full(*_a, **_k):
+    raise OSError(28, "No space left on device")
+
+
+p = write("full/x.toml", job())
+s, e = patched(package.Writer, "stream", full, lambda: build(p))
+check("a full disk: no partial file stays", s is None and "space" in e and os.listdir(os.path.dirname(p)) == ["x.toml"], (e, os.listdir(os.path.dirname(p))))
+os.makedirs(os.path.join(tmp, "dir", "x.3mf"))
+s, e = build(write("dir/x.toml", job()))
+check("the output name is a folder: said so", s is None and "is a folder" in e and "Studio" not in e, e)
+out = os.path.join(tmp, "Users", "anna", "box.3mf")
+os.makedirs(os.path.dirname(out))
+j = load_job(write("title/x.toml", job(output='output = "%s"' % out)))
+check("a full path in output: the project title is the bare name", j.title == "box", j.title)
+
+
+def zipped(name, edit, extra=()):
+    f = os.path.join(tmp, "clean", name)
+    with zipfile.ZipFile(dst) as zi, zipfile.ZipFile(f, "w") as zo:
+        for i in zi.infolist():
+            zo.writestr(i.filename, edit(i.filename, zi.read(i.filename)))
+        for n, d in extra:
+            zo.writestr(n, d)
+    return f
+
+
+def clean(f):
+    o = f[:-4] + "-out.3mf"
+    try:
+        rc = sanitize_3mf.main([f, o])
+    except Exception as x:                                      # noqa: BLE001
+        rc = repr(x)
+    return rc, o
+
+
+def crlf(n, d):
+    return d.replace(b'<metadata name="Title">x<', b'<metadata name="Title">Lamp for Anna Miller<').replace(b"\n", b"\r\n") if n == "3D/3dmodel.model" else d
+
+
+f = zipped("crlf.3mf", crlf)
+with zipfile.ZipFile(f) as z:
+    had = b"Anna Miller" in z.read("3D/3dmodel.model")
+rc, o = clean(f)
+with zipfile.ZipFile(o) as z:
+    root = z.read("3D/3dmodel.model")
+check("sanitize_3mf, a model with Windows line ends: title and date are removed", had and rc == 0 and b"Anna" not in root and root.count(b"2000-01-01") == 2 and
+      b'name="Application">BambuStudio' in root, (had, rc, root[:900]))
+
+
+def notes(n, d):
+    if n != "Metadata/project_settings.config":
+        return d
+    cfg = json.loads(d.decode())
+    cfg["filament_notes"] = ["see\n/Users/anna/spools.txt or anna@example.org"]
+    return json.dumps(cfg).encode()
+
+
+rc, o = clean(zipped("notes.3mf", notes))
+check("sanitize_3mf: a path and an e-mail address in the notes are refused", rc == 2 and not os.path.exists(o), rc)
+GC = b"; HEADER_BLOCK_START\n; total layer number: 5\n; post_process = /Users/anna/fix.py\nG1 X1\n"
+rc, o = clean(zipped("gcode.3mf", lambda n, d: d, [("Metadata/plate_1.gcode", GC)]))
+check("sanitize_3mf: a path in the G-code of a sliced file is refused", rc == 2 and not os.path.exists(o), rc)
+rc, o = clean(zipped("gcode2.3mf", lambda n, d: d, [("Metadata/plate_1.gcode", GC.replace(b"/Users/anna/fix.py", b"") + b"; machine_start_gcode = ;/Users/x\n")]))
+check("... a sliced file without personal data is not", rc == 0, rc)
+
+plain = zipped("stored.3mf", lambda n, d: d)
+with open(plain, "rb") as fh:
+    raw = fh.read()
+hurt = write("clean/hurt.3mf", raw.replace(b'"curr_bed_type"', b'"curr_bed_typf"', 1))
+rc, o, e = cli("validate_bambu_3mf.py", hurt, "--json")
+try:
+    json.loads(o)
+    is_json = True
+except ValueError:
+    is_json = False
+check("the validator with a damaged settings entry: a finding, exit 1, --json stays JSON", rc == 1 and is_json and "Traceback" not in e and "found null" not in o, (rc, o[-300:], e[-250:]))
+import zlib  # noqa: E402
+for x in (zlib.error("invalid"), RuntimeError("encrypted"), EOFError("cut")):
+    def broken(*_a, **_k):
+        raise x
+    rc, o = patched(zipfile.ZipFile, "read", broken, lambda: clean(plain))
+    check("sanitize_3mf with a damaged file (%s): a message, exit 2" % type(x).__name__, rc == 2, rc)
+import contextlib, io  # noqa: E402,E401
+err = io.StringIO()
+with contextlib.redirect_stderr(err):
+    rc, o = patched(sanitize_3mf.os, "replace", denied, lambda: clean(zipped("lock.3mf", lambda n, d: d)))
+check("sanitize_3mf, the output is open in Studio: the message names it, no left-over file", rc == 2 and "lock-out.3mf" in err.getvalue() and "close" in err.getvalue()
+      and not os.path.exists(o + ".part"), (rc, err.getvalue()))
+
+pf = on("win32", studio_detect.default_places, **{"ProgramFiles": "/x86", "ProgramFiles(x86)": "/x86", "ProgramW6432": "/pf64"})
+check("Windows, a 32-bit Python: the 64-bit program folder is searched", pf[0].startswith("/pf64"), pf)
+os.makedirs(os.path.join(home, ".config", "BambuStudio", "log"))
+got = on("linux", lambda: patched(os, "environ", {k: v for k, v in os.environ.items() if k not in ("BAMBU_STUDIO_USER_DIR", "XDG_CONFIG_HOME")}, userpresets.source))
+check("Linux, an old .config/BambuStudio without presets: the Flatpak folder is used", got[0] == flat, got)
+write("bom/user/1/filament/My PLA.json", b'\xef\xbb\xbf{"name": "My PLA"}')
+try:
+    got = userpresets.read("filament", "My PLA", os.path.join(tmp, "bom"))
+except userpresets.UserPresetError as x:
+    got = str(x)
+check("a user preset with a byte order mark: read", got == {"name": "My PLA"}, got)
+from bambu3mf import summary  # noqa: E402
+j = load_job(write("name/x.toml", job()))
+s = package.build(j)
+j.path = os.path.join(tmp, "name", "B\udcfcgel.toml")
+try:
+    got = os.path.getsize(summary.write_summary_file(j, s)) > 100
+except UnicodeError as x:
+    got = repr(x)
+check("Linux, a job file name that is not UTF-8: the summary is written", got is True, got)
+bad_exe = write("anna/studio", "not a program")
+ok, msg, _p = studio_detect.slice_details(bad_exe, dst)
+check("a Studio program that cannot start: the result names no path", not ok and tmp not in msg and "anna" not in msg, msg)
+slow = write("anna/slow", "#!%s\nimport time\ntime.sleep(20)\n" % sys.executable)
+os.chmod(slow, 0o755)
+ok, msg, _p = studio_detect.slice_details(slow, dst, timeout=0.5)
+check("... nor does one that gives no result in time", not ok and tmp not in msg and "anna" not in msg, msg)
+
+# ---- no open file when the result is put in place or removed: Windows refuses both (review round 2) --------------------------------------------
+from bambu3mf import patch, patch_job  # noqa: E402
+real_remove, still = os.remove, []
+
+
+def busy(p):
+    still.extend(os.path.basename(z.filename) for z in opened if z.fp is not None and z.filename == p)
+
+
+def replace2(a, b):
+    busy(a)
+    real_replace(a, b)
+
+
+def remove2(p):
+    busy(p)
+    real_remove(p)
+
+
+def watched(fn):
+    del still[:], opened[:]
+    r = patched(zipfile, "ZipFile", Seen, lambda: patched(os, "replace", replace2, lambda: patched(os, "remove", remove2, fn)))
+    return r, list(still), len(opened)
+
+
+BYOBJ = two.replace("[[filament]]", '[settings]\nprint_sequence = "by object"\n[[filament]]', 1) + '[[object]]\nname = "B"\n[[object.part]]\nmesh = "%s"\nfilament = 2\n' % CUBE
+for name, text in (("two colors", two + "filament = 2\n"), ("by object", BYOBJ)):
+    p = write("open/%s.toml" % name[:3], text)
+    (s, e), left, n = watched(lambda: build(p))
+    check("no file is open when a build is put in place (%s)" % name, s and n > 1 and not left, (e, left, n))
+TPU2 = two.replace('preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#222222"', 'preset = "Generic TPU"\ncolor = "#222222"') + '[[object.part]]\nmesh = "%s"\nfilament = 2\n' % CUBE
+p = write("open/tpu.toml", TPU2)
+(s, e), left, n = watched(lambda: build(p))
+check("... nor when a refused build is removed", s is None and "TPU" in e and n > 1 and not left, (e, left, n))
+p = write("open/p.toml", 'patch = "two.3mf"\noutput = "p.3mf"\n[settings]\nwall_loops = 4\n')
+r, left, n = watched(lambda: patch.run(patch_job.load_patch_job(p)))
+check("... nor when a patch is put in place", os.path.isfile(r.path) and n > 1 and not left, (left, n))
+
+line = zipped("line.3mf", lambda n, d: d.replace(b"\n", b"").replace(b"</Relationships>", b'<Relationship Target="/Metadata/plate_1.png" Id="rel-9" Type="http://x/thumbnail"/></Relationships>')
+              if n == "_rels/.rels" else d)
+rc, o = clean(line)
+with zipfile.ZipFile(o) as z:
+    rels = z.read("_rels/.rels")
+check("sanitize_3mf: relationships on one line: only the thumbnail's is removed", rc == 0 and b"3dmodel.model" in rels and b"plate_1.png" not in rels and b"</Relationships>" in rels, rels)
+
+# (last review)
+far = zipped("far.3mf", lambda n, d: d.replace(b"</Relationships>", b'<Relationship Target="/Metadata/plate_1.png" Id="rel-9" Type="http://x/thumbnail"></Relationship></Relationships>')
+             if n == "_rels/.rels" else d)
+rc, o = clean(far)
+with zipfile.ZipFile(o) as z:
+    rels = z.read("_rels/.rels")
+check("sanitize_3mf: a thumbnail relationship with an end tag of its own is removed too", rc == 0 and b"3dmodel.model" in rels and b"plate_1.png" not in rels and b"</Relationship>" not in rels, rels)
+
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

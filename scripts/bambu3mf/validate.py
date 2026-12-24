@@ -189,6 +189,23 @@ def _floats(s, n, default=None):
         return default
 
 
+def _mul(a, b):
+    """The transform that does a first, then b."""
+    return [sum(a[3 * i + k] * b[3 * k + j] for k in range(3)) + (b[9 + j] if i == 3 else 0.0) for i in range(4) for j in range(3)]
+
+
+def bad_transform(s):
+    """Why a transform attribute cannot be used, or None."""
+    t = _floats(s, 12)
+    if t is None:
+        return "has no valid 12-number transform"
+    if not all(math.isfinite(v) for v in t):
+        return "has a transform with nan or infinity in it"
+    if abs(t[0] * (t[4] * t[8] - t[5] * t[7]) - t[1] * (t[3] * t[8] - t[5] * t[6]) + t[2] * (t[3] * t[7] - t[4] * t[6])) < 1e-12:
+        return "has a transform that makes it flat (no size in one direction)"
+    return None
+
+
 def _corners(bb):
     (x0, y0, z0), (x1, y1, z1) = bb
     return [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
@@ -320,6 +337,42 @@ def instances(pkg, rep):
     return pkg._instances
 
 
+def _vertices(pkg, rm, rp, path, oid, cache):
+    if path not in cache:
+        cache[path] = rp.root_meshes(rm) if path == "" else (rp.parse_model(pkg, path, Report()) or {"objects": {}})["objects"]
+    return cache[path][oid]["v"]
+
+
+def _outline(pkg, rm, rp, parts, t, cache):
+    """A function that gives the outline (wipetower.hull) of an instance; it reads the mesh only when it is asked."""
+    def get():
+        key = ("outline", id(parts), tuple(t))
+        if key not in cache:
+            pts = []
+            for path, oid, _bb, ct in parts:
+                m, v = _mul(ct, t), _vertices(pkg, rm, rp, path, oid, cache)
+                pts.extend((m[0] * x + m[3] * y + m[6] * z + m[9], m[1] * x + m[4] * y + m[7] * z + m[10]) for x, y, z in zip(v[0::3], v[1::3], v[2::3]))
+            cache[key] = wipetower.hull(pts)
+        return cache[key]
+    return get
+
+
+def _moved_box(pkg, rm, rp, path, oid, bb, m, cache):
+    """The box of a mesh after the transform m. The corners of its own box give it for a quarter turn; any other turn needs the vertices."""
+    if all(sum(abs(v) > 1e-6 for v in m[i:i + 3]) <= 1 for i in (0, 3, 6)):
+        pts = [_xf(m, *p) for p in _corners(bb)]
+        return tuple(min(p[i] for p in pts) for i in range(3)), tuple(max(p[i] for p in pts) for i in range(3))
+    key = (path, oid, tuple(m[:9]))
+    if key not in cache:
+        v = _vertices(pkg, rm, rp, path, oid, cache)
+        if not len(v):                                       # R24 names the broken mesh
+            return bb
+        cols = [[m[j] * x + m[3 + j] * y + m[6 + j] * z for x, y, z in zip(v[0::3], v[1::3], v[2::3])] for j in range(3)]
+        cache[key] = [min(c) for c in cols], [max(c) for c in cols]
+    lo, hi = cache[key]
+    return tuple(lo[j] + m[9 + j] for j in range(3)), tuple(hi[j] + m[9 + j] for j in range(3))
+
+
 def _instances(pkg, rep, rp):
     rm = rp.root_model(pkg, rep)
     pkg._paint = {}                                          # {(model file or "", mesh object id): (painted filaments, has unpainted area)}
@@ -329,8 +382,9 @@ def _instances(pkg, rep, rp):
         pkg._paint[("", oid)] = o["paint"].result()
     subs = {}
     local = {}
+    cache = {}
     for w in rp.root_wrappers(rm):
-        bb = None
+        local[w["id"]] = []
         for c in w["comps"]:
             path, oid = c["path"], c["oid"]
             if path not in subs:
@@ -342,9 +396,7 @@ def _instances(pkg, rep, rp):
             if not m or m[0] != "model" or m[1] is None:
                 continue
             t = _floats(c["tf"] or "1 0 0 0 1 0 0 0 1 0 0 0", 12, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])
-            pts = [_xf(t, *p) for p in _corners(m[1])]
-            bb = _union(bb, (tuple(min(p[i] for p in pts) for i in range(3)), tuple(max(p[i] for p in pts) for i in range(3))))
-        local[w["id"]] = bb
+            local[w["id"]].append((path, oid, m[1], t))
     out = []
     count = {}
     for it in rm["items"]:
@@ -352,12 +404,12 @@ def _instances(pkg, rep, rp):
         t = _floats(it.get("transform", "1 0 0 0 1 0 0 0 1 0 0 0"), 12)
         idx = count.get(wid, 0)
         count[wid] = idx + 1
-        bb = local.get(wid)
-        if t is None or bb is None:
+        if t is None or not local.get(wid):
             continue
-        pts = [_xf(t, *p) for p in _corners(bb)]
-        out.append({"wid": wid, "idx": idx, "printable": it.get("printable") != "0",
-                    "bbox": (tuple(min(p[i] for p in pts) for i in range(3)), tuple(max(p[i] for p in pts) for i in range(3)))})
+        bb = None
+        for path, oid, box, ct in local[wid]:
+            bb = _union(bb, _moved_box(pkg, rm, rp, path, oid, box, _mul(ct, t), cache))
+        out.append({"wid": wid, "idx": idx, "printable": it.get("printable") != "0", "bbox": bb, "outline": _outline(pkg, rm, rp, local[wid], t, cache)})
     return out, rm
 
 
@@ -410,11 +462,14 @@ def plate_print_sequences(pkg):
 
 # ---- rules -------------------------------------------------------------------------------------------
 def check_package(pkg, rep):
+    for n in ("Metadata/slice_info.config", "Metadata/cut_information.xml", "Metadata/layer_config_ranges.xml"):
+        if pkg.has(n):
+            pkg.xml(n)                                       # G6 and R25; no other rule reads these as XML with the guard
     if not pkg.has("[Content_Types].xml"):
         rep.err("R18", "[Content_Types].xml", "missing")
     else:
         t = pkg.text("[Content_Types].xml")
-        if t is not None and t.strip() != CT_FIXED.strip():
+        if t is not None and t.replace("\r\n", "\n").strip() != CT_FIXED.strip():
             rep.err("R18", "[Content_Types].xml", "content differs from the fixed Studio content")
     if not pkg.has("_rels/.rels"):
         rep.err("R19", "_rels/.rels", "missing")
@@ -440,12 +495,13 @@ def check_package(pkg, rep):
     if sub is not None:
         for r in sub.findall("{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"):
             tgt = (r.get("Target") or "").lstrip("/")
-            listed.add(tgt)
+            if (r.get("Type") or "").endswith("3dmodel"):
+                listed.add(tgt)
             if tgt not in pkg.index:
                 rep.err("R19", "3D/_rels/3dmodel.model.rels", "%s is not in the archive" % r.get("Target"))
     for n in pkg.names:
-        if n.startswith("3D/Objects/") and n.endswith(".model") and n not in listed:
-            rep.err("R20", n, "sub-model is not listed in 3D/_rels/3dmodel.model.rels; Studio would never load it")
+        if n.startswith("3D/") and n.endswith(".model") and n != "3D/3dmodel.model" and n not in listed:
+            rep.err("R20", n, "sub-model is not listed as a 3D model in 3D/_rels/3dmodel.model.rels; Studio would never load it")
     order = {n: i for i, n in enumerate(pkg.names)}
     if "Metadata/filament_sequence.json" in order and "Metadata/model_settings.config" in order:
         if order["Metadata/filament_sequence.json"] < order["Metadata/model_settings.config"]:
@@ -555,7 +611,8 @@ def check_wipe_tower(pkg, rep, cfg):
     cols = colum_count(nplates)
     sx = (bed[2] - bed[0]) * (1 + LOGICAL_PLATE_GAP)
     sy = (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
-    by_plate, objs_on, n_print = {}, {}, {}
+    by_plate, objs_on, n_print = {}, {}, {}                  # objs_on: every object; R39, R42 and R43 look at the printed ones only
+    outlines, printed, hidden = {}, {}, {(it["wid"], it["idx"]) for it in insts if not it["printable"]}
     plate_seq = plate_print_sequences(pkg)
     own_type = {str(p["meta"].get("plater_id")): p["meta"].get("bed_type") for p in (ms or {}).get("plates", [])}
     corner = purgeline.excluded(cfg)
@@ -563,9 +620,11 @@ def check_wipe_tower(pkg, rep, cfg):
         k = plate_map.get((it["wid"], it["idx"]), 1)
         ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
         (x0, y0, z0), (x1, y1, z1) = it["bbox"]
-        by_plate.setdefault(k, []).append(((x0 - ox, y0 - oy, x1 - ox, y1 - oy), z1))
-        n_print[k] = n_print.get(k, 0) + (1 if it.get("printable", True) else 0)
-    for (wid, _idx), k in plate_map.items():
+        if it.get("printable", True):
+            by_plate.setdefault(k, []).append(((x0 - ox, y0 - oy, x1 - ox, y1 - oy), z1))
+            n_print[k] = n_print.get(k, 0) + 1
+            outlines.setdefault(k, []).append(it["outline"])
+    for (wid, idx), k in plate_map.items():
         o, w = msobj.get(wid), wrappers.get(wid)
         if o is None:
             continue
@@ -573,22 +632,34 @@ def check_wipe_tower(pkg, rep, cfg):
         for p in o["parts"]:
             comp = next((c for c in (w["comps"] if w else []) if c["oid"] == p["id"]), None)
             parts.append({"subtype": p["subtype"], "meta": p["meta"], "paint": getattr(pkg, "_paint", {}).get((comp["path"], comp["oid"])) if comp else None})
-        objs_on.setdefault(k, []).append({"wid": wid, "meta": o["meta"], "parts": parts})
+        ob = {"wid": wid, "meta": o["meta"], "parts": parts}
+        objs_on.setdefault(k, []).append(ob)
+        if (wid, idx) not in hidden:
+            printed.setdefault(k, []).append(ob)
     range_fil = _range_filaments(pkg, rm, plate_map, n)    # a height range with its own filament prints with it on that plate
-    pkg._plates_view = (objs_on, range_fil, changes)          # R42 and R43 read the same per-plate objects
+    range_printed = _range_filaments(pkg, rm, {i: k for i, k in plate_map.items() if i not in hidden}, n) if hidden else range_fil
+    pkg._plates_view = (printed, range_printed, changes)      # R42 and R43 read the same per-plate objects
     for k in range(1, nplates + 1):
         items = by_plate.get(k, [])
         if not items:
             continue                                         # nothing is printed on this plate
         used = wipetower.plate_filaments(cfg, objs_on.get(k, []), changes.get(k, ())) | range_fil.get(k, set())
-        _check_bed_temp(cfg, rep, k, used, own_type.get(str(k)))
+        _check_bed_temp(cfg, rep, k, wipetower.plate_filaments(cfg, printed.get(k, []), changes.get(k, ())) | range_printed.get(k, set()), own_type.get(str(k)))
         for (b, _z) in items:
             if corner and wipetower.hits(b, corner):
                 rep.warn("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s" % (b[0], b[2], b[1], b[3], purgeline.excluded_message(corner)))
                 break
+        by_object = plate_seq.get(k, str(cfg.get("print_sequence", "by layer"))) == "by object" and n_print.get(k, 0) != 1
+        need = _num(cfg.get("extruder_clearance_max_radius"), 68.0)
+        tall = _num(cfg.get("nozzle_height"), 4.0)
+        near = wipetower.too_near([(math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0)), i, j) for i, (a, za) in enumerate(items)
+                                   for j, (b, zb) in enumerate(items[i + 1:], i + 1) if max(za, zb) > tall], lambda i: outlines[k][i](), need) if by_object else None
+        if near:
+            rep.warn("R23", "plate %d" % k, "the plate prints by object, and two parts are %.1f mm apart. The print head needs %g mm round a part that is "
+                     "already printed (extruder_clearance_max_radius), so it can hit it, and Studio may refuse to slice" % (near[0], need))
         if not wipetower.has_wipe_tower(cfg, used):
             continue
-        if plate_seq.get(k, str(cfg.get("print_sequence", "by layer"))) == "by object" and n_print.get(k, 0) != 1:
+        if by_object:
             continue                                         # GLCanvas3D.cpp (2.8.2 :3887, 2.9.1 :4130): no tower on a by-object plate with other than one printable instance
         pkg._tower_plates.add(k)
         max_h = max([z1 for _b, z1 in items], default=0.0)
@@ -662,7 +733,7 @@ def check_load_line(pkg, rep, cfg):
         k = plate_map.get((it["wid"], it["idx"]), 1)
         ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
         (x0, y0, _z0), (x1, y1, _z1) = it["bbox"]
-        box = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
+        box = (x0 - ox + 0.01, y0 - oy + 0.01, x1 - ox - 0.01, y1 - oy - 0.01)        # rounding in the file is not an overlap
         get = getter(it["wid"])
         grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
         per_plate.setdefault(k, []).append((box, grow, label))
@@ -719,14 +790,27 @@ def _ranges_by_wid(pkg):
     return {order[i - 1]: rs for i, rs in by_obj.items() if 1 <= i <= len(order)}
 
 
+def _profiled(pkg):
+    """The wrapper ids of the objects with variable layer heights (Studio's tool of that name; the file counts objects as the height ranges do)."""
+    # shortcut: the heights in the file are not read, so R40 (same layers on a tower plate, organic supports) does not see them; upgrade with a real save
+    from . import rules_package as rp
+    name = "Metadata/layer_heights_profile.txt"
+    if not pkg.has(name):
+        return set()
+    ids = {int(i) for i in re.findall(r"object_id=(\d{1,6})\|", pkg.text(name) or "")}
+    order = list(dict.fromkeys(it.get("objectid") for it in (rp.root_model(pkg, Report()) or {"items": []})["items"]))
+    return {order[i - 1] for i in ids if 1 <= i <= len(order)}
+
+
 def check_support(pkg, rep, cfg):
-    """R42 (support materials) and R43 (support gaps), per plate, on the objects R37 found (design 2.0a2 sections 1.6, 3.1, 3.2, 4).
+    """R42 (support materials) and R43 (support gaps), per plate, on the printed objects (design 2.0a2 sections 1.6, 3.1, 3.2, 4).
     R42 findings carry their part in `keys` (soft_tpu, pair, slot), R43 the bottom-gap line `bottom_gap`: the build reads the part, never
     the text. Material names: recipes.material (the id table, PVA, any support filament, then filament_type)."""
     # shortcut: every one-nozzle Bambu printer counts as an AMS printer for soft TPU, so a hand-swapped spool job is refused too; upgrade
     #   when a job can say it is printed without the AMS
     # shortcut: no recipe detection (the file cannot say "support-interface") and no nozzle check (the 3MF has no nozzle material field);
     #   upgrade when Studio writes either
+    from . import ranges as rg
     from . import recipes
     view = getattr(pkg, "_plates_view", None)
     if view is None:
@@ -769,7 +853,7 @@ def check_support(pkg, rep, cfg):
             get = lambda key, d="": om.get(key, per(key, 0, d) if isinstance(cfg.get(key), list) else cfg.get(key, d))  # noqa: E731
             if not (str(get("enable_support", "0")) in ("1", "true") or _num(get("raft_layers")) > 0 or _num(get("enforce_support_layers")) > 0):
                 continue
-            parts = wipetower.plate_filaments(cfg_off, [{"meta": dict(om, **off), "parts": ob["parts"]}]) | range_fil.get(k, set())
+            parts = wipetower.plate_filaments(cfg_off, [{"meta": dict(om, **off), "parts": ob["parts"]}]) | {e for e in rg.extruders(ranges.get(ob.get("wid"), [])) if e <= n}
             sif, sf = int(_num(get("support_interface_filament"))), int(_num(get("support_filament")))
             sif, sf = max(sif, 0), max(sf, 0)                    # a negative slot is no slot (plate_filaments ignores it)
             sif, sf = (sif if sif <= n else 1), (sf if sf <= n else 1)
@@ -851,13 +935,9 @@ def check_height_ranges(pkg, rep, cfg, ps):
     from . import ranges as rg
     from . import rules_package as rp
     W = rg.FILE
-    if not pkg.has(W):
-        return
-    by_obj, probs = rg.parse(pkg.text(W))
+    by_obj, probs = rg.parse(pkg.text(W)) if pkg.has(W) else ({}, [])
     for pr in probs:
         rep.err("R40", W, pr)
-    if not by_obj:
-        return
     insts, rm = instances(pkg, rep)
     order = []                                               # model object order = first build item of each object (bbs_3mf.cpp)
     for it in (rm["items"] if rm else []):
@@ -911,15 +991,22 @@ def check_height_ranges(pkg, rep, cfg, ps):
             return str(om.get(key, cfg.get(key, default)))
         if eff("enable_support", "0") in ("1", "true") and eff("support_type", "").startswith("tree") and eff("support_style", "default") == "tree_organic":
             rep.err("R40", W, "%s has height ranges and organic tree supports; Studio does not slice that (Print.cpp: \"Variable layer height is not supported with Organic supports\")" % where)
-        sig[wid] = rg.signature(rs)
+        sig[wid] = rg.signature(rs, _num(om.get("layer_height", cfg.get("layer_height")), 0.2))
     # a plate with a prime tower needs one layer z series for all its objects (Print.cpp, "The prime tower requires that all objects are sliced with the same layer heights")
     plate_map, _n = plate_of_instances(pkg)
     on_plate = {}
-    for (wid, _i), k in plate_map.items():
-        on_plate.setdefault(k, set()).add(wid)
+    hidden = {(it["wid"], it["idx"]) for it in insts if not it["printable"]}
+    for (wid, i), k in plate_map.items():
+        if (wid, i) not in hidden:
+            on_plate.setdefault(k, set()).add(wid)
     for k in sorted(getattr(pkg, "_tower_plates", set())):
         wids = sorted(on_plate.get(k, ()))
-        if len(wids) > 1 and any(w in sig for w in wids) and len({sig.get(w, ()) for w in wids}) > 1:
+        own = {w: _num(((msobj.get(w) or {}).get("meta") or {}).get("layer_height", cfg.get("layer_height")), 0.2) for w in wids}
+        if len(set(own.values())) > 1:
+            rep.err("R40", "plate %d" % k, "plate %d has a prime tower and objects with different layer heights (%s). Studio needs one layer height for every object "
+                    "on a plate with a prime tower: give them the same layer_height, or put them on separate plates" % (
+                        k, ", ".join("%s: %s mm" % (names.get(w, w), _g(h)) for w, h in own.items())), keys=["layer_height"])
+        elif len(wids) > 1 and any(w in sig for w in wids) and len({sig.get(w, ()) for w in wids}) > 1:
             rep.err("R40", "plate %d" % k, "the plate has a prime tower and objects with different height ranges (%s). Studio needs one layer height "
                     "series for every object on a plate with a prime tower: give them the same ranges, or put them on separate plates" % ", ".join(
                         names.get(w, w) for w in wids))
@@ -949,17 +1036,21 @@ def validate(source, *, privacy=False):
         return rep
     if pkg.z is None:
         return rep
-    _guarded(rep, "R19", check_package, pkg, rep)
-    check_root_model_app = _guarded(rep, "R1", check_root_model, pkg, rep)
-    _validate_rest(pkg, rep, check_root_model_app, privacy)
+    try:
+        _guarded(rep, "R19", check_package, pkg, rep)
+        check_root_model_app = _guarded(rep, "R1", check_root_model, pkg, rep)
+        _validate_rest(pkg, rep, check_root_model_app, privacy)
+    finally:
+        pkg.z.close()                                        # Windows cannot rename or delete an open file
     return rep
 
 
 def _validate_rest(pkg, rep, check_root_model_app, privacy_scan=False):
-    cfg = pkg.json("Metadata/project_settings.config") if pkg.has("Metadata/project_settings.config") else None
+    seen = len(rep.findings)
+    cfg = _guarded(rep, "R15", pkg.json, "Metadata/project_settings.config") if pkg.has("Metadata/project_settings.config") else None
     if cfg is None and not pkg.has("Metadata/project_settings.config"):
         rep.err("R15", "Metadata/project_settings.config", "missing")
-    if cfg is None and pkg.has("Metadata/project_settings.config") and not rep.errors_for("R15", "G5"):
+    if cfg is None and pkg.has("Metadata/project_settings.config") and not rep.errors_for("R15", "G5") and len(rep.findings) == seen:
         rep.err("R15", "Metadata/project_settings.config", "must be a JSON object, found null")
     if cfg is not None and not isinstance(cfg, dict):
         rep.err("R15", "Metadata/project_settings.config", "must be a JSON object, found %s" % type(cfg).__name__)

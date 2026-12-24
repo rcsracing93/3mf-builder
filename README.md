@@ -249,7 +249,6 @@ for colors, purge cost, the prime tower and the pause.
 - Not supported yet:
   - patch mode for printers with more than one nozzle;
   - per-nozzle (per-extruder variant) overrides of print settings;
-  - a new color for one slot and a new slot in the same patch (it stops with "the purge matrix"): use two patches, one after the other;
   - a `filament_dev_*` setting on a slot in patch mode (it stops with "every difference is one the job asked for"): leave it out of the patch.
 - Patch mode does not change the printer. Do that in Bambu Studio.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. A project of an older Studio (2.8.2 or newer) works in full when your installed Studio

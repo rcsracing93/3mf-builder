@@ -121,13 +121,14 @@ refused("[object] with single brackets", job(body=False, tail='[object]\nname = 
 
 # ---- layer G-code ---------------------------------------------------------------------------------------------------------------------
 LG = "[[layer_gcode]]\nz = 10\n%s\n"
-for t in ("pause = false", "pause = 5", "pause = [1]", "gcode = [1]", "gcode = true", 'gcode = ""', "temperature = 215.7", "temperature = nan", "temperature = true"):
+for t in ("pause = false", "pause = 0.5", "pause = [1]", "gcode = [1]", "gcode = true", 'gcode = ""', "temperature = 215.7", "temperature = nan", "temperature = true"):
     refused("[[layer_gcode]] %s: refused by name" % t, job(tail=LG % t), "[[layer_gcode]] #1." + t.split(" ")[0])
 refused("two temperatures at one height", job(tail=LG % "temperature = 210" + LG % "temperature = 220"), "z=10", "twice")
 s, e = build(job(tail=LG % "temperature = 210" + LG % "temperature = 210"))
 check("the same temperature twice at one height: harmless, builds", s, e)
-s, e = build(job(tail=LG % "pause = 1"))
-check("pause = 1 is a pause, as before", s and layers(s) == [("10", "")], e or layers(s))
+for t in ("pause = 1", "pause = 5"):
+    s, e = build(job(tail=LG % t))
+    check("%s is a pause, as before" % t, s and layers(s) == [("10", "")], e or layers(s))
 s, e = build(job(tail=LG % "temperature = 215.7"))
 check("a temperature that is not whole: one message, no second one about a value nobody wrote", s is None and "outside" not in e, e)
 for line, hint in (('mesh = "C:\\\\parts\\\\cube.stl"', False), ('mesh = "C:\\parts\\cube.stl"', True)):

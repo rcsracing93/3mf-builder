@@ -7,6 +7,7 @@ The keys and values are listed in references/job-format.md ("Recipes"); tests/te
 import json
 import math
 import os
+from . import ranges
 
 RECIPES = {
     "visible-face": {
@@ -131,7 +132,7 @@ def check_support(job, raw, chk):
     if len(sup) > 1:
         chk.err("recipe", "one support recipe per job; this job names %s. Keep one." % " and ".join(sup))
     parts = sorted({p["filament"] for ob in job.objects for p in ob["parts"]} |
-                   {r["filament"] for ob in job.objects for r in ob.get("height_ranges") or [] if r.get("filament")})
+                   {s for ob in job.objects for s in ranges.job_filaments(ob.get("height_ranges"))})
     mats = {s: _slot_material(job, s) for s in range(1, len(job.filaments) + 1) if "meta" in job.filaments[s - 1]}
     sif = job.settings.get("support_interface_filament")
     sif = int(float(str(_one(sif)))) if sif not in (None, "") else 0

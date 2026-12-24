@@ -95,7 +95,7 @@ def verify(src, out_path, plan, ps):
     finally:
         zo.close()
     ck.report = rep = validate.validate(out_path)
-    ck.add("validator: 0 errors", not rep.errors, "; ".join("%s %s" % (f.rule, f.msg[:100]) for f in rep.errors[:3]))
+    ck.add("validator: 0 errors", not rep.errors, "; ".join("%s %s" % (f.rule, f.msg if f.rule == "R40" else f.msg[:100]) for f in rep.errors[:3]))
     asked = set(plan.req.settings) | {"%s (filament %d)" % (k, i + 1) for i, s in plan.req.slots.items() for k in s["settings"]}
     had = _reset_keys(plan.before)
     had |= getattr(plan, "left", set())

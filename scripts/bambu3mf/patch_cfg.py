@@ -267,7 +267,8 @@ def apply_config(src, ps, req):
                 count += 1
             if k in ctx.old_diff[0]:
                 if req.keep_process:
-                    kept.append((k, _val_text(cfg[k])))
+                    if k not in req.settings:
+                        kept.append((k, _val_text(cfg[k])))
                     continue
                 if cfg[k] != sysc[k]:
                     gone.append((k, _val_text(cfg[k])))
@@ -304,7 +305,8 @@ def apply_config(src, ps, req):
                     i + 1, s["preset"], k, len(old_seg), len(new_seg))])
             if k in ctx.old_diff[idx]:
                 if s.get("keep"):
-                    kept.append((k, _val_text(old_seg)))
+                    if k not in s["settings"]:
+                        kept.append((k, _val_text(old_seg)))
                     continue
                 if old_seg != new_seg:
                     gone.append((k, _val_text(old_seg)))
@@ -392,7 +394,7 @@ def apply_config(src, ps, req):
         _flush(src, ps, cfg_in, cfg, n, flush_trigger, res)
 
     # ---- diff lists and inherits_group -----------------------------------------------------------------------------
-    _diff_lists(ctx, cfg, req, res, swapped, base_equal)
+    _diff_lists(ctx, cfg, req, res, swapped, base_equal, skipped)
     _privacy(cfg, req, res)
     res.cfg = cfg
     res.sysc = sysc
@@ -479,7 +481,7 @@ def _flush(src, ps, cfg_in, cfg, n, trigger, res):
         res.changes.append("purge volumes recalculated for slot(s) %s (%d cell(s) changed)" % (", ".join(str(i + 1) for i in ok), cells))
 
 
-def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
+def _diff_lists(ctx, cfg, req, res, swapped, base_equal, skipped):
     n, by = ctx.n, ctx.by
     job_keys = {0: set(req.settings)}
     for i, s in req.slots.items():
@@ -489,7 +491,7 @@ def _diff_lists(ctx, cfg, req, res, swapped, base_equal):
     new_inh = list(ctx.inh)
     for idx in sorted(res.touched):
         is_swap = idx > 0 and (idx - 1) in swapped or (idx == 0 and bool(req.process))
-        is_reset = req.reset and idx <= n and not is_swap
+        is_reset = req.reset and idx <= n and not is_swap and idx not in skipped
         if is_reset or (is_swap and not _keeps(req, idx)):
             keys = set()
         else:

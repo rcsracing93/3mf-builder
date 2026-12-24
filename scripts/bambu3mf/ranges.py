@@ -153,19 +153,66 @@ def check(ranges, where, limits, region_keys=None, height=None):
     return errs, warns
 
 
-def signature(ranges):
-    """What decides the layer z series of an object: its ranges and their layer heights."""
-    return tuple(sorted((round(lo, 4), round(hi, 4), str(o.get("layer_height"))) for lo, hi, o in ranges))
+def layer_top(z, first, heights, starts=()):
+    """Whether z is the top of a layer for one of the layer heights. None: not known, a height range starts below z."""
+    # shortcut: the layers inside and above a height range are not worked out, so a z on the normal layer tops counts as good there too;
+    #   upgrade when a slice shows how Studio places them
+    if any(h > 0 and z >= first - EPS and abs(z - (first + round((z - first) / h) * h)) <= 0.0011 for h in heights):
+        return True
+    return None if any(z > s + EPS for s in starts) else False
+
+
+def raft_room(layers):
+    """mm that a raft can lift a part, at most: 1 mm for each raft layer and 2 mm for the gap and the first layers."""
+    return layers + 2.0 if layers > 0 else 0.0
+
+
+def layer_note(z, first, lh, own, starts, unknown, plate):
+    """None when z is a layer top on the plate, else ("warn" or "error", text). own: the layer heights of its objects; starts: where their
+    height ranges start; unknown: an object has a raft (it lifts the part) or variable layer heights."""
+    if z < first - EPS:
+        return "error", None
+    if unknown:
+        return "warn", "not checked, an object on plate %d has a raft or variable layer heights" % plate
+    top = layer_top(z, first, own, starts)
+    if top is None:
+        return "warn", "not checked, an object on plate %d has height ranges below it" % plate
+    if not top and own != {lh}:
+        return "warn", "not the top of a layer of the objects on plate %d (their own layer_height: %s mm)" % (plate, ", ".join(_g(h) for h in sorted(own)))
+    return None if top else ("error", None)
+
+
+def signature(ranges, height):
+    """What decides the layer z series of an object: the bands with a layer height other than its own (height). Bands that meet count as one."""
+    out = []
+    for lo, hi, o in sorted(ranges, key=lambda r: (r[0], r[1])):
+        try:
+            h = float(o.get("layer_height"))
+        except (TypeError, ValueError):
+            h = str(o.get("layer_height"))
+        if h == height:
+            continue
+        if out and out[-1][2] == h and abs(out[-1][1] - lo) < 1e-4:
+            out[-1] = (out[-1][0], round(hi, 4), h)
+        else:
+            out.append((round(lo, 4), round(hi, 4), h))
+    return tuple(out)
+
+
+def job_filaments(ranges):
+    """extruders() for the height ranges of a job."""
+    return extruders([(0, 0, dict(r["settings"], extruder=r.get("filament") or 0)) for r in ranges or []])
 
 
 def extruders(ranges):
-    """The filaments (1-based) the ranges print with (extruder > 0)."""
+    """The filaments (1-based) the ranges print with: their own one, and the ones for walls and infill (0: none given)."""
     out = set()
     for _lo, _hi, o in ranges:
-        try:
-            e = int(str(o.get("extruder", "0")).strip() or 0)
-        except ValueError:
-            continue
-        if e > 0:
-            out.add(e)
+        for k in ("extruder", "wall_filament", "sparse_infill_filament", "solid_infill_filament"):
+            try:
+                e = int(str(o.get(k, "0")).strip() or 0)
+            except ValueError:
+                continue
+            if e > 0:
+                out.add(e)
     return out

@@ -52,6 +52,44 @@
   order mark or in UTF-16, an output file that is open in Studio, a backslash in a path, the privacy cleaner, damaged Studio files, empty
   `APPDATA` and `XDG_CONFIG_HOME`, the Flatpak data folder, and an AppImage of another program taken for Studio.
 - The privacy scan finds `D:/...`, `/media/...` and `/run/...` paths too.
+- `print_sequence = "by object"`: parts stood 5 mm apart, and the print head needs 60 to 96 mm round a part that is already printed. The builder now
+  leaves that distance when the parts fit, else it warns; the validator warns too.
+- Two objects with different layer heights on a plate with a prime tower are refused: Studio does not slice that. A pause or temperature change is
+  checked against the object's own layer height.
+- The prime tower of a plate is sized by the parts on that plate, not by the tallest part of the job. An automatic brim no longer stops a group from
+  moving off the tower. Parts that touch at decimal positions are not an overlap.
+- New warnings: a brim, skirt or raft over the edge of the plate, and a part in the area that the P2S and H2 keep free for the wrapping detection.
+  A raft with a set expansion counts for the start G-code line: a part whose raft lies on it is refused, as with a brim.
+- Validator, false errors: the box of a turned part comes from its real shape; `source_in_inches`; Windows line ends in `[Content_Types].xml`; a part
+  that is not printed no longer counts as on the prime tower.
+- Validator, faults it did not see: a wrong relationship type, broken XML in `slice_info.config`, a filament number that does not exist on a modifier,
+  in a `*_filament` setting or in painting, a transform that makes a part flat, two meshes with one id, a plate that names a missing object, a part
+  higher than the printer, two parts in the same place, `1_0` or `15%%` as a number.
+- The privacy scan reads the project title, and metadata written with a tab or single quotes.
+- A job that the last check refused deleted the 3MF of the build before it. The earlier file now stays, and a full disk leaves no partial file.
+- The privacy cleaner said "wrote" and left the title and dates in a model with Windows line ends, and did not look at notes or at the G-code of a
+  sliced file. It now removes the first and refuses the others. A damaged file or an output that is open in Studio gives a message.
+- A full path in `output` no longer becomes the project title (it can hold the user's name). A path in the result of a failed slice check is gone too.
+- The validator reports a damaged settings entry and does not crash. A user preset with a byte order mark is read. Studio is found from a 32-bit Python on
+  Windows, and the Flatpak presets next to an old `~/.config/BambuStudio`.
+- Printers with two nozzles: the room for the prime tower was too small (24 mm in place of 32 mm for two filaments). The builder places the tower, and
+  both check it, with Studio's size for two nozzles.
+- Validator: an object that is not printed no longer gives errors about its filament; more than 25 warnings are no error; the filament of a height range
+  counts for its own object; height ranges that keep the layer height are fine on a plate with a prime tower; a pause on an object with a raft or
+  variable layer heights is a warning (the builder warns about the raft too).
+- Patch mode: a pause is checked against the object's own layer height, and `bed_temp` of a slot that prints only supports, walls, painted areas or a
+  height range goes to the plate it prints on.
+- Infill: a process preset with a pattern other than Grid (the system "High Quality" presets have gyroid, or your own preset) keeps it. The builder wrote
+  Rectilinear over it without a word.
+- Patch mode: several pauses or temperature changes added to a plate that has some came out in the wrong order, and one at the same height got through.
+  A slot that cannot be reset keeps its list of changed settings, and the summary no longer calls a setting kept that the job replaced.
+- New warnings: a setting on a part that Studio reads only per object (it does nothing there), and two different changes at one height.
+- `recipe = "support-tpu"` works with a blocker or negative part without `filament`. A control character in a text setting is refused by name.
+- A height range with `wall_filament`, `sparse_infill_filament` or `solid_infill_filament` counts for the prime tower: a part could be placed on it.
+- An automatic part that has to move both sideways and back to clear the prime tower does so, instead of a stop.
+- The validator no longer refuses some turned parts that the builder put right behind the load line (rounding).
+- The build summary names the prime tower only on plates that have one, and no longer rounds heights to 0.1 mm.
+- Three stop messages say what works: a part too large for a place beside the tower or behind the load line, and a position too near the edge.
 - README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
 - Validator: no false R3 warning about the AMS drying settings when one filament of the file is a preset made from scratch.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.

@@ -8,10 +8,6 @@ from .calibration import BAND_H as TOWER_BAND_H
 TOWER_NEXT = ("Pick the best band. In Studio set Nozzle temperature on the filament and Save As a user preset.", "Check with --calib-status.")
 
 
-def _f(x):
-    return ("%.1f" % x).rstrip("0").rstrip(".") if x != int(x) else "%d" % x
-
-
 def purge_table(cfg, n):
     m = [float(v) for v in cfg.get("flush_volumes_matrix", [])]
     if n < 2 or len(m) != n * n:
@@ -62,13 +58,13 @@ def format_summary(job, s):
     for k in range(1, s.plates + 1):
         for ob in s.objects:
             if ob.src["plate"] == k:
-                size = "%s x %s x %s mm" % (_f(round(ob.w, 2)), _f(round(ob.d, 2)), _f(round(ob.h, 2)))
+                size = "%s x %s x %s mm" % (rangesmod._g(round(ob.w, 2)), rangesmod._g(round(ob.d, 2)), rangesmod._g(round(ob.h, 2)))
                 parts = ", ".join("%s (filament %d)" % (p.name, p.filament) for p in ob.parts)
                 L.append("  plate %d: %s x%d, %s; %s" % (k, ob.name, len(ob.inst), size, parts))
                 if orient.turned_line(ob):
                     L.append("    " + orient.turned_line(ob))
                 for r in ob.src.get("height_ranges") or []:
-                    L.append("    height %s-%s mm: layer %s mm%s%s" % (_f(r["min_z"]), _f(r["max_z"]), rangesmod._g(r["layer_height"]),
+                    L.append("    height %s-%s mm: layer %s mm%s%s" % (rangesmod._g(r["min_z"]), rangesmod._g(r["max_z"]), rangesmod._g(r["layer_height"]),
                              (", filament %d" % r["filament"]) if r.get("filament") else "",
                              "".join(", %s %s" % (k, _val(v)) for k, v in sorted(r["settings"].items()))))
     turned = [ob for ob in s.objects if orient.turned_line(ob)]
@@ -87,7 +83,7 @@ def format_summary(job, s):
         L.append("")
         L.append("Layer G-code (%d steps)" % len(job.layer_gcode))
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):
-            L.append("  plate %d  z %s  %s %s" % (g["plate"], _f(g["z"]), g["kind"], g["value"]))
+            L.append("  plate %d  z %s  %s %s" % (g["plate"], rangesmod._g(g["z"]), g["kind"], g["value"]))
     t = purge_table(cfg, n)
     if t:
         L.append("")
@@ -96,7 +92,7 @@ def format_summary(job, s):
         L.append(head)
         for i in range(n):
             L.append("  %3d " % (i + 1) + "".join(("%8s" % ("-" if i == j else "%.2f" % t[i][j])) for j in range(n)))
-        L.append("  Wipe tower: x %s, y %s (plate 1)" % (cfg["wipe_tower_x"][0], cfg["wipe_tower_y"][0]))
+        L += ["  Wipe tower: x %s, y %s (plate %d)" % (cfg["wipe_tower_x"][k - 1], cfg["wipe_tower_y"][k - 1], k) for k in s.towers]
         mx = max(t[i][j] for i in range(n) for j in range(n) if i != j)
         L.append("  Largest single purge %.2f g. Mode: %s" % (mx, job.purge))
     if getattr(job, "support_lines", None):
@@ -163,13 +159,13 @@ def format_summary_md(job, s, slice_info=None):
     for ob in s.objects:
         src = ob.src
         L.append("- %s: plate %d, %d cop%s, %s x %s x %s mm" % (ob.name, src["plate"], len(ob.inst), "y" if len(ob.inst) == 1 else "ies",
-                 _f(round(ob.w, 2)), _f(round(ob.d, 2)), _f(round(ob.h, 2))))
+                 rangesmod._g(round(ob.w, 2)), rangesmod._g(round(ob.d, 2)), rangesmod._g(round(ob.h, 2))))
         if orient.turned_line(ob):
             L.append("    - " + orient.turned_line(ob))
         for k in sorted(src["settings"]):
             L.append("    - object override `%s` = `%s`" % (k, _val(src["settings"][k])))
         for r in src.get("height_ranges") or []:
-            L.append("    - height range %s-%s mm: layer height `%s`%s" % (_f(r["min_z"]), _f(r["max_z"]), rangesmod._g(r["layer_height"]),
+            L.append("    - height range %s-%s mm: layer height `%s`%s" % (rangesmod._g(r["min_z"]), rangesmod._g(r["max_z"]), rangesmod._g(r["layer_height"]),
                      (", filament %d" % r["filament"]) if r.get("filament") else ""))
             for k in sorted(r["settings"]):
                 L.append("        - override `%s` = `%s`" % (k, _val(r["settings"][k])))
@@ -194,7 +190,7 @@ def format_summary_md(job, s, slice_info=None):
     if job.layer_gcode:
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):
             what = {"pause": "pause", "temperature": "nozzle temperature %s C" % g["value"], "gcode": "custom G-code: %s" % repr(g["value"])}[g["kind"]]
-            L.append("- plate %d, z %s mm: %s" % (g["plate"], _f(g["z"]), what))
+            L.append("- plate %d, z %s mm: %s" % (g["plate"], rangesmod._g(g["z"]), what))
     else:
         L.append("None.")
     L += ["", "## Warnings", ""]
@@ -212,6 +208,6 @@ def format_summary_md(job, s, slice_info=None):
 
 def write_summary_file(job, s, slice_info=None):
     p = summary_path(s.path)
-    with open(p, "w", encoding="utf-8") as fh:
+    with open(p, "w", encoding="utf-8", errors="backslashreplace") as fh:
         fh.write(format_summary_md(job, s, slice_info))
     return p

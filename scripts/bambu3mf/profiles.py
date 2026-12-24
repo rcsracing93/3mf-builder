@@ -27,6 +27,17 @@ RANGE_EXCLUDED = {"cross_part_color_penetration"}
 MODEL_PART_ONLY = {"cross_part_color_penetration"}
 # Studio 2.9.2 PrintConfig.hpp (PrintObjectConfig, not PrintRegionConfig): Studio reads these per object. A part or a height range cannot set them.
 OBJECT_ONLY = {"seam_embedded_headroom"}
+
+
+
+def per_object(keys):
+    """Those of the keys that Studio reads per object and never per part (PrintObjectConfig): a part may carry them, they do nothing there."""
+    # shortcut: only the groups that are certain. region_options cannot tell: that table lacks the pattern, ironing and fuzzy skin choices; upgrade
+    #   with a new table from tools that read ConfigOptionEnum<...> too
+    return sorted(k for k in keys if k in ("layer_height", "enable_support", "seam_position")
+                  or k.startswith(("support_", "tree_support_", "brim_", "raft_")))
+
+
 META_KEYS = {"type", "name", "inherits", "include", "from", "instantiation", "setting_id",
              "filament_id", "description", "version", "alias", "renamed_from"}
 

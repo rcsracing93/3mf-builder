@@ -227,16 +227,23 @@ def band(cfg):
 
 
 def excluded(cfg):
-    """bed_exclude_area as one box in plate coordinates (P1 and X1: the front left corner, x 0..18, y 0..28), or None."""
-    try:
-        pts = [tuple(float(v) for v in str(p).split("x")) for p in cfg.get("bed_exclude_area") or []]
-        box = tuple(f(p[i] for p in pts) for f in (min, max) for i in (0, 1))
-    except (ValueError, IndexError):
-        return None
-    return box if box[2] > box[0] and box[3] > box[1] else None
+    """The area the printer keeps free as one box in plate coordinates, or None: bed_exclude_area (P1 and X1: the front left corner, x 0..18,
+    y 0..28), or wrapping_exclude_area when enable_wrapping_detection is on (P2S and H2: at the back). No bundled printer has both."""
+    for key in ["bed_exclude_area"] + (["wrapping_exclude_area"] if str(_one(cfg.get("enable_wrapping_detection"))).lower() in ("1", "true") else []):
+        try:
+            pts = [tuple(float(v) for v in str(p).split("x")) for p in cfg.get(key) or []]
+            box = tuple(f(p[i] for p in pts) for f in (min, max) for i in (0, 1))
+        except (ValueError, IndexError):
+            continue
+        if box[2] > box[0] and box[3] > box[1]:
+            return box
+    return None
 
 
 def excluded_message(b):
+    if b[1] > 0:                                            # at the back
+        return ("reaches with its box into the area that the printer keeps free for the wrapping detection (wrapping_exclude_area, x %g..%g, y %g..%g); "
+                "Studio may refuse to slice it. Set enable_wrapping_detection = false, or move it so its back edge is at y %g or less" % (b[0], b[2], b[1], b[3], b[1]))
     return ("reaches with its box into the corner of the plate that the printer keeps free (bed_exclude_area, x %g..%g, y %g..%g; a round part can be clear of it); "
             "Studio may refuse to slice it. Move it so "
             "its left edge is at x %g or more, or its front edge at y %g or more" % (b[0], b[2], b[1], b[3], b[2], b[3]))
@@ -405,6 +412,15 @@ def _larger_skirt(get, process_get):
     return larger
 
 
+def raft_margin(get):
+    """(mm, label): how far the first layer of a raft reaches beyond the part."""
+    # shortcut: raft_first_layer_expansion -1 (automatic, the preset value) counts as 0; upgrade when a slice shows what Studio makes of it
+    mm = _num(get("raft_first_layer_expansion")) or 0.0
+    if (_num(get("raft_layers")) or 0.0) <= 0 or mm <= 0:
+        return 0.0, None
+    return mm, "a raft (raft_first_layer_expansion %g)" % mm
+
+
 def margin(get, skirt=True, process_get=None):
     """(mm, label): the front margin of one object. Brim and skirt together add up (conservative: the skirt may be laid outside
     the brim). skirt=False leaves the skirt out (a combined skirt goes round the whole plate, see skirt_margin). With
@@ -412,6 +428,8 @@ def margin(get, skirt=True, process_get=None):
     initial_layer_line_width (1.5.2)."""
     bm, bl = brim_margin(get)
     sm, sl = skirt_margin(_larger_skirt(get, process_get) if process_get else get) if skirt else (0.0, None)
+    # the wider one of raft and brim: Studio prints no brim round a raft (PrintObject::has_brim, not vendored), and the sum refused good parts
+    bm, bl = max((bm, bl), raft_margin(get), key=lambda t: t[0])
     labels = [x for x in (bl, sl) if x]
     return bm + sm, " and ".join(labels) if labels else None
 

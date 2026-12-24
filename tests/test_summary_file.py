@@ -48,7 +48,7 @@ try:
         miss = [k for k in sorted(keys) if "`%s`" % k not in txt]
         check(name + ": every override listed (%d)" % len(keys), not miss, miss)
         for g in job.layer_gcode:
-            check(name + ": layer g-code z=%s" % g["z"], ("z %s mm" % summary._f(g["z"])) in txt)
+            check(name + ": layer g-code z=%s" % g["z"], ("z %s mm" % summary.rangesmod._g(g["z"])) in txt)
         for w in s.warnings:
             check(name + ": warning listed", w in txt)
         check(name + ": no absolute path", not ABS.search(txt) and d not in txt and ROOT not in txt, ABS.search(txt))

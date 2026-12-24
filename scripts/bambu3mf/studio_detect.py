@@ -121,7 +121,8 @@ def default_places():
     if sys.platform == "darwin":
         return ["/Applications/BambuStudio.app", os.path.join(home, "Applications", "BambuStudio.app"), "/Applications/Bambu Studio.app"]
     if sys.platform.startswith("win"):
-        pf = [os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")]
+        # a 32-bit Python gets the x86 folder as ProgramFiles; ProgramW6432 is the real one
+        pf = [os.environ.get("ProgramW6432") or os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")]
         return [os.path.join(p, "Bambu Studio") for p in pf]
     places = [os.path.join(home, "Applications"), "/opt/BambuStudio", "/opt/bambu-studio", os.path.join(home, "BambuStudio")]
     found = []
@@ -295,8 +296,10 @@ def slice_details(exe, f3mf, timeout=900):
                 cmd = ["xvfb-run", "-a"] + cmd
         try:
             r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            return False, "Studio could not be run: %s" % e, []
+        except subprocess.TimeoutExpired:                # the texts go into the summary file: no paths
+            return False, "Studio gave no result in %g seconds" % timeout, []
+        except OSError as e:
+            return False, "Studio could not be run: %s" % (e.strerror or type(e).__name__), []
         try:
             with open(os.path.join(out, "result.json"), encoding="utf-8", errors="replace") as fh:
                 res = json.load(fh)

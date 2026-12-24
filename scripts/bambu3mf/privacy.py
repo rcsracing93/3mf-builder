@@ -14,7 +14,7 @@ EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 IP_RE = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])")
 TEXT_EXT = (".config", ".model", ".xml", ".rels", ".json", ".txt")
 # G-code in machine presets has ";===== date: ..." lines and example IPs; these keys are free-form preset text
-SKIP_KEYS_FOR_PATTERNS = re.compile(r"gcode|filename_format|template|notes|description")
+SKIP_KEYS_FOR_PATTERNS = re.compile(r"gcode|filename_format|template")
 
 
 def shorten(s, n=40):
@@ -66,8 +66,10 @@ def _scan(z):
             out.append("%s: attachment (may carry cover images or documents)" % n)
         if n == "3D/3dmodel.model":
             txt = zr.read(n).decode("utf-8", "replace")
-            for m in re.finditer(r' <metadata name="([^"]+)">(.*?)</metadata>', txt, flags=re.S):
+            for m in re.finditer(r'<metadata\s+name\s*=\s*["\']([^"\']+)["\'][^>]*(?<!/)>(.*?)</metadata>', txt, flags=re.S):
                 k, v = m.group(1), m.group(2)
+                if k == "Title":
+                    out.extend(scan_text("3D/3dmodel.model: metadata Title", v))
                 if (k in PERSONAL_META or k.startswith(("MakerLab", "Profile", "Designer"))) and v.strip() not in ("", "[]"):
                     out.append("3D/3dmodel.model: metadata %s is set (%s)" % (k, shorten(v)))
         elif n == "Metadata/project_settings.config":
@@ -83,7 +85,7 @@ def _scan(z):
             for k, v in cfg.items():
                 if SKIP_KEYS_FOR_PATTERNS.search(k) or k == "version" or k.endswith("_version"):
                     continue
-                s = v if isinstance(v, str) else json.dumps(v)
+                s = v if isinstance(v, str) else "\n".join(x if isinstance(x, str) else json.dumps(x) for x in v) if isinstance(v, list) else json.dumps(v)
                 out.extend(scan_text("%s [%s]" % (n, k), s))
         elif n == "Metadata/model_settings.config":
             txt = zr.read(n).decode("utf-8", "replace")
@@ -91,6 +93,11 @@ def _scan(z):
                 if re.search(r"[\\/]", m.group(1)):
                     out.append("%s: source_file holds a path (%s)" % (n, shorten(m.group(1))))
             out.extend(scan_text(n, txt))
+        elif n.endswith(".gcode"):             # Studio's settings block: "; key = value" lines
+            # shortcut: only the first MAX_SCAN bytes; Studio writes the block at the start
+            for m in re.finditer(r"^; (\w+) = (.+)$", zr.read(n).decode("utf-8", "replace"), flags=re.M):
+                if not SKIP_KEYS_FOR_PATTERNS.search(m.group(1)) and not m.group(1).endswith("version"):
+                    out.extend(scan_text("%s [%s]" % (n, m.group(1)), m.group(2)))
         elif n.endswith(TEXT_EXT) and not n.startswith("3D/Objects/"):
             out.extend(scan_text(n, zr.read(n).decode("utf-8", "replace")))
     return out

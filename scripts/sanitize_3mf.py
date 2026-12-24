@@ -17,12 +17,17 @@ import os
 import re
 import sys
 import zipfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bambu3mf import privacy, safe_console                      # noqa: E402
 
 KEEP_META = {"Application", "BambuStudio:3mfVersion"}
 THUMB = re.compile(r"^Metadata/(plate_\d+(_small)?|plate_no_light_\d+|top_\d+|pick_\d+)\.png$")
+
+
+class CannotWrite(Exception):
+    pass
 
 
 def sanitize(src, dst):
@@ -42,7 +47,10 @@ def _sanitize(zin, dst):
         if name == "3D/3dmodel.model":
             txt = data.decode("utf-8")
             def meta(m):
-                key, val = m.group(1), m.group(2)
+                name_ = re.search(r"""\bname\s*=\s*(?:"([^"]*)"|'([^']*)')""", m.group(1))
+                if not name_:
+                    return m.group(0)
+                key, val = name_.group(1) or name_.group(2) or "", m.group(2) or ""
                 if key in KEEP_META:
                     return m.group(0)
                 if key in ("CreationDate", "ModificationDate"):
@@ -55,12 +63,11 @@ def _sanitize(zin, dst):
                 if val != val2:
                     found.append("%s: %s" % (key, "set" if val else "empty"))
                 return ' <metadata name="%s">%s</metadata>\n' % (key, val2)
-            txt = re.sub(r' <metadata name="([^"]+)">(.*?)</metadata>\n', meta, txt, flags=re.S)
+            txt = re.sub(r'[ \t]*<metadata\b([^>]*?)(?:/>|>(.*?)</metadata>)[ \t]*(?:\r?\n)?', meta, txt, flags=re.S)
             data = txt.encode("utf-8")
         elif name == "_rels/.rels":
             txt = data.decode("utf-8")
-            kept = [l for l in txt.splitlines() if "/Metadata/" not in l]
-            data = ("\n".join(kept) + "\n").encode("utf-8") if len(kept) != len(txt.splitlines()) else data
+            data = re.sub(r'[ \t]*<Relationship\b[^>]*["\']/?Metadata/[^>]*(?:/>|>\s*</Relationship>)[ \t]*(?:\r?\n)?', "", txt).encode("utf-8")
         elif name == "Metadata/model_settings.config":
             txt = data.decode("utf-8")
             txt = re.sub(r'\n[ \t]*<metadata key="(thumbnail_file|thumbnail_no_light_file|top_file|pick_file)" value="[^"]*"/>', "", txt)
@@ -82,18 +89,22 @@ def _sanitize(zin, dst):
         out.append((name, data))
     zin.close()                                      # dst may be the same file: Windows cannot replace an open one
     tmp = dst + ".part"
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zo:
-        for name, data in out:
-            zi = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zi.external_attr = 0o644 << 16
-            zo.writestr(zi, data, compresslevel=6)
-    leftovers = privacy.scan_zip(tmp)
-    if leftovers:
-        os.remove(tmp)
-        return found, leftovers
-    os.replace(tmp, dst)
-    return found, []
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zo:
+            for name, data in out:
+                zi = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                zi.external_attr = 0o644 << 16
+                zo.writestr(zi, data, compresslevel=6)
+        leftovers = privacy.scan_zip(tmp)
+        if not leftovers:
+            os.replace(tmp, dst)
+    except OSError as e:
+        raise CannotWrite("%s cannot be written (%s). If it is open in Bambu Studio, close it there, or give another name" % (dst, e.strerror or e))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return found, leftovers
 
 
 def main(argv):
@@ -103,7 +114,10 @@ def main(argv):
         print(__doc__.strip()); return 2
     try:
         found, left = sanitize(argv[0], argv[1])
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+    except CannotWrite as e:
+        print("NOT written. %s" % e, file=sys.stderr)
+        return 2
+    except (OSError, ValueError, KeyError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile) as e:
         print("NOT written. %s cannot be cleaned: %s" % (argv[0], e), file=sys.stderr)
         return 2
     for f in found:

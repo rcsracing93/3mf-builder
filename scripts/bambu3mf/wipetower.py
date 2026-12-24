@@ -23,8 +23,8 @@ def limit_depth_by_height(h):
     return t[-1][1]
 
 
-def estimate_size(cfg, n, max_height, extruders=1, conservative=False):
-    """(width, depth) of the prime tower. cfg: normalized project config (strings).
+def estimate_size(cfg, n, max_height, extruders=None, conservative=False):
+    """(width, depth) of the prime tower. cfg: normalized project config (strings). extruders: the printer's nozzles (default: from cfg).
     conservative: size for the 45 mm3 default prime volume too. A real 2.8.2 slice of a file holding 30 printed a tower
     as big as the 45 estimate (G-code carries filament_prime_volume = 45; tests/studio_slice.py T13), so the overlap
     check must reserve that much."""
@@ -41,6 +41,8 @@ def estimate_size(cfg, n, max_height, extruders=1, conservative=False):
         vol_each = max(vol_each, 45.0)
     if cfg.get("prime_volume_mode") == "Saving":
         vol_each = 15.0
+    if extruders is None:
+        extruders = len(cfg["nozzle_diameter"]) if isinstance(cfg.get("nozzle_diameter"), list) else 1
     volume = vol_each * (size if extruders == 2 else size - 1)
     if rib_wall:
         depth = math.sqrt(volume / lh * gap)
@@ -109,6 +111,49 @@ def reach(cfg, box):
 def hits(a, b):
     """Two boxes overlap (by more than rounding)."""
     return a[2] > b[0] + 1e-6 and a[0] < b[2] - 1e-6 and a[3] > b[1] + 1e-6 and a[1] < b[3] - 1e-6
+
+
+def hull(pts):
+    """The convex outline of points (x, y), counter-clockwise, on a 0.1 mm grid (that keeps the outline of a fine mesh short)."""
+    pts = sorted({(round(x, 1), round(y, 1)) for x, y in pts})
+    if len(pts) == 1:
+        return pts
+    out = []
+    for seq in (pts, pts[::-1]):
+        h = []
+        for p in seq:
+            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+                h.pop()
+            h.append(p)
+        out += h[:-1]
+    return out
+
+
+def apart(P, Q):
+    """mm between two outlines from hull(); below 0 when they overlap."""
+    best, near = -math.inf, math.inf
+    for A, B in ((P, Q), (Q, P)):
+        for (ax, ay), (bx, by) in zip(A, A[1:] + A[:1]):
+            dx, dy = bx - ax, by - ay
+            n = math.hypot(dx, dy)
+            if not n:
+                near = min(near, min(math.hypot(x - ax, y - ay) for x, y in B))
+            else:
+                best = max(best, min((x - ax) * dy - (y - ay) * dx for x, y in B) / n)
+                for x, y in B:
+                    t = min(max(((x - ax) * dx + (y - ay) * dy) / (n * n), 0.0), 1.0)
+                    near = min(near, math.hypot(x - ax - t * dx, y - ay - t * dy))
+    return near if best >= 0 or best == -math.inf else best
+
+
+def too_near(pairs, outline, need):
+    """pairs: [(mm between the boxes, a, b)]. The first (mm, a, b) whose outlines are nearer than need, or None."""
+    # shortcut: only the 10 nearest boxes are measured (an outline of a big mesh takes time); upgrade when a full plate of round parts passes wrongly
+    for d, a, b in sorted(p for p in pairs if p[0] < need - 0.05)[:10]:
+        d = max(d, apart(outline(a), outline(b)))
+        if d < need - 0.1:
+            return d, a, b
+    return None
 
 
 def tower_boxes(cfg, n, max_height, bed, plate, support=False):

@@ -154,12 +154,33 @@ def _clash(fixed, boxes):
     for ob, x, y in boxes:
         for f in fixed:
             fx, fy = f.inst[0]
-            if abs(x - fx) < (ob.w + f.w) / 2 and abs(y - fy) < (ob.d + f.d) / 2:
+            if abs(x - fx) < (ob.w + f.w) / 2 - 1e-6 and abs(y - fy) < (ob.d + f.d) / 2 - 1e-6:
                 return f
     return None
 
 
-def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None):
+def _wide_ok(place, tw, th, cx, cy, maxw, keep_out, avoid, corner, sk, front=True):
+    """Whether a group with the wide by-object gap is as good as one with the small gap: the brims are on the bed, and no part reaches a line of
+    the start G-code or the corner that the printer keeps free. front False: an automatic brim over the front line does not count (the small gap has it too)."""
+    m = max(getattr(ob, "grow", 0.0) for _s, _x, _y, ob in place) + sk
+    if tw + 2 * m > maxw:
+        return False
+    x0, y0 = cx - tw / 2.0, (max(cy, keep_out[3] + th / 2.0 + m) if keep_out is not None else cy) - th / 2.0      # where layout() puts it
+    for _s, px, py, ob in place:
+        b = (x0 + px, y0 + py, x0 + px + ob.w, y0 + py + ob.d)
+        if corner and purgeline.hits(b, corner) or any(purgeline.hits(purgeline.grown(b, getattr(ob, "grow", 0.0) + getattr(ob, "auto", 0.0) + sk), a) for a in (avoid or []) + [keep_out if front else None] if a):
+            return False
+    return True
+
+
+def _outline(ob):
+    """The outline of an object's normal parts, round its center."""
+    if not hasattr(ob, "outline"):
+        ob.outline = wipetower.hull((x - ob.shift[0], y - ob.shift[1]) for p in ob.parts if p.subtype == "normal_part" for x, y in zip(p.mesh.v[0::3], p.mesh.v[1::3]))
+    return ob.outline
+
+
+def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None, by_object=None, warns=None):
     """Assign (plate, x, y) per instance, in the bed coordinates of the printable area (the same on every plate). Returns plates count.
     keep_out: the front load-line box (purgeline.band, bed coordinates; the back-right boxes are checked, never moved from); a centred group whose boxes, grown by their brim or skirt
     margin (ob.grow; combined: {plate: (mm, label)} for a skirt round the plate), reach into it moves back until the front-most
@@ -167,7 +188,9 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
     when it would put the group on a positioned part of the plate, or (avoid: the other line boxes, the X1E back-right line)
     into another line. notes (a dict with "blocked" and "shifted") records that:
     blocked[plate] = (text naming the part, ids of the automatic objects); shifted[plate] = [(slot, y after, y before, object)], so that
-    build() can undo a move that lands on the prime tower."""
+    build() can undo a move that lands on the prime tower. by_object: (distance the print head needs round a finished part, nozzle height, the corner
+    the printer keeps free or None) when the parts print one after the other; a plate without positioned parts gets that distance when it
+    fits, else warns says so."""
     if notes is None:
         notes = {"blocked": {}, "shifted": {}}
     nplates = 0
@@ -200,22 +223,30 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
             continue
         # shelf packing in job order, then center the group on the bed
         maxw = bed[2] - bed[0]
-        x = y = rowh = 0.0
-        place = []
-        for ob, slot in items:
-            if x > 0 and x + ob.w > maxw:
-                x = 0.0; y += rowh + GAP; rowh = 0.0
-            place.append((slot, x, y, ob))
-            x += ob.w + GAP
-            rowh = max(rowh, ob.d)
-        tw = max(px + ob.w for _s, px, _y, ob in place)
-        th = max(py + ob.d for _s, _x, py, ob in place)
+        room = bed[3] - (keep_out[3] if keep_out is not None else bed[1]) - 2 * max(getattr(ob, "grow", 0.0) for ob, _s in items) - 2 * (combined or {}).get(k, (0.0, None))[0]
+        sk = (combined or {}).get(k, (0.0, None))[0]
+
+        def pack(gap):
+            x = y = rowh = 0.0
+            place = []
+            for ob, slot in items:
+                if x > 0 and x + ob.w > maxw:
+                    x = 0.0; y += rowh + gap; rowh = 0.0
+                place.append((slot, x, y, ob))
+                x += ob.w + gap
+                rowh = max(rowh, ob.d)
+            return place, max(px + ob.w for _s, px, _y, ob in place), max(py + ob.d for _s, _x, py, ob in place)
+        place, tw, th = pack(GAP)
+        if by_object and not fixed and max(ob.h for ob, _s in items) > by_object[1]:
+            wide = pack(by_object[0])
+            if wide[1] <= maxw and wide[2] <= room and _wide_ok(*wide, cx, cy, maxw, keep_out, avoid, by_object[2], sk,
+                                                                _wide_ok(place, tw, th, cx, cy, maxw, keep_out, None, None, sk)):
+                place, tw, th = wide
         gy = cy
         if keep_out is not None:
             front = cy - th / 2.0
             group = (cx - tw / 2.0, front, cx + tw / 2.0, front + th)
             # every box grown by its brim or skirt margin (0 without one: then this is the plain group box test)
-            sk = (combined or {}).get(k, (0.0, None))[0]
             hit = purgeline.hits(group, keep_out) or (sk > 0 and purgeline.hits(purgeline.grown(group, sk), keep_out))
             lift = sk                                       # how far the front-most grown edge is in front of the part boxes
             for _s, px, py, ob in place:
@@ -250,15 +281,32 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
     for ob in objs:
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             if x - ob.w / 2 < bed[0] - 1e-6 or x + ob.w / 2 > bed[2] + 1e-6 or y - ob.d / 2 < bed[1] - 1e-6 or y + ob.d / 2 > bed[3] + 1e-6:
-                errs.append("[[object]] #%d (%s) instance %d does not fit on plate %d (%.1f x %.1f mm on a %.0f x %.0f mm bed). Use fewer copies, another plate, or a smaller model." % (
-                    ob.index, ob.name, n, ob.src["plate"], ob.w, ob.d, bed[2] - bed[0], bed[3] - bed[1]))
+                front = keep_out[3] + getattr(ob, "grow", 0.0) if keep_out else bed[1]           # behind the load line, when the part fits there
+                low = (bed[0] + ob.w / 2, (front if front + ob.d <= bed[3] else bed[1]) + ob.d / 2)
+                errs.append("[[object]] #%d (%s) instance %d does not fit on plate %d (%.1f x %.1f mm on a %.0f x %.0f mm bed). %s." % (
+                    ob.index, ob.name, n, ob.src["plate"], ob.w, ob.d, bed[2] - bed[0], bed[3] - bed[1],
+                    "Change its position, the middle of the part: x %s to %s and y %s to %s fit on the bed" % tuple(rangesmod._g(v) for v in (
+                        math.ceil(low[0] * 100 - 1e-6) / 100, math.floor((bed[2] - ob.w / 2) * 100 + 1e-6) / 100,
+                        math.ceil(low[1] * 100 - 1e-6) / 100, math.floor((bed[3] - ob.d / 2) * 100 + 1e-6) / 100))
+                    if ob.src["position"] is not None and ob.w <= bed[2] - bed[0] and ob.d <= bed[3] - bed[1]
+                    else "Use fewer copies, another plate, or a smaller model"))
     for k in range(1, nplates + 1):
         boxes = [(ob, i, x, y) for ob in objs if ob.src["plate"] == k for i, (x, y) in enumerate(getattr(ob, "inst", []))]
+        near = []
         for a in range(len(boxes)):
             for b in range(a + 1, len(boxes)):
                 A, B = boxes[a], boxes[b]
-                if abs(A[2] - B[2]) < (A[0].w + B[0].w) / 2 and abs(A[3] - B[3]) < (A[0].d + B[0].d) / 2:
+                dx, dy = abs(A[2] - B[2]) - (A[0].w + B[0].w) / 2, abs(A[3] - B[3]) - (A[0].d + B[0].d) / 2
+                if dx < -1e-6 and dy < -1e-6:
                     errs.append("Plate %d: [[object]] #%d and #%d overlap. Change position or use automatic placement." % (k, A[0].index, B[0].index))
+                elif by_object and max(A[0].h, B[0].h) > by_object[1]:
+                    near.append((math.hypot(max(dx, 0.0), max(dy, 0.0)), a, b))
+        # shortcut: the distance only, not the height under the rod (extruder_clearance_height_to_rod); upgrade when a user meets it
+        near = near and warns is not None and wipetower.too_near(near, lambda i: [(x + boxes[i][2], y + boxes[i][3]) for x, y in _outline(boxes[i][0])], by_object[0])
+        if near:
+            warns.append("plate %d: print_sequence is \"by object\", and [[object]] #%d and #%d are %.1f mm apart. The print head needs %g mm round a part "
+                         "that is already printed (extruder_clearance_max_radius), so it can hit it, and Studio may refuse to slice. Put fewer parts on the plate, "
+                         "set positions further apart, or use print_sequence = \"by layer\"." % (k, boxes[near[1]][0].index, boxes[near[2]][0].index, near[0], by_object[0]))
     return nplates
 
 
@@ -294,10 +342,26 @@ def set_margins(job, objs, mcfg):
     return combined
 
 
-def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="printer's"):
+def _has_place(ob, keep, bed, lines, skirt=0.0, turned=False):
+    """Whether the object, alone on the plate, has any place on the bed that is clear of the boxes in keep and, with its brim and skirt, of the
+    start G-code's lines. If there is one, there is also one against an edge of the bed or of such a box, so only those are tried."""
+    w, d = (ob.d, ob.w) if turned else (ob.w, ob.d)
+    g = getattr(ob, "grow", 0.0) + skirt
+    away = [(t, 0.0) for t in keep] + [(t[0], g) for t in lines]
+    xs, ys = ([bed[i], bed[i + 2] - s] + [v for b, m in away for v in (b[i] - m - s, b[i + 2] + m)] for i, s in ((0, w), (1, d)))
+    for x in xs:
+        for y in ys:
+            b = (x, y, x + w, y + d)
+            if x >= bed[0] - 1e-6 and y >= bed[1] - 1e-6 and b[2] <= bed[2] + 1e-6 and b[3] <= bed[3] + 1e-6 \
+                    and not any(wipetower.hits(b, t) for t in keep) and not purgeline.reached(b, lines, g):
+                return True
+    return False
+
+
+def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="printer's", bed=None, turnable=True):
     """R41: no part may reach into a line the printer's start G-code draws on the plate (purgeline.lines: [(box, where, what)];
     name: the printer for the messages). A part counts with the brim or skirt it prints (ob.grow). With warns, an auto_brim object
-    that Studio's brim might push over a line gets a warning. blocked: {plate: (what, ids)}: layout did not move that plate's
+    that Studio's brim might push over a line gets a warning. bed: with it, a part that is too large for any place says so (turnable: the job may use rotate). blocked: {plate: (what, ids)}: layout did not move that plate's
     automatic group behind the front line because the move would put it on `what`; the message of such a part says so."""
     if not lines:
         return
@@ -318,11 +382,15 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             r = purgeline.reached(box, lines, grow)
             if r:
                 b, where, what, advice = r
-                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. Move it with position = [x, y] so %s, "
-                            "or put fewer objects on the plate." % (ob.src["plate"], ob.index, ob.name,
+                todo = "Move it with position = [x, y] so %s, or put fewer objects on the plate" % advice
+                if bed and not _has_place(ob, [], bed, lines):
+                    turn = turnable and not ob.src.get("rotate_given") and _has_place(ob, [], bed, lines, turned=True)
+                    todo = "The part is too large for a place clear of that line. %s smaller part%s" % (
+                        "Turn it with rotate = [0, 0, 90] on the object, or use a" if turn else "Use a", ", or less brim, skirt or raft" if grow else "")
+                errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. %s." % (ob.src["plate"], ob.index, ob.name,
                                                                     (" instance %d" % n) if len(ob.inst) > 1 else "",
                                                                     purgeline.message(box, b, ob.grow_label, grow, name, where, what),
-                                                                    why(ob.src["plate"], where, ob, what), advice))
+                                                                    why(ob.src["plate"], where, ob, what), todo))
                 flagged.add(id(ob))
                 break
     for k, (sk, label) in sorted((combined or {}).items()):
@@ -385,7 +453,7 @@ def tower_plates(objs, cfg, nplates):
             "meta": dict(ob.src["settings"], extruder=next(p.filament for p in ob.parts if p.subtype == "normal_part")),
             "parts": [{"subtype": p.subtype, "paint": None,
                        "meta": dict(p.src["settings"], **({"extruder": p.filament} if _own_filament(p) else {}))} for p in ob.parts]} for ob in obs])
-        used |= {r["filament"] for ob in obs for r in ob.src.get("height_ranges") or [] if r.get("filament")}
+        used = used.union(*(rangesmod.job_filaments(ob.src.get("height_ranges")) for ob in obs))
         by_object = cfg.get("print_sequence") == "by object" and sum(len(ob.inst) for ob in obs) != 1
         if wipetower.has_wipe_tower(cfg, used) and not by_object:
             sup = any(wipetower.support_on(dict(ob.src["settings"], raft_layers="0"), cfg) for ob in obs)
@@ -397,10 +465,11 @@ def _box(ob, x, y, m=0.0):
     return purgeline.grown((x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0), m)
 
 
-def _fits(moved, others, keep, cfg, bed, lines, skirt):
+def _fits(moved, others, keep, cfg, bed, lines, skirt, auto=True, free=True):
     """True when each (object, x, y) of moved is on the bed, off the corner the printer keeps free, and with its brim clear of the boxes
-    in keep, the start G-code's lines and the others."""
-    corner = purgeline.excluded(cfg)
+    in keep, the start G-code's lines and the others. auto: a brim that Studio may add (auto_brim) must be clear of the lines too.
+    free False: the area for the wrapping detection does not count."""
+    corner = purgeline.excluded(cfg if free else dict(cfg, enable_wrapping_detection="0"))
     if skirt > 0:                                       # one skirt round everything on the plate, as R41 checks it
         every = [_box(ob, x, y, getattr(ob, "grow", 0.0)) for ob, x, y in moved + others]
         union = tuple(f(b[i] for b in every) for i, f in enumerate((min, min, max, max)))
@@ -409,11 +478,11 @@ def _fits(moved, others, keep, cfg, bed, lines, skirt):
     for ob, x, y in moved:
         b, g = _box(ob, x, y), getattr(ob, "grow", 0.0)
         if b[0] < bed[0] - 1e-6 or b[1] < bed[1] - 1e-6 or b[2] > bed[2] + 1e-6 or b[3] > bed[3] + 1e-6 or (corner and wipetower.hits(b, corner)) \
-                or any(wipetower.hits(purgeline.grown(b, g), t) for t in keep) or purgeline.reached(b, lines, g + getattr(ob, "auto", 0.0) + skirt):
+                or any(wipetower.hits(purgeline.grown(b, g), t) for t in keep) or purgeline.reached(b, lines, g + (getattr(ob, "auto", 0.0) if auto else 0.0) + skirt):
             return False
         for o, ox, oy in others:
             m = g + getattr(o, "grow", 0.0)
-            if abs(x - ox) < (ob.w + o.w) / 2.0 + m and abs(y - oy) < (ob.d + o.d) / 2.0 + m:
+            if abs(x - ox) < (ob.w + o.w) / 2.0 + m - 1e-6 and abs(y - oy) < (ob.d + o.d) / 2.0 + m - 1e-6:
                 return False
     return True
 
@@ -425,34 +494,38 @@ def _steps(boxes, keep):
                   key=lambda s: abs(s[0]) + abs(s[1]))
 
 
-def clear_tower(objs, cfg, n, max_height, bed, towers, lines, combined, blocked):
+def clear_tower(objs, cfg, n, heights, bed, towers, lines, combined, blocked):
     """Moves a plate's automatic group, as one, by the smallest step that takes it clear of the prime tower and its brim. The group stays
     where it is when no such place fits (_fits); tower_collisions then reports it. blocked: plates whose group undo_tower_shifts put
     back (R41 explains those)."""
     for k, grows in towers.items():
-        keep = [wipetower.reach(cfg, t) for t in wipetower.tower_boxes(cfg, n, max_height, bed, k, grows)]
+        keep = [wipetower.reach(cfg, t) for t in wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)]
         group = [(ob, slot) for ob in objs if ob.src["plate"] == k and ob.src["position"] is None for slot in ob.inst]
         fixed = [(ob, *ob.inst[0]) for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
         near = [b for ob, s in group for b in [_box(ob, *s, getattr(ob, "grow", 0.0))] if any(wipetower.hits(b, t) for t in keep)]
         if not near or k in blocked:
             continue
         skirt = (combined or {}).get(k, (0.0, None))[0]
-        for dx, dy, _to in _steps(near, keep):
-            if _fits([(ob, s[0] + dx, s[1] + dy) for ob, s in group], fixed, keep, cfg, bed, lines, skirt):
-                for _ob, s in group:
-                    s[0] += dx
-                    s[1] += dy
-                break
+        # next tries: an automatic brim may reach a line, a part may reach the area for the wrapping detection. R41 warns about both; that is
+        # better than a stop on the tower
+        corner = purgeline.excluded(cfg)
+        moves = _steps(near, keep + ([corner] if corner else []))
+        both = sorted(((a[0], b[1], "") for a in moves if a[0] for b in moves if b[1]), key=lambda s: abs(s[0]) + abs(s[1]))
+        step = next(((dx, dy) for tries in (moves, both) for auto, free in ((True, True), (False, True), (False, False)) for dx, dy, _to in tries
+                     if _fits([(ob, s[0] + dx, s[1] + dy) for ob, s in group], fixed, keep, cfg, bed, lines, skirt, auto, free)), (0.0, 0.0))
+        for _ob, s in group:
+            s[0] += step[0]
+            s[1] += step[1]
 
 
-def undo_tower_shifts(objs, cfg, n, max_height, bed, shifted, towers):
+def undo_tower_shifts(objs, cfg, n, heights, bed, shifted, towers):
     """layout() moved some plates' automatic groups behind the load line. Where that move put a group on the prime tower (and the
     group where layout first centred it was clear of it), put the group back and return {plate: (text, ids)} for R41 to explain.
     A group that the move took off a positioned part stays where it is (R37 then reports the tower)."""
     blocked = {}
     for k, moved in sorted((k, m) for k, m in shifted.items() if k in towers):
         fixed = [ob for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
-        for tb in wipetower.tower_boxes(cfg, n, max_height, bed, k):      # the tower without its growth: clear_tower() moves the group off that
+        for tb in wipetower.tower_boxes(cfg, n, heights[k], bed, k):      # the tower without its growth: clear_tower() moves the group off that
             x0, y0, x1, y1 = tb[:4]
 
             def hit(which, x0=x0, y0=y0, x1=x1, y1=y1):        # which: 1 = the moved y, 2 = the centred y
@@ -467,18 +540,18 @@ def undo_tower_shifts(objs, cfg, n, max_height, bed, shifted, towers):
     return blocked
 
 
-def tower_collisions(objs, cfg, n, max_height, bed, towers, lines, combined, errs, warns):
+def tower_collisions(objs, cfg, n, heights, bed, towers, lines, combined, errs, warns):
     """R37: on a plate that gets a prime tower (tower_plates), the tower must lie inside the printable area and clear of every object, at the
     position in the file and at the position Studio derives itself (it may recompute it on load). Its brim, and its growth with a raft
     (measured with supports only), give warnings."""
     for k, grows in towers.items():
-        boxes = wipetower.tower_boxes(cfg, n, max_height, bed, k, grows == "supports")
+        boxes = wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows == "supports")
         if not boxes:
             continue
         obs = [ob for ob in objs if ob.src["plate"] == k]
         placed = [(ob, x, y) for ob in obs for x, y in ob.inst]
         auto = sum(ob.src["position"] is None for ob, _x, _y in placed)
-        r = wipetower.reach(cfg, wipetower.tower_boxes(cfg, n, max_height, bed, k, grows)[0])     # the builder writes the position Studio derives
+        r = wipetower.reach(cfg, wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)[0])     # the builder writes the position Studio derives
         out = max(bed[0] - r[0], bed[1] - r[1], r[2] - bed[2], r[3] - bed[3])
         if out > 1e-6:
             warns.append("R37 plate %d: the brim of the prime tower goes %.1f mm over the edge of the printable area. Set a smaller "
@@ -505,8 +578,12 @@ def tower_collisions(objs, cfg, n, max_height, bed, towers, lines, combined, err
                 errs.append("R37 plate %d: the prime tower (x %.0f..%.0f, y %.0f..%.0f) is not inside the printable area. Use a smaller prime_tower_width or fewer colors." % (k, x0, x1, y0, y1))
             for ob in obs:
                 if any(wipetower.hits(_box(ob, x, y), (x0, y0, x1, y1)) for x, y in ob.inst):
-                    errs.append("R37 plate %d: [[object]] #%d (%s) overlaps the prime tower (x %.0f..%.0f, y %.0f..%.0f). Move it with position = [x, y], or put it on another plate." % (
-                        k, ob.index, ob.name, x0, x1, y0, y1))
+                    errs.append("R37 plate %d: [[object]] #%d (%s) overlaps the prime tower (x %.0f..%.0f, y %.0f..%.0f). %s." % (
+                        k, ob.index, ob.name, x0, x1, y0, y1,
+                        "The part is too large for a place beside the tower. %s enable_prime_tower = false in [settings] (without a tower the colors can "
+                        "mix a little where they change), or use a smaller part" % ("Set" if k in tower_plates([ob], cfg, k) else "Put it on another plate, set")
+                        if not _has_place(ob, [t[:4] for t in boxes], bed, lines, (combined or {}).get(k, (0.0, None))[0])
+                        else ("Use fewer copies" if ob.src["copies"] > 1 else "Move it with position = [x, y]") + ", or put it on another plate"))
         # one message per problem is enough
     errs[:] = list(dict.fromkeys(errs))
 
@@ -640,7 +717,7 @@ def _check_ranges_output(path, rep=None):
     bad = [f for f in rep.findings if f.rule == "R40" and (f.level == "error" or "dropped" in (f.keys or ()))]
     if bad:
         os.remove(path)
-        raise JobError(["height range: %s" % f.msg for f in bad])
+        raise JobError([("" if "layer_height" in (f.keys or ()) else "height range: ") + f.msg for f in bad])
     return ["height range: %s" % f.msg for f in rep.findings if f.rule == "R40" and f.level == "warning"]
 
 
@@ -672,7 +749,7 @@ def _value(by, key, v):
     return nv
 
 
-def custom_gcode_xml(job, cfg, n, plate_heights, nplates):
+def custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs=(), warns=None):
     """Returns (xml text or None). Raises JobError on bad z."""
     if not job.layer_gcode:
         return None
@@ -687,11 +764,18 @@ def custom_gcode_xml(job, cfg, n, plate_heights, nplates):
         z = g["z"]
         steps = (z - first) / lh
         nearest = first + round(steps) * lh
-        if steps < -1e-6 or abs(z - nearest) > 0.0011:
+        here = [ob.src for ob in objs if ob.src["plate"] == k]
+        own = {float(o["settings"].get("layer_height", lh)) for o in here} or {lh}
+        raft = max([float(o["settings"].get("raft_layers", cfg.get("raft_layers") or 0)) for o in here] or [0])
+        level, text = rangesmod.layer_note(z, first, lh, own, [r["min_z"] for o in here for r in o.get("height_ranges") or []], raft > 0, k) or (None, None)
+        if level == "warn":
+            if warns is not None:
+                warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the next layer top" % (gs(z), text))
+        elif level:
             lo = max(first, nearest)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (z, first, lh, gs(lo)))
             continue
-        if z > plate_heights[k] + 0.0011:
+        if z > plate_heights[k] + 0.0011 + rangesmod.raft_room(raft):
             errs.append("[[layer_gcode]] z=%s is above the top of the model on plate %d (%s mm)" % (z, k, gs(plate_heights[k])))
             continue
         by_plate.setdefault(k, []).append(g)
@@ -756,6 +840,8 @@ def check_output(path, own):
     """The output goes into a folder that exists and never over one of the user's own files (own: the job file and its meshes)."""
     if not os.path.isdir(os.path.dirname(path)):
         raise JobError(["the output folder %s does not exist. Make it, or give another place with output in the job or --out" % os.path.dirname(path)])
+    if os.path.isdir(path):
+        raise JobError(["the output %s is a folder. Give a file name, for example %s" % (path, os.path.join(path, "project.3mf"))])
     for f in own:
         if os.path.exists(path) and os.path.exists(f) and os.path.samefile(path, f):
             raise JobError(["the output would overwrite %s, which the job reads. Give the project another name with output = \"...\" in the job or --out" % os.path.basename(f)])
@@ -778,15 +864,17 @@ def build(job, out_path=None):
     if not errs:
         combined = set_margins(job, objs, mcfg)
         notes = {"blocked": {}, "shifted": {}}
-        nplates = layout(objs, bed, errs, keep_out, combined, notes, [b for b, w, _t in lines if w != purgeline.FRONT])
-        load_line_collisions(objs, lines, errs, None, combined, notes["blocked"], pname)
+        seq = job.settings.get("print_sequence", ps.resolve("process", job.process)[0].get("print_sequence"))
+        head = [float(mcfg.get(k, d)) for k, d in (("extruder_clearance_max_radius", 68), ("nozzle_height", 4))] + [purgeline.excluded(dict(mcfg, **job.settings))]
+        nplates = layout(objs, bed, errs, keep_out, combined, notes, [b for b, w, _t in lines if w != purgeline.FRONT], head if seq == "by object" else None, warns)
+        load_line_collisions(objs, lines, errs, None, combined, notes["blocked"], pname, bed, job.turnable)
     if errs:
         raise JobError(errs + ["warning: " + u for u in unread])   # a line not read stays visible when the job stops (Fable 1.5.3 item 6)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}
     max_h = max(plate_heights.values())
     job.warnings = warns
     before_lint = len(warns)
-    res = cfgmod.build_config(job, plates=nplates, max_height=max_h)
+    res = cfgmod.build_config(job, plates=nplates, max_height=[plate_heights[k] for k in range(1, nplates + 1)])
     cfg = res.config
     n = res.n
     warns.extend(lintmod.lint(job, cfg, objs, res))          # settings lint: warnings only, never blocks
@@ -796,21 +884,25 @@ def build(job, out_path=None):
     undone = {}
     if notes["shifted"]:
         # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)
-        undone = undo_tower_shifts(objs, cfg, n, max_h, bed, notes["shifted"], towers)
+        undone = undo_tower_shifts(objs, cfg, n, plate_heights, bed, notes["shifted"], towers)
         if undone:
-            load_line_collisions(objs, lines, errs, None, combined, undone, pname)
-    clear_tower(objs, cfg, n, max_h, bed, towers, lines, combined, undone)
+            load_line_collisions(objs, lines, errs, None, combined, undone, pname, bed, job.turnable)
+    clear_tower(objs, cfg, n, plate_heights, bed, towers, lines, combined, undone)
     late = []                                               # the auto_brim warnings are about the final places
     load_line_collisions(objs, lines, [], late, combined, undone, pname)
     warns[before_lint:before_lint] = late
-    tower_collisions(objs, cfg, n, max_h, bed, towers, lines, combined, errs, warns)
-    corner = purgeline.excluded(mcfg)
-    for ob in objs if corner else []:
-        if any(wipetower.hits(_box(ob, x, y), corner) for x, y in ob.inst):
+    tower_collisions(objs, cfg, n, plate_heights, bed, towers, lines, combined, errs, warns)
+    corner = purgeline.excluded(cfg)
+    for ob in objs:
+        over = max(max(bed[0] - b[0], bed[1] - b[1], b[2] - bed[2], b[3] - bed[3]) for x, y in ob.inst for b in [_box(ob, x, y, getattr(ob, "grow", 0.0))])
+        if over > 1e-6:                                     # the part itself is inside (layout), so this is its brim, skirt or raft
+            warns.append("plate %d: [[object]] #%d (%s): %s goes %.1f mm over the edge of the printable area; Studio may refuse to slice it. Make it "
+                         "smaller, or move the part away from the edge." % (ob.src["plate"], ob.index, ob.name, ob.grow_label, over))
+        if corner and any(wipetower.hits(_box(ob, x, y), corner) for x, y in ob.inst):
             warns.append("R41 plate %d: [[object]] #%d (%s) %s (position = [x, y])." % (ob.src["plate"], ob.index, ob.name, purgeline.excluded_message(corner)))
     xml_gc = None
     try:
-        xml_gc = custom_gcode_xml(job, cfg, n, plate_heights, nplates)
+        xml_gc = custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs, warns)
     except JobError as e:
         errs.extend(e.problems)
     if errs:
@@ -871,18 +963,23 @@ def build(job, out_path=None):
                '    <header_item key="X-BBL-Client-Version" value="%s"/>\n  </header>\n</config>\n' % ps.tag_version)
         seq = ",".join('"plate_%d":{"nozzle_sequence":[],"optimal_assignment":[],"sequence":[]}' % k for k in sorted(range(1, nplates + 1), key=str))
         w.text("Metadata/filament_sequence.json", "{%s}" % seq)
-    finally:
         w.close()
+        support = n >= 2 or any(str((o.get("settings") or {}).get("enable_support", cfg.get("enable_support"))).lower() in ("1", "true")
+                                for o in [{"settings": {}}] + list(job.objects))
+        if xml_ranges or support or towers:
+            from . import validate as vmod
+            rep = vmod.validate(tmp)                               # one validator run for both checks
+            warns.extend(_check_ranges_output(tmp, rep))
+            if support:
+                warns.extend(_check_support_output(tmp, job, rep))
+    except BaseException:                                          # the user's earlier file stays, and no partial one
+        try:
+            w.close()
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        raise
     replace_output(tmp, path)
-    support = n >= 2 or any(str((o.get("settings") or {}).get("enable_support", cfg.get("enable_support"))).lower() in ("1", "true")
-                            for o in [{"settings": {}}] + list(job.objects))
-    if xml_ranges or support:
-        from . import validate as vmod
-        rep = vmod.validate(path)                                  # one validator run for both checks
-        if xml_ranges:
-            warns.extend(_check_ranges_output(path, rep))
-        if support:
-            warns.extend(_check_support_output(path, job, rep))
 
     class Summary:
         pass
@@ -892,6 +989,7 @@ def build(job, out_path=None):
     s.config = cfg
     s.objects = objs
     s.plates = nplates
+    s.towers = sorted(towers)                                # the plates that get a prime tower
     s.items = items
     s.warnings = warns
     s.max_height = max_h

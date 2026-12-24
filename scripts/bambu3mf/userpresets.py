@@ -31,7 +31,7 @@ def source(override=None):
     if env:
         return os.path.expanduser(env), ENV_VAR
     dirs = list(studio_detect.data_dirs())
-    for d in [d for d in dirs if os.path.isdir(d)] + dirs:
+    for d in [d for d in dirs if os.path.isdir(os.path.join(d, "user"))] + [d for d in dirs if os.path.isdir(d)] + dirs:
         return d, "the Bambu Studio data folder of this computer"
     return None, "no Studio data folder"
 
@@ -70,7 +70,7 @@ def read(kind, name, override=None):
     datas = []
     for f in found:
         try:
-            with open(f, encoding="utf-8") as fh:
+            with open(f, encoding="utf-8-sig") as fh:
                 datas.append(json.load(fh))
         except (OSError, ValueError) as e:
             raise UserPresetError("the %s user preset file could not be read: %s" % (kind, e))

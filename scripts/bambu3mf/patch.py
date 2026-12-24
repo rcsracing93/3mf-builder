@@ -8,12 +8,13 @@ privacy edit (rule 5) and sliced input (G-code, its md5 and the plate entries of
 import os
 import tempfile
 
-from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, validate, versions
-from .job import PLATE_KEY, _Check, _settings_table
+from . import patch_cfg, patch_slots, patch_verify, patch_xml, patch_zip, ranges, validate, versions, wipetower
+from . import rules_package as validate_rules
+from .job import PLATE_KEY, _Check, _no_control, _settings_table
 from .package import _value, check_output, gs, replace_output
 from .patch_job import PatchRefused
 from .patch_read import dump_config, open_source
-from .profiles import MODEL_PART_ONLY, OBJECT_ONLY, ProfileSet
+from .profiles import MODEL_PART_ONLY, OBJECT_ONLY, ProfileSet, per_object
 
 SLICED_NOTE = ("The input was sliced. Its G-code (%d plate(s)), the G-code checksums, the plate entries of slice_info.config and the G-code links in "
                "model_settings.config are removed, so the output is an unsliced project. Slice it again in Studio.")
@@ -169,6 +170,7 @@ def build_request(job, src, ps):
                 warns.append("%s: object %r has instances on plates %s; the change applies to every instance (settings belong to the object)." % (
                     w, o["meta"].get("name"), "/".join(str(p) for p in sorted(on_plate.get(o["id"], ())))))
             for k in sorted(ost):
+                _no_control(ost[k], "%s.settings.%s" % (w, k), chk)
                 add(("object", o["id"]), k, _value(by, k, ost[k]))
             if fil is not None:
                 add(("object", o["id"]), "extruder", str(fil))
@@ -187,12 +189,15 @@ def build_request(job, src, ps):
                 pst = settings(pe["settings"], ("print",), by, ps.version, pe["where"] + ".settings", chk, "[object.part.settings] (process settings only)")
                 for k in sorted(pst):
                     kw = "%s.settings.%s" % (pe["where"], k)
+                    _no_control(pst[k], kw, chk)
                     if k in patch_cfg.SLOT_RANGE_KEYS and not 0 <= int(pst[k]) <= n:
                         chk.err(kw, "filament slots are 0 (auto) to %d" % n)
                     elif k in OBJECT_ONLY:
                         chk.err(kw, "%s is an object setting: Studio reads it per object, not per part. Set it in [object.settings] or [settings]" % k)
                     elif k in MODEL_PART_ONLY and p["subtype"] != "normal_part":
                         chk.err(kw, "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, p["subtype"]))
+                    elif per_object([k]):
+                        warns.append("%s: Studio reads %s per object, not per part, so it changes nothing here. Set it in [object.settings] or [settings]." % (kw, k))
                     add(("part", o["id"], p["id"]), k, _value(by, k, pst[k]))
                 if pe["filament"] is not None:
                     if not 1 <= pe["filament"] <= n:
@@ -206,7 +211,8 @@ def build_request(job, src, ps):
         slot, w = f["slot"], f["where"]
         if slot is None or f["remove"] or (slot > n0 and slot not in added):
             continue
-        types = {t for i, t in kinds.items() if slot - 1 in _used_slots(src, edits, i)} or {req.plate_type or src.cfg.get("curr_bed_type")}
+        asks = any(k in f["settings"] for k in ("bed_temp", "bed_temp_first_layer"))
+        types = {t for i, t in kinds.items() if slot - 1 in (_all_slots(src, edits, i, req.settings, n) if asks else ())} or {req.plate_type or src.cfg.get("curr_bed_type")}
         for k in ("bed_temp", "bed_temp_first_layer"):
             if len(types) > 1 and k in f["settings"]:
                 chk.err("%s.settings.%s" % (w, k), "slot %d prints on plates of different types (%s). Use the real key of each: %s" % (
@@ -264,16 +270,45 @@ def _first(v, default):
     return float(v if v is not None else default)
 
 
-def _check_layers(layers, cfg):
+def _check_layers(layers, cfg, src, edits, warns):
     errs = []
     first = _first(cfg.get("initial_layer_print_height"), 0.2)
     lh = _first(cfg.get("layer_height"), 0.2)
+    bands, profiled = validate._ranges_by_wid(src.pkg), validate._profiled(src.pkg)
     for g in layers:
-        steps = (g["z"] - first) / lh
-        if steps < -1e-6 or abs(g["z"] - (first + round(steps) * lh)) > 0.0011:
-            near = max(first, first + round(steps) * lh)
+        here = [o for o, _parts in _on_plate(src, edits, g["plate"])]
+        level, text = ranges.layer_note(g["z"], first, lh, {_first(o["meta"].get("layer_height"), lh) for o in here} or {lh},
+                                        [b[0] for o in here for b in bands.get(o["id"], [])],
+                                        any(o["id"] in profiled or _first(o["meta"].get("raft_layers", cfg.get("raft_layers")), 0) > 0 for o in here), g["plate"]) or (None, None)
+        if level == "warn":
+            warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the next layer top" % (gs(g["z"]), text))
+        elif level:
+            near = max(first, first + round((g["z"] - first) / lh) * lh)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (g["z"], first, lh, gs(near)))
     return errs
+
+
+def _on_plate(src, edits, plate):
+    """[(object, parts)] of one plate with the planned edits in their metadata (copies)."""
+    ids = {i.get("object_id") for i in src.ms["plates"][plate - 1]["inst"]}
+    new = {}
+    for scope, key, value in edits:
+        new.setdefault(scope, {})[key] = value
+    return [(dict(o, meta=dict(o["meta"], **new.get(("object", o["id"]), {}))),
+             [dict(p, meta=dict(p["meta"], **new.get(("part", o["id"], p["id"]), {}))) for p in o["parts"]]) for o in src.ms["objects"] if o["id"] in ids]
+
+
+def _all_slots(src, edits, plate, settings, n):
+    """Slots (0-based) that print on one plate, as the validator counts them: parts, painted areas, supports, walls, infill, tool changes, height
+    ranges. n: the slots after the patch."""
+    _insts, rm = validate.instances(src.pkg, validate.Report())     # reads the painted areas
+    paint = {(w["id"], c["oid"]): src.pkg._paint.get((c["path"], c["oid"])) for w in (validate_rules.root_wrappers(rm) if rm else []) for c in w["comps"]}
+    obs = _on_plate(src, edits, plate)
+    used = wipetower.plate_filaments(dict(src.cfg, **dict(settings, filament_colour=["#000000"] * n)), [
+        {"meta": o["meta"], "parts": [dict(p, paint=paint.get((o["id"], p["id"]))) for p in parts]} for o, parts in obs],
+        validate._tool_changes(src.pkg, len(src.ms["plates"])).get(plate, ()))
+    bands = validate._ranges_by_wid(src.pkg)
+    return {s - 1 for s in used.union(*(ranges.extruders(bands.get(o["id"], [])) for o, _parts in obs))}
 
 
 def _used_slots(src, edits, plate):
@@ -351,7 +386,7 @@ def run(job, out_path=None, log=None):
         raise PatchRefused(e.problems + ([src.partial] if src.partial else []))
     cfg = res.cfg
     lay = patch_cfg.Layout(cfg, n)
-    errs = _check_layers(layers, cfg)
+    errs = _check_layers(layers, cfg, src, ms_edits, warns)
     # bed temperature of the plate type, for the slots in use
     ptypes = {}
     for pi in range(1, len(src.ms["plates"]) + 1):
@@ -648,6 +683,6 @@ def format_summary_md(r, slice_info=None):
 def write_summary_file(r, slice_info=None):
     from .summary import summary_path
     p = summary_path(r.path)
-    with open(p, "w", encoding="utf-8") as fh:
+    with open(p, "w", encoding="utf-8", errors="backslashreplace") as fh:
         fh.write(format_summary_md(r, slice_info))
     return p

@@ -134,6 +134,11 @@ def system_config(cfg, ps, n, nplates):
 def check_value(opt, s):
     """None if the text is valid for one slot of this option, else a reason."""
     t = opt["type"]
+
+    def num(text):
+        if "_" in text:                                      # Python reads 1_0 as 10, Studio does not
+            raise ValueError
+        return float(text)
     if s == "nil":
         return None if opt.get("nullable") else "nil is not allowed here"
     try:
@@ -141,15 +146,13 @@ def check_value(opt, s):
             if s not in ("0", "1"):
                 return "expected 0 or 1"
         elif t in ("coInt", "coInts"):
-            f = float(s)
+            f = num(s)
             if f != int(f):
                 return "expected a whole number"
         elif t in ("coFloat", "coFloats"):
-            float(s)
-        elif t in ("coPercent", "coPercents"):
-            float(s.rstrip("%"))
-        elif t in ("coFloatOrPercent", "coFloatsOrPercents"):
-            float(s.rstrip("%"))
+            num(s)
+        elif t in ("coPercent", "coPercents", "coFloatOrPercent", "coFloatsOrPercents"):
+            num(s[:-1] if s.endswith("%") else s)
         elif t in ("coEnum", "coEnums"):
             ek = opt.get("enum_keys") or opt.get("enum_values") or []
             if ek and s not in ek:
@@ -279,7 +282,7 @@ def check(cfg, rep, ps, nplates):
                 if z == 1:
                     break
     # ---- R16 / R5 / R6 / R8 / R35 per key
-    bad_report = 0
+    bad_report = {True: 0, False: 0}                         # warnings, errors: each has its own limit, so warnings never hide an error
     other = getattr(ps, "build_other", None)
     dl0 = cfg.get("different_settings_to_system")
     listed_any = set()
@@ -289,7 +292,6 @@ def check(cfg, rep, ps, nplates):
     bad_rules = set()                                        # rules with a finding that is not only a build difference: R3 cannot compare then
 
     def report(rule, msg, warn=False, key=None, val=None, opt=None):
-        nonlocal bad_report
         size = rule in ("R5", "R6", "R8", "R35")
         if multi and size:
             return                                           # list sizes of a multi-nozzle printer are not modelled (one note above)
@@ -305,8 +307,8 @@ def check(cfg, rep, ps, nplates):
             if rule == "R35":
                 msg = re.sub(r"; Studio \S+ misreads it", "", msg)          # the app replaces the key, so nothing is misread
             msg += "; the key is not in different_settings_to_system, so the Studio app replaces it with the system preset value when it opens the file (%s)" % LOAD_EXTERNAL_PRESET
-        bad_report += 1
-        if bad_report <= MAX_REPORT:
+        bad_report[bool(warn)] += 1
+        if bad_report[bool(warn)] <= MAX_REPORT:
             (rep.warn if warn else rep.err)(rule, where, msg, keys=[key if key is not None else k])
     for k, v in cfg.items():
         if k in HEADER:
@@ -348,8 +350,9 @@ def check(cfg, rep, ps, nplates):
             if why and not _range_ok(ps, k, s, why):
                 report("R16", "%s has the value %r: %s" % (k, s, why), warn=was_ok(k, s, why))
                 break
-    if bad_report > MAX_REPORT:
-        rep.err("R16", where, "... and %d more problems of the same kind" % (bad_report - MAX_REPORT))
+    for warn, k in bad_report.items():
+        if k > MAX_REPORT:
+            (rep.warn if warn else rep.err)("R16", where, "... and %d more problems of the same kind" % (k - MAX_REPORT))
     # ---- R13 project options
     miss = sorted(k for k in ps.project_options if k not in cfg)
     absent("R13", miss, "%d project options missing: ", ". Studio resets a missing project option to its default value when it opens the file (PresetBundle.cpp project_config.apply_only, 2.9.1 :5574)")

@@ -560,7 +560,8 @@ soft TPU is refused when the job loads (E13).
 
 ## Defaults that differ from Bambu's presets
 
-One: sparse infill is **Rectilinear**, not Grid. Grid crosses itself on every layer, so the nozzle drags over infill it just printed.
+One: sparse infill is **Rectilinear** where the preset has Grid. Grid crosses itself on every layer, so the nozzle drags over infill it just printed.
+Another pattern of the preset stays (the "High Quality" presets have gyroid).
 Set `infill_pattern` (or `sparse_infill_pattern`) in `[settings]` or per object to use another pattern, for example `infill_pattern = "grid"`.
 Patterns can be written by the name Studio shows: `rectilinear` and `aligned_rectilinear` are stored as Studio's `zig-zag` and `alignedrectilinear`.
 

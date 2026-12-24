@@ -6,6 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 from array import array
 
+from . import ranges as rg
 from . import rules_config, wipetower
 from . import validate as V
 from .profiles import OBJECT_ONLY
@@ -19,7 +20,7 @@ def _digits(s):
 MESH_CLOSED_LIMIT = 400_000        # triangles; above this the closed-manifold check is skipped with a warning
 SUBTYPES = ("normal_part", "modifier_part", "negative_part", "support_enforcer", "support_blocker")
 RESERVED_PART_KEYS = {"name", "matrix", "source_file", "source_object_id", "source_volume_id", "source_offset_x", "source_offset_y",
-                      "source_offset_z", "extruder", "volume_type", "text_info", "module"}
+                      "source_offset_z", "source_in_inches", "source_in_meters", "extruder", "volume_type", "text_info", "module"}
 RESERVED_OBJ_KEYS = {"name", "extruder", "module"}
 BAD_NAME = re.compile(r'[<>:/\\?*"|]')
 SIG = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$", re.I)
@@ -71,7 +72,11 @@ def parse_model(pkg, path, rep, root=False):
         cur = st["cur"]
         if tag == "mesh" and cur is not None:
             cur["mesh"] = True
+        if tag == "model" and attrs.get("unit", "millimeter") != "millimeter":
+            rep.warn("R21", path, "the model is in %s; this tool checks every size and place in millimeters, so its checks are wrong for this file. Save the project in Bambu Studio and check that copy" % attrs["unit"])
         if tag == "object":
+            if not root and attrs.get("id") in out["objects"]:
+                rep.err("R22", path, "two objects with the id %s" % attrs.get("id"))
             cur = {"type": attrs.get("type", "model"), "v": array("d"), "t": array("I"), "nv": 0,
                    "comps": [], "mesh": False, "paint": wipetower.PaintAcc()}
             cur["id"] = attrs.get("id")
@@ -270,6 +275,9 @@ def check(pkg, rep, cfg, ps, n):
         if not w["comps"]:                                   # R26 is silent when model_settings lists no part either
             rep.warn("R21", W, "object %s has no components" % w["id"])
         for c in w["comps"]:
+            why = V.bad_transform(c["tf"]) if c["tf"] is not None else None
+            if why:
+                rep.err("R23", W, "a component of object %s %s" % (w["id"], why))
             if c["path"] and c["path"] not in subs:
                 subs[c["path"]] = parse_submodel(pkg, c["path"], rep) if pkg.has(c["path"]) else None
                 if subs[c["path"]] is None:
@@ -284,8 +292,9 @@ def check(pkg, rep, cfg, ps, n):
         oid = it.get("objectid")
         if oid not in wid_set:
             rep.err("R23", W, "build item refers to object %s, which does not exist" % oid)
-        if _floats(it.get("transform", ""), 12) is None:
-            rep.err("R23", W, "build item for object %s has no valid 12-number transform" % oid)
+        why = V.bad_transform(it.get("transform", ""))
+        if why:
+            rep.err("R23", W, "build item for object %s %s" % (oid, why))
         if it.get("printable") not in ("0", "1"):
             rep.err("R23", W, "build item for object %s has no printable=\"0|1\"" % oid)
         per_obj[oid] = per_obj.get(oid, 0) + 1
@@ -345,6 +354,8 @@ def check(pkg, rep, cfg, ps, n):
                 e = p["meta"].get("extruder", o["meta"].get("extruder"))
                 if e is None or not (_digits(e) and 1 <= int(e) <= n):
                     rep.err("R27", pw, "extruder %r is not a filament slot 1..%d" % (e, n))
+            elif st == "modifier_part" and _digits(p["meta"].get("extruder")) and int(p["meta"]["extruder"]) > n:
+                rep.err("R27", pw, "extruder %r is not a filament slot 1..%d" % (p["meta"]["extruder"], n))
             for k, v in p["meta"].items():
                 if k in RESERVED_PART_KEYS:
                     continue
@@ -353,6 +364,16 @@ def check(pkg, rep, cfg, ps, n):
                     rep.warn("R28", pw, "%s is an object setting (Studio PrintObjectConfig); Studio reads it per object, so this part override has no effect" % k)
         if o["parts"] and normal == 0:
             rep.err("R29", where, "the object has modifier, negative or support parts but no normal part to act on")
+    # ---- R27 the other filament numbers: Studio loads the file and prints with another slot
+    for where, meta in [("Metadata/project_settings.config", cfg or {})] + [t for o in ms["objects"] for t in [("model_settings object %s" % o["id"], o["meta"])] + [
+            ("model_settings object %s part %s" % (o["id"], p["id"]), p["meta"]) for p in o["parts"]]]:
+        for k, v in meta.items():
+            if k.endswith("_filament") and _digits(v) and int(v) > n:
+                rep.warn("R27", where, "%s is %s, and the project has %d filament(s); Studio prints with another one" % (k, v, n))
+    instances(pkg, rep)                                      # fills pkg._paint
+    for (path, oid), (states, _zero) in sorted(getattr(pkg, "_paint", {}).items()):
+        if states and max(states) > n:
+            rep.warn("R27", "%s object %s" % (path or W, oid), "a surface is painted with filament %d, and the project has %d filament(s)" % (max(states), n))
     # ---- R30 plates
     insts_by_obj = {}
     seen_ids = set()
@@ -377,6 +398,8 @@ def check(pkg, rep, cfg, ps, n):
             insts_by_obj.setdefault(mi.get("object_id"), []).append(mi.get("instance_id"))
     if not ms["plates"]:
         rep.err("R30", "Metadata/model_settings.config", "no <plate> element")
+    for oid in sorted(str(i) for i in insts_by_obj if i is not None and i not in wid_set):
+        rep.err("R30", "Metadata/model_settings.config", "a plate names object %s, which does not exist" % oid)
     for w in wrappers:
         got = sorted(insts_by_obj.get(w["id"], []))
         want = [str(i) for i in range(per_obj.get(w["id"], 0))]
@@ -395,10 +418,16 @@ def check(pkg, rep, cfg, ps, n):
                     pass
         cols = colum_count(max(len(ms["plates"]), 1))
         sx, sy = (bed[2] - bed[0]) * (1 + LOGICAL_PLATE_GAP), (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
+        tall = V._num(cfg.get("printable_height"), 0.0)
+        there = {}
         for it in inst_list:
             k = plate_of.get((it["wid"], it["idx"]))
             if k is None:
                 continue
+            if it["printable"]:
+                there.setdefault(k, []).append((it["wid"], it["bbox"], it["outline"]))
+                if 0 < tall < it["bbox"][1][2] - 0.01:
+                    rep.err("R23", "object %s instance %d" % (it["wid"], it["idx"]), "its top is at Z %.1f mm; the printer prints up to %g mm" % (it["bbox"][1][2], tall))
             ox, oy = ((k - 1) % cols) * sx, -((k - 1) // cols) * sy
             (x0, y0, z0), (x1, y1, z1) = it["bbox"]
             if x0 - ox < bed[0] - 0.01 or y0 - oy < bed[1] - 0.01 or x1 - ox > bed[2] + 0.01 or y1 - oy > bed[3] + 0.01:
@@ -406,6 +435,13 @@ def check(pkg, rep, cfg, ps, n):
                     k, x0 - ox, x1 - ox, y0 - oy, y1 - oy, bed[2] - bed[0], bed[3] - bed[1]))
             if z0 < -0.01:
                 rep.warn("R23", "object %s instance %d" % (it["wid"], it["idx"]), "sits %.2f mm below the plate; Studio keeps a sunk part in a project file (Plater.cpp ensure_on_bed with is_project_file) and does not print the part below Z 0" % -z0)
+        # the center of one box inside another box, and the outlines overlap: not proof (a part can stand in the hole of a ring), so a warning
+        for k, parts in sorted(there.items()):
+            pair = next(((a, b) for i, (a, A, oa) in enumerate(parts) for b, B, ob in parts[i + 1:] if A[0][2] < B[1][2] - 0.01 and B[0][2] < A[1][2] - 0.01 and any(
+                all(q[0][j] < (p[0][j] + p[1][j]) / 2 < q[1][j] for j in (0, 1)) for p, q in ((A, B), (B, A)))
+                and V.wipetower.apart(oa(), ob()) < -0.2), None)
+            if pair:
+                rep.warn("R23", "plate %d" % k, "objects %s and %s are in the same place on the plate, or one stands inside the other; they print into each other unless there is a hole" % pair)
     # ---- R32 custom G-code
     if pkg.has("Metadata/custom_gcode_per_layer.xml"):
         check_gcode(pkg, rep, cfg, n, ms, instances(pkg, rep)[0] if bed else [], bed)
@@ -460,6 +496,8 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
         k = plate_of.get((it["wid"], it["idx"]))
         if k:
             heights[k] = max(heights.get(k, 0.0), it["bbox"][1][2])
+    metas = {o["id"]: o["meta"] for o in ms["objects"]}
+    ranges, profiled = V._ranges_by_wid(pkg), V._profiled(pkg)
     for pl in plates:
         info = pl.find("plate_info")
         pid = int(info.get("id")) if info is not None and _digits(info.get("id") or "") else 1
@@ -484,10 +522,17 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
             except (TypeError, ValueError):
                 rep.err("R32", W, "layer without a numeric top_z")
                 continue
-            steps = (z - first) / lh
-            if steps < -1e-6 or abs(z - (first + round(steps) * lh)) > 0.0011:
+            here = {w for (w, _i), k in plate_of.items() if k == pid}
+            own = {V._num(metas.get(w, {}).get("layer_height"), lh) for w in here} or {lh}
+            raft = max([V._num(metas.get(w, {}).get("raft_layers", cfg.get("raft_layers"))) for w in here] or [0.0])
+            unknown = raft > 0 or any(w in profiled for w in here)
+            level, text = rg.layer_note(z, first, lh, own, [r[0] for w in here for r in ranges.get(w, [])], unknown, pid) or (None, None)
+            high = pid in heights and z > heights[pid] + 0.0011 + rg.raft_room(raft)
+            if level == "warn" and not high:
+                rep.warn("R32", W, "top_z %s: %s; Studio runs it at the next layer top" % (ly.get("top_z"), text))
+            elif level == "error":
                 rep.err("R32", W, "top_z %s is not the top of a layer (first layer %.3g mm, then %.3g mm each)" % (ly.get("top_z"), first, lh))
-            elif pid in heights and z > heights[pid] + 0.0011:
+            elif high:
                 rep.err("R32", W, "top_z %s is above the top of the model on plate %d (%.3f mm); Studio ignores it" % (ly.get("top_z"), pid, heights[pid]))
         mode = pl.find("mode")
         if mode is not None and mode.get("value") not in ("SingleExtruder", "MultiAsSingle", "MultiExtruder"):

@@ -206,7 +206,7 @@ def layer_xml_add(data, layers_by_plate, pause_gcode, n):
             d = d[:at] + blk + d[at:]
             continue
         for g in sorted(layers_by_plate[k], key=lambda x: x["z"]):
-            s, e = blocks[k]
+            s, e = {pid: (a, b) for pid, a, b in _plate_blocks(d)}[k]          # again: the line before made the block longer
             block = d[s:e]
             existing = [(float(m.group(1)), s + m.start(), s + m.end()) for m in
                         re.finditer(rb'<layer\b[^>]*\btop_z="([^"]*)"[^>]*/>', block) if re.match(rb"^-?[0-9.eE+-]+$", m.group(1))]

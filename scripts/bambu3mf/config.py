@@ -265,11 +265,12 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         from . import wipetower
         xs = [float(p.split("x")[0]) for p in cfg["printable_area"]]
         ys = [float(p.split("x")[1]) for p in cfg["printable_area"]]
-        wipe_xy = wipetower.position(
-            dict(cfg, layer_height=cfg["layer_height"], filament_prime_volume=cfg["filament_prime_volume"]),
-            n, max_height, (min(xs), min(ys), max(xs), max(ys)))
-    cfg["wipe_tower_x"] = [("%g" % wipe_xy[0])] * plates
-    cfg["wipe_tower_y"] = [("%g" % wipe_xy[1])] * plates
+        tall = max_height if isinstance(max_height, list) else [max_height] * plates      # a list: one height per plate
+        at = [wipetower.position(cfg, n, h, (min(xs), min(ys), max(xs), max(ys))) for h in tall]
+    else:
+        at = [wipe_xy] * plates
+    cfg["wipe_tower_x"] = ["%g" % x for x, _y in at]
+    cfg["wipe_tower_y"] = ["%g" % y for _x, y in at]
 
     # ---- checks that need n ------------------------------------------------------------------------
     for k in ("support_filament", "support_interface_filament"):
