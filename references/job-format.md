@@ -113,7 +113,7 @@ purge = { "1>2" = 450, "2>1" = 300 }
 |---|---|
 | `name` | Object name. Must not contain `< > : / \ ? * "` or a pipe character; the builder refuses it (R31). |
 | `plate` | Plate number, from 1. Default 1. |
-| `position` | `[x, y]` in mm on the plate. Default: the builder places objects in a grid. R37 checks the result. No part may reach into a line the printer's start G-code draws on the plate (R41; the boxes per printer and nozzle are in [rules.md](rules.md)): on the P1S and P1P the nozzle load line at the front of the bed, X 18 to 240, Y 3 to 13 (Y 3 to 17 with the 0.6 mm nozzle, Y 2.5 to 17 with the 0.8); on the X1, X1 Carbon and X1E Y 3 to 14 (Y 3 to 17 with the 0.6, Y 2.5 to 14 with the 0.8), and on the X1E 0.2, 0.6 and 0.8 also the back-right line (X 128 to 253 at Y 254.5 to 255, and X 252.5 to 253 at Y 130 to 255); on the A1 X 108 to 158, Y 0 to 3. A `position` there is an error. When the automatic grid reaches into the front line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. A part on the X1E back-right line is never moved: R41 says how far to move it. From 1.5.1 R41 counts the brim and skirt: the front edge of the part must be at the back edge of the front line (y 13 on the P1S 0.4) plus the brim/skirt margin, for example y 18.1 on the P1S 0.4 with a 5 mm brim and the 0.1 mm gap. With `auto_brim` the builder gives a warning only. |
+| `position` | `[x, y]` in mm: the center of the object's box on the plate. Default: the builder places objects in a grid. R37 checks the result. No part may reach into a line the printer's start G-code draws on the plate (R41; the boxes per printer and nozzle are in [rules.md](rules.md)): on the P1S and P1P the nozzle load line at the front of the bed, X 18 to 240, Y 3 to 13 (Y 3 to 17 with the 0.6 mm nozzle, Y 2.5 to 17 with the 0.8); on the X1, X1 Carbon and X1E Y 3 to 14 (Y 3 to 17 with the 0.6, Y 2.5 to 14 with the 0.8), and on the X1E 0.2, 0.6 and 0.8 also the back-right line (X 128 to 253 at Y 254.5 to 255, and X 252.5 to 253 at Y 130 to 255); on the A1 X 108 to 158, Y 0 to 3. A `position` there is an error. When the automatic grid reaches into the front line, it moves back behind it if it still fits on the bed; if it does not fit, the build stops with R41. A part on the X1E back-right line is never moved: R41 says how far to move it. From 1.5.1 R41 counts the brim and skirt: the front edge of the part must be at the back edge of the front line (y 13 on the P1S 0.4) plus the brim/skirt margin, for example y 18.1 on the P1S 0.4 with a 5 mm brim and the 0.1 mm gap. With `auto_brim` the builder gives a warning only. |
 | `copies` | Number of identical instances. Default 1. |
 | `rotate` | `[x, y, z]` in degrees: the builder turns the object's mesh before it places it. See "Orientation (`rotate`)" below. Default: as drawn. |
 | `settings` | Per-object process settings (same names and checks as top-level `settings`). |
@@ -133,9 +133,9 @@ Each object needs at least one `[[object.part]]`.
 | `settings` | Per-part process settings. |
 
 Mesh limits, counted over all parts together and per part: warning above 2 million triangles, strong warning above 5 million, refused
-above 10 million unless the job sets `allow_large = true` (decimate in the CAD tool first). Parts must be closed, correctly oriented surfaces (R24); an inside-out mesh is an error because
+above 10 million unless the job sets `allow_large = true` (decimate in the CAD tool first). Parts must be closed surfaces (R24). A mesh that is inside
+out is turned outward, with a warning; so is a separate body in it (in a mesh of up to 2 million triangles), except inside the box round another body, where it counts as a cavity. When other bodies lie inside its own box the builder leaves it and warns.
 Measured on a Mac (Apple silicon, 32 GB, `tests/machine_check.py`): 10 million triangles build in 26 s and validate in 54 s with 4 GB peak memory; 2 million take 5 s and 10 s.
-Studio would flip it silently and hide the mistake.
 
 ## Orientation (`rotate`)
 
@@ -248,7 +248,7 @@ Studio's "height range modifier" (Objects list > right click > Height range Modi
 | `min_z`, `max_z` | The band, in mm from the bottom of the object. `0 <= min_z < max_z`. |
 | `layer_height` | Layer height in the band, in mm. Required. Must be inside the nozzle's limits (`min_layer_height` / `max_layer_height` of the printer; 0.08-0.28 mm for a P1S 0.4 nozzle), or Studio drops every range of the object. |
 | `filament` | Optional filament slot for the band (a color band). Default: the object's own filament. |
-| `settings` | Optional `[object.height_range.settings]`: the settings a part can have (walls, infill, speeds, ...). Settings that only an object can have (supports, seam, brim, ...) are refused. |
+| `settings` | Optional `[object.height_range.settings]`: the settings a part can have (walls, infill density, speeds, ...). The builder also refuses the infill and surface patterns, `ironing_type` and `fuzzy_skin` there: its table does not know them for a range; set them on the object or on a modifier part. Settings that only an object can have (supports, seam, brim, ...) are refused. |
 
 ```toml
 [[object.height_range]]          # fine layers for a chamfer at the bottom
@@ -270,7 +270,7 @@ The builder refuses:
 - ranges that overlap (Studio would trim them), or a range that starts above the object;
 - a layer height outside the nozzle's limits;
 - height ranges together with organic tree supports (`support_style = "tree_organic"`; Studio does not slice that);
-- on a plate with a prime tower (more than one filament, including a range `filament`): objects with different ranges. Studio needs one
+- on a plate with a prime tower (more than one filament, including a range `filament`): objects with different ranges or different layer heights. Studio needs one
   layer height series for every object on such a plate. Give them the same ranges, or put them on separate plates.
 
 A range that ends above the top of the object is a warning (Studio stops it at the top). Rule R40 checks all of this in any 3MF.
@@ -428,7 +428,7 @@ A quick look at fit or shape. Not for a final part.
 
 | Key | Value | Why |
 |---|---|---|
-| `layer_height` | `0.28` | Thick layers. The 0.4 mm nozzle of the P1S allows up to 0.3 mm. |
+| `layer_height` | `0.28` | Thick layers. The 0.4 mm nozzle of the P1S allows up to 0.28 mm. |
 | `sparse_infill_density` | `"8%"` | Little infill. |
 | `top_shell_layers` | `4` | One layer fewer than the 0.20 mm Standard preset. |
 | `bottom_shell_layers` | `2` | One layer fewer than the preset. |
@@ -622,7 +622,7 @@ The brim rule counts a brim when `brim_type` is `outer_only`, `inner_only` or `o
 
 Not lint rules:
 
-- **Bed temperature 0 on the selected plate** is an error. Studio refuses to slice it (`Print::validate`: "Plate %d: %s does not support filament %s"). The builder stops with a message, and the validator reports rule R39.
+- **Bed temperature 0 on the selected plate** is an error. Studio refuses to slice it (`Print::validate`: "Plate %d: %s does not support filament %s"). The builder stops with a message when the job sets `plate_type`; without it the builder warns, because you can still pick the plate in Studio. The validator reports rule R39.
 - **Bed temperature outside a range:** no filament preset has a bed range, so there is no rule.
 - **Enclosure needed on an open printer:** Studio's own warning reads the connected printer's chamber and door. The preset-side check is the chamber temperature rule above.
 
@@ -667,9 +667,9 @@ slot = 5
 preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 color = "#000000"
 
-[[filament]]                             # remove = true removes the LAST slot, if nothing uses it (alone in the job: no add in the same job)
-slot = 4
-remove = true
+# [[filament]]                           # remove = true removes the LAST slot, if nothing uses it (not in a job that also adds one, as this one)
+# slot = 4
+# remove = true
 
 [[object]]                               # select by name, by plate, or both
 name = "Body"
@@ -685,11 +685,11 @@ sparse_infill_density = "30%"
 
 [[plate]]                                # bed type of one plate
 id = 2
-plate_type = "Cool Plate"
+plate_type = "High Temp Plate"
 
 [[layer_gcode]]                          # added to the file's own layer G-code; same form as the builder
 plate = 1
-z = 10.2
+z = 10.12                                # the top of a layer: here 0.2 mm for the first one, then 0.16 mm each
 pause = "change to red"
 ```
 

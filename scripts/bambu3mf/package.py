@@ -166,11 +166,14 @@ def _wide_ok(place, tw, th, cx, cy, maxw, keep_out, avoid, corner, sk, front=Tru
     if tw + 2 * m > maxw:
         return False
     x0, y0 = cx - tw / 2.0, (max(cy, keep_out[3] + th / 2.0 + m) if keep_out is not None else cy) - th / 2.0      # where layout() puts it
+    every = []
     for _s, px, py, ob in place:
         b = (x0 + px, y0 + py, x0 + px + ob.w, y0 + py + ob.d)
+        every.append(purgeline.grown(b, getattr(ob, "grow", 0.0) + sk))
         if corner and purgeline.hits(b, corner) or any(purgeline.hits(purgeline.grown(b, getattr(ob, "grow", 0.0) + getattr(ob, "auto", 0.0) + sk), a) for a in (avoid or []) + [keep_out if front else None] if a):
             return False
-    return True
+    # one skirt round the plate is checked as one box round all parts (R41)
+    return not (sk > 0 and any(purgeline.hits(tuple(f(b[i] for b in every) for i, f in enumerate((min, min, max, max))), a) for a in avoid or []))
 
 
 def _outline(ob):
@@ -342,23 +345,38 @@ def set_margins(job, objs, mcfg):
     return combined
 
 
+def _too_large(ob, bed, lines, skirt, turnable, corner):
+    """What to do with an object that a line of the start G-code stops, when it has no place, or only one beside the line; else None."""
+    spot = _has_place(ob, [], bed, lines, skirt)
+    m = getattr(ob, "grow", 0.0) + skirt
+    if spot and max([b[3] for b, where, _t in lines if where == purgeline.FRONT] or [bed[1]]) + m + ob.d <= bed[3] + 1e-6:
+        return None                                         # it fits behind the line
+    spot = spot and _has_place(ob, [corner] if corner else [], bed, lines, skirt)
+    if spot:
+        return "It fits only beside that line, alone on its plate and with copies = 1: position = [%s, %s]%s" % (
+            *map(rangesmod._g, spot), ". Or set skirt_per_object = 1" if skirt else "")
+    turn = turnable and not ob.src.get("rotate_given") and _has_place(ob, [], bed, lines, skirt, True)
+    return "The part is too large for a place clear of that line. %s smaller part%s" % (
+        "Turn it with rotate = [0, 0, 90] on the object, or use a" if turn else "Use a", ", or less brim, skirt or raft" if m else "")
+
+
 def _has_place(ob, keep, bed, lines, skirt=0.0, turned=False):
-    """Whether the object, alone on the plate, has any place on the bed that is clear of the boxes in keep and, with its brim and skirt, of the
+    """A place (x, y of the center) for the object, alone on the plate, or None: on the bed and clear of the boxes in keep and, with its brim and skirt, of the
     start G-code's lines. If there is one, there is also one against an edge of the bed or of such a box, so only those are tried."""
     w, d = (ob.d, ob.w) if turned else (ob.w, ob.d)
     g = getattr(ob, "grow", 0.0) + skirt
     away = [(t, 0.0) for t in keep] + [(t[0], g) for t in lines]
-    xs, ys = ([bed[i], bed[i + 2] - s] + [v for b, m in away for v in (b[i] - m - s, b[i + 2] + m)] for i, s in ((0, w), (1, d)))
+    xs, ys = ([bed[i + 2] - s, bed[i]] + [v for b, m in away for v in (b[i] - m - s, b[i + 2] + m)] for i, s in ((0, w), (1, d)))
     for x in xs:
         for y in ys:
             b = (x, y, x + w, y + d)
             if x >= bed[0] - 1e-6 and y >= bed[1] - 1e-6 and b[2] <= bed[2] + 1e-6 and b[3] <= bed[3] + 1e-6 \
                     and not any(wipetower.hits(b, t) for t in keep) and not purgeline.reached(b, lines, g):
-                return True
-    return False
+                return x + w / 2.0, y + d / 2.0
+    return None
 
 
-def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="printer's", bed=None, turnable=True):
+def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=None, name="printer's", bed=None, turnable=True, corner=None):
     """R41: no part may reach into a line the printer's start G-code draws on the plate (purgeline.lines: [(box, where, what)];
     name: the printer for the messages). A part counts with the brim or skirt it prints (ob.grow). With warns, an auto_brim object
     that Studio's brim might push over a line gets a warning. bed: with it, a part that is too large for any place says so (turnable: the job may use rotate). blocked: {plate: (what, ids)}: layout did not move that plate's
@@ -382,11 +400,8 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             r = purgeline.reached(box, lines, grow)
             if r:
                 b, where, what, advice = r
-                todo = "Move it with position = [x, y] so %s, or put fewer objects on the plate" % advice
-                if bed and not _has_place(ob, [], bed, lines):
-                    turn = turnable and not ob.src.get("rotate_given") and _has_place(ob, [], bed, lines, turned=True)
-                    todo = "The part is too large for a place clear of that line. %s smaller part%s" % (
-                        "Turn it with rotate = [0, 0, 90] on the object, or use a" if turn else "Use a", ", or less brim, skirt or raft" if grow else "")
+                todo = bed and _too_large(ob, bed, lines, (combined or {}).get(ob.src["plate"], (0.0, None))[0], turnable, corner) \
+                    or "Move it with position = [x, y] so %s, or put fewer objects on the plate" % advice
                 errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. %s." % (ob.src["plate"], ob.index, ob.name,
                                                                     (" instance %d" % n) if len(ob.inst) > 1 else "",
                                                                     purgeline.message(box, b, ob.grow_label, grow, name, where, what),
@@ -412,10 +427,10 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             part = (gbox[0] + g, gbox[1] + g, gbox[2] - g, gbox[3] - g)
             tot = g + sk
             both = " and ".join(x for x in (ob.grow_label, label) if x)
-            errs.append("R41 plate %d: the skirt round all objects on the plate (the %s is [[object]] #%d (%s)) %s%s. Move the %s "
-                        "part with position = [x, y] so %s, or put fewer objects on the plate, or set skirt_per_object = 1." % (
-                            k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where, None, what), most,
-                            purgeline.clear_at(b, where, tot)))
+            errs.append("R41 plate %d: the skirt round all objects on the plate (the %s is [[object]] #%d (%s)) %s%s. %s." % (
+                            k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where, None, what),
+                            bed and _too_large(ob, bed, lines, sk, turnable, corner) or "Move the %s part with position = [x, y] so %s, or put fewer objects on the plate, "
+                            "or set skirt_per_object = 1" % (most, purgeline.clear_at(b, where, tot))))
             flagged.add(id(ob))
             break
     if warns is None:
@@ -623,6 +638,9 @@ def mesh_stream(ob):
         yield '  <object id="%d" p:UUID="%08x-81cb-4c03-9d28-80fed5dfa1dc" type="%s">\n   <mesh>\n    <vertices>\n' % (
             p.id, (p.pidx - 1) + (ob.index << 16), "model" if p.subtype == "normal_part" else "other")
         v = array.array("f", p.mesh.v)           # float32, as Studio stores
+        if max(map(abs, p.csrc)) > 10000:         # far from the origin (a map, a building) float32 is too coarse: center first
+            v = array.array("f", (c - p.csrc[i % 3] for i, c in enumerate(p.mesh.v)))
+            sx = sy = sz = 0.0
         nv = len(v) // 3
         for s in range(0, nv, CHUNK):
             e = min(nv, s + CHUNK)
@@ -867,7 +885,7 @@ def build(job, out_path=None):
         seq = job.settings.get("print_sequence", ps.resolve("process", job.process)[0].get("print_sequence"))
         head = [float(mcfg.get(k, d)) for k, d in (("extruder_clearance_max_radius", 68), ("nozzle_height", 4))] + [purgeline.excluded(dict(mcfg, **job.settings))]
         nplates = layout(objs, bed, errs, keep_out, combined, notes, [b for b, w, _t in lines if w != purgeline.FRONT], head if seq == "by object" else None, warns)
-        load_line_collisions(objs, lines, errs, None, combined, notes["blocked"], pname, bed, job.turnable)
+        load_line_collisions(objs, lines, errs, None, combined, notes["blocked"], pname, bed, job.turnable, purgeline.excluded(mcfg))
     if errs:
         raise JobError(errs + ["warning: " + u for u in unread])   # a line not read stays visible when the job stops (Fable 1.5.3 item 6)
     plate_heights = {k: max(ob.h for ob in objs if ob.src["plate"] == k) for k in range(1, nplates + 1)}
@@ -886,7 +904,7 @@ def build(job, out_path=None):
         # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)
         undone = undo_tower_shifts(objs, cfg, n, plate_heights, bed, notes["shifted"], towers)
         if undone:
-            load_line_collisions(objs, lines, errs, None, combined, undone, pname, bed, job.turnable)
+            load_line_collisions(objs, lines, errs, None, combined, undone, pname, bed, job.turnable, purgeline.excluded(mcfg))
     clear_tower(objs, cfg, n, plate_heights, bed, towers, lines, combined, undone)
     late = []                                               # the auto_brim warnings are about the final places
     load_line_collisions(objs, lines, [], late, combined, undone, pname)

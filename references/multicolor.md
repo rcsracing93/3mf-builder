@@ -16,7 +16,8 @@ pause); none of it is print-tested.
   The build summary prints the grams per change so the user can see the cost before slicing.
 - To set one change by hand, give `purge` a table: `purge = { "1>2" = 450 }` (mm3, from slot > to slot). Other pairs stay at the auto values.
   Use it when a dark-to-light change shows the old color on the print. Raise that pair only. The limit is 2000 mm3. See `examples/purge_matrix.toml`.
-- The prime tower is on whenever more than one slot is used. The builder places it and reserves a conservative footprint (R37), so a part
+- The prime tower is on when a plate uses more than one slot (not with `print_sequence = "by object"` and several parts, in spiral mode, or with
+  `enable_prime_tower = false`). The builder places it and reserves a conservative footprint (R37), so a part
   that would sit on it is refused with a message that says which object to move. The tower size grows with the number of colors and the
   tower width setting; `prime_tower_width` in `settings` changes it. The tower's brim (`prime_tower_brim_width`) is kept free too: parts
   without a `position` move clear of it when there is room, else a warning says how far to move the part. The brim never stops a build.

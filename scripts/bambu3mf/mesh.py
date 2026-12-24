@@ -23,6 +23,7 @@ class Mesh:
         self.v = array.array("d")
         self.t = array.array("I")
         self._index = {}
+        self.again = ()                     # functions, each the same mesh read another way: check_mesh tries them before it refuses this one
         self.unit = "millimeter"            # the unit a 3MF names; its values are converted to mm
 
     # ---- building -------------------------------------------------------------------------
@@ -109,9 +110,11 @@ class Mesh:
     def volume(self):
         v, t = self.v, self.t
         total = 0.0
+        ox, oy, oz = v[0:3] if t else (0.0, 0.0, 0.0)       # near the mesh: far from the origin a small volume drowns in rounding
         for i in range(0, len(t), 3):
             a, b, c = t[i] * 3, t[i + 1] * 3, t[i + 2] * 3
-            ax, ay, az, bx, by, bz, cx, cy, cz = v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2]
+            ax, ay, az, bx, by, bz, cx, cy, cz = (v[a] - ox, v[a + 1] - oy, v[a + 2] - oz, v[b] - ox, v[b + 1] - oy, v[b + 2] - oz,
+                                                  v[c] - ox, v[c + 1] - oy, v[c + 2] - oz)
             total += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
         return total / 6.0
 
@@ -119,6 +122,48 @@ class Mesh:
         t = self.t
         for i in range(0, len(t), 3):
             t[i + 1], t[i + 2] = t[i + 2], t[i + 1]
+
+    def turn_shells(self):
+        """Turns each separate body that is inside out outward. Returns (how many, how many were left because the case is not clear).
+        shortcut: boxes only. One inside the box of a right body counts as its cavity and stays, without a word. One with other bodies in its box
+        stays too: those can be its cavities or bodies of their own; upgrade with a point-in-body test that also holds for bodies that touch."""
+        v, t = self.v, self.t
+        up = list(range(self.n_vertices))
+
+        def find(i):
+            while up[i] != i:
+                up[i] = i = up[up[i]]
+            return i
+        for k in range(0, len(t), 3):
+            a = find(t[k])
+            up[find(t[k + 1])] = a
+            up[find(t[k + 2])] = a
+        vol, box = {}, {}
+        ox, oy, oz = v[0:3] if t else (0.0, 0.0, 0.0)       # near the mesh: the volume of a body far from the origin would drown in rounding
+        for k in range(0, len(t), 3):
+            r = find(t[k])
+            p = [(v[i * 3] - ox, v[i * 3 + 1] - oy, v[i * 3 + 2] - oz) for i in t[k:k + 3]]
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = p
+            vol[r] = vol.get(r, 0.0) + ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+            b = box.setdefault(r, list(p[0] + p[0]))
+            for q in p:
+                for i in range(3):
+                    if q[i] < b[i]:
+                        b[i] = q[i]
+                    elif q[i] > b[i + 3]:
+                        b[i + 3] = q[i]
+        if len(vol) < 2:
+            return 0, 0
+
+        def boxed(r, s):
+            return all(box[s][i] <= box[r][i] and box[r][i + 3] <= box[s][i + 3] for i in range(3))
+        solid = [r for r in vol if vol[r] > 0]
+        bad = [r for r in vol if vol[r] < 0 and not any(boxed(r, s) for s in solid)]
+        turn = {r for r in bad if not any(s != r and (boxed(s, r) or vol[s] < 0 and boxed(r, s)) for s in vol)}
+        for k in range(0, len(t), 3) if turn else ():
+            if find(t[k]) in turn:
+                t[k + 1], t[k + 2] = t[k + 2], t[k + 1]
+        return len(turn), len(bad) - len(turn)
 
     def edge_report(self):
         """(open_edges, repeated_directed_edges, 0). Closed manifold with outward orientation
@@ -176,11 +221,20 @@ def _stl_binary(data, name):
 _VERT = re.compile(rb"vertex\s+([-+.\d]\S*|nan\S*|inf(?=\s))\s+(\S+)\s+(\S+)", re.I)
 
 
-def _stl_ascii(data, name):
+def _stl_ascii(data, name, own=False, short=False):
+    """own: each solid keeps its own corners. short: they are rounded to what a binary STL holds (float32), except far from the origin, where
+    that would change the size."""
     m = Mesh(name)
+    if not own:
+        m.again = (lambda: _stl_ascii(data, name, True), lambda: _stl_ascii(data, name, True, True))
     pts = []
+    ends = [e.start() for e in re.finditer(rb"^\s*endsolid", data, re.I | re.M)] if own else []
     for mt in _VERT.finditer(data):
-        pts.append(m.vertex(float(mt.group(1)), float(mt.group(2)), float(mt.group(3))))
+        p = (float(mt.group(1)), float(mt.group(2)), float(mt.group(3)))
+        while ends and mt.start() > ends[0]:
+            ends.pop(0)
+            m._index = {}
+        pts.append(m.vertex(*(array.array("f", p) if short and max(map(abs, p)) < 10000 else p)))
         if len(pts) == 3:
             m.triangle(*pts)
             pts = []
@@ -207,12 +261,57 @@ def read_stl(path):
     raise MeshError("%s: not a valid STL file (neither binary nor ASCII)" % name)
 
 
-def read_obj(path):
+def _polygon(p):
+    """The triangles of a polygon as corner numbers. A fan from the first corner when it has no inward corner, else ears are cut off one by one."""
+    n = len(p)
+    fan = [(0, k, k + 1) for k in range(1, n - 1)]
+    if n < 4 or n > 3000:                                   # shortcut: a face with more corners stays a fan (cutting ears takes n * n steps)
+        return fan
+    nor = [sum((p[k][i] - p[(k + 1) % n][i]) * (p[k][j] + p[(k + 1) % n][j]) for k in range(n)) for i, j in ((1, 2), (2, 0), (0, 1))]
+    ax = max(range(3), key=lambda i: abs(nor[i]))
+    i, j = ((1, 2), (2, 0), (0, 1))[ax] if nor[ax] > 0 else ((2, 1), (0, 2), (1, 0))[ax]
+    q = [(c[i], c[j]) for c in p]
+
+    def side(a, b, c):
+        return (q[b][0] - q[a][0]) * (q[c][1] - q[a][1]) - (q[b][1] - q[a][1]) * (q[c][0] - q[a][0])
+    if all(side(k - 1, k, (k + 1) % n) >= 0 for k in range(n)):
+        return fan
+    left, out = list(range(n)), []
+    while len(left) > 3:
+        flat = None
+        for k in range(len(left)):
+            a, b, c = left[k - 1], left[k], left[(k + 1) % len(left)]
+            s = side(a, b, c)
+            if s > 0 and not any(side(a, b, d) >= 0 and side(b, c, d) >= 0 and side(c, a, d) >= 0 and q[d] not in (q[a], q[b], q[c]) for d in left):
+                break
+            if s == 0 and flat is None:
+                flat = k
+        else:
+            if flat is None:
+                return fan                                  # a face that crosses itself
+            k = flat
+        out.append((left[k - 1], left[k], left[(k + 1) % len(left)]))
+        del left[k]
+    return out + [tuple(left)]
+
+
+def read_obj(path, fan=False):
+    """fan: every face as a fan from its first corner, also one with an inward corner."""
     m = Mesh(os.path.basename(path))
     verts = []
+    faces = array.array("I")                                # the corners by the file's own numbers
+
+    def again():
+        o = Mesh(m.name)
+        o.v, o.t = array.array("d", (c for p in verts for c in p)), faces
+        return o
+    # rounded corners along a straight edge can look like inward ones, and then two faces cut the same sliver: a fan can be closed there
+    m.again = () if fan else (again, lambda: read_obj(path, True))
     with open(path, "rb") as f:
         held = b""
         for lineno, raw in enumerate(f, 1):
+            if lineno == 1 and raw[:3] == b"\xef\xbb\xbf":       # a UTF-8 byte order mark
+                raw = raw[3:]
             raw = held + raw.split(b"#", 1)[0].strip()
             held = b""
             if raw.endswith(b"\\") and raw[:1] in (b"v", b"f"):      # the line goes on
@@ -230,17 +329,21 @@ def read_obj(path):
                     i = int(tok.split(b"/")[0])
                     if i == 0 or abs(i) > len(verts):
                         raise IndexError
-                    idx.append(verts[i - 1] if i > 0 else verts[i])
+                    idx.append(i - 1 if i > 0 else len(verts) + i)
             except (ValueError, IndexError):
                 raise MeshError("%s line %d: not a valid OBJ vertex or face (%s)" % (m.name, lineno, raw[:60].decode("utf-8", "replace").strip()))
-            ids = [m.vertex(*p) for p in idx]
-            for k in range(1, len(ids) - 1):           # fan triangulation of polygons
-                m.triangle(ids[0], ids[k], ids[k + 1])
+            pts = [verts[i] for i in idx]
+            ids = [m.vertex(*p) for p in pts]
+            for t in [(0, k, k + 1) for k in range(1, len(pts) - 1)] if fan else _polygon(pts):
+                m.triangle(*(ids[k] for k in t))
+                faces.extend(idx[k] for k in t)
     if not m.n_triangles:
         raise MeshError("%s: no faces found" % m.name)
     return m.finish()
 
 
+CURA = ("anti_overhang_mesh", "support_mesh", "cutting_mesh", "infill_mesh")
+PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 _UNIT_MM = {"micron": 0.001, "millimeter": 1.0, "centimeter": 10.0, "meter": 1000.0, "inch": 25.4, "foot": 304.8}
 
 
@@ -267,8 +370,12 @@ def read_3mf(path):
         scale = _UNIT_MM.get(tree.get("unit", "millimeter"), 1.0)
         objs = {}
         for o in tree.iter(q("object")):
+            for s in o.iter():                              # Cura marks its support blockers and modifiers with a setting on the object
+                if str(s.get("name") or s.get("key")).split(":")[-1] in CURA and (s.text or "").strip().lower() == "true":
+                    raise MeshError("%s: this Cura project holds a support blocker or modifier (%s). As a mesh it would print as a solid. %s" % (
+                        name, s.get("name") or s.get("key"), single))
             mesh = o.find(q("mesh"))
-            comps = [(c.get("objectid"), c.get("transform"), c.get("{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"))
+            comps = [(c.get("objectid"), c.get("transform"), c.get(PATH))
                      for c in o.iter(q("component"))]
             objs[o.get("id")] = (mesh, comps, o.get("type", "model"))
         return tree, q, scale, objs
@@ -306,30 +413,37 @@ def read_3mf(path):
             f = scale_ / scale                          # to the unit of the main model part: its transforms are in that unit too
             m._index = {}                               # bodies that touch keep their own corners
             bodies.append(len(m.t))
-            ids = [m.vertex(*(c * scale for c in apply(M, (float(v.get("x")) * f, float(v.get("y")) * f, float(v.get("z")) * f)))) for v in mesh.iter(q_("vertex"))]
+            pts = [tuple(c * scale for c in apply(M, (float(v.get("x")) * f, float(v.get("y")) * f, float(v.get("z")) * f))) for v in mesh.iter(q_("vertex"))]
+            ids = [m.vertex(*p) for p in pts]
+            base = len(own.v) // 3
+            for p in pts:
+                own.v.extend(p)
             b, c = ("v2", "v3") if (M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6])) >= 0 \
                 else ("v3", "v2")                       # a mirrored body would be inside out
             for t in mesh.iter(q_("triangle")):
-                m.triangle(ids[int(t.get("v1"))], ids[int(t.get(b))], ids[int(t.get(c))])
+                x = [int(t.get(k)) for k in ("v1", b, c)]
+                m.triangle(*(ids[i] for i in x))
+                own.t.extend(base + i for i in x)
         for cid, tr, path in comps:
             T = mat(tr)
             Mc = compose(M, T[:9] + tuple(x * scale_ / scale for x in T[9:]))      # a sub-model can have its own unit
-            if path:
-                part = path.lstrip("/")
-                if part not in cache:
-                    cache[part] = parse(part)
-                _t, q2, s2, o2 = cache[part]
-                emit(cid, Mc, o2, q2, s2)
-            else:
-                emit(cid, Mc, objs_, q_, scale_)
+            emit(cid, Mc, *(other(path) if path else (objs_, q_, scale_)))
+
+    def other(path):
+        part = path.lstrip("/")
+        if part not in cache:
+            cache[part] = parse(part)
+        _t, q2, s2, o2 = cache[part]
+        return o2, q2, s2
 
     items = list(tree.iter(q("item")))
     if not items:
         raise MeshError("%s: no build items" % name)
-    bodies = []
+    bodies, own = [], Mesh(name)                           # own: the same triangles, with the corners as the file has them
+    m.again = (lambda: own,)
     for it in items:
         if it.get("printable", "1") not in ("0", "false"):
-            emit(it.get("objectid"), mat(it.get("transform")), objs, q, scale)
+            emit(it.get("objectid"), mat(it.get("transform")), *(other(it.get(PATH)) if it.get(PATH) else (objs, q, scale)))
     if not m.n_triangles:
         raise MeshError("%s: no triangles found in the bodies that are set to print" % name)
     for a, b in zip(bodies, bodies[1:] + [len(m.t)]) if len(bodies) > 1 else ():       # one body: check_mesh turns it
@@ -338,6 +452,9 @@ def read_3mf(path):
         if one.volume() < 0 and not one.edge_report()[0]:
             one.flip()
             m.t[a:b] = one.t
+            one.t = own.t[a:b]
+            one.flip()
+            own.t[a:b] = one.t
     if len(bodies) > 1 and m.edge_report()[0]:          # one closed body, saved as several open meshes: join the corners
         m._index = {}
         ids = [m.vertex(*m.v[i:i + 3]) for i in range(0, len(m.v), 3)]
@@ -393,6 +510,16 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
         mesh.drop_degenerate()
     mesh.drop_unused()
     open_e, nonman, incons = mesh.edge_report()
+    for again in mesh.again if open_e or nonman else ():    # corners joined by place can weld two sound bodies that touch
+        own = again()
+        if units == "inch" and mesh.unit != "inch":
+            own.scale(25.4)
+        own.drop_degenerate()
+        own.drop_unused()
+        if own.edge_report() == (0, 0, 0):
+            mesh.v, mesh.t, open_e, nonman = own.v, own.t, 0, 0
+            break
+    mesh.again = ()
     if open_e or nonman or incons:
         errs.append("%s: the mesh is not a closed manifold (%d open edges, %d edges shared by 3+ faces, %d with mixed orientation). Repair it in your CAD or mesh tool, or in Studio's repair, and export again." % (
             where, open_e, nonman, incons))
@@ -402,6 +529,14 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
         mesh.flip()
         warns.append("%s: the mesh was inside-out (negative volume); the builder turned it outward" % where)
         vol = -vol
+    # shortcut: larger meshes are not looked at body by body (half a second for each million triangles); upgrade when one comes in with a body inside out
+    turned, unclear = mesh.turn_shells() if n <= WARN_TRI else (0, 0)
+    if unclear:
+        warns.append("%s: %d of its separate bodies may be inside-out, and other bodies lie within the space it takes up, so the builder left it as it is. Look at the part in "
+                     "Studio's preview; if it is wrong, repair it in your CAD or mesh tool and export again" % (where, unclear))
+    if turned:
+        vol = mesh.volume()
+        warns.append("%s: %d of its separate bodies %s inside-out; the builder turned %s outward" % (where, turned, *(("was", "it") if turned == 1 else ("were", "them"))))
     if vol < 1e-9:
         errs.append("%s: the mesh has zero volume" % where)
         return errs, warns
@@ -418,10 +553,7 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
             where, big, big * 25.4))
     if bed:
         if size[0] > bed[0] or size[1] > bed[1] or size[2] > bed[2]:
-            tip = ""
-            if units == "mm" and all(s / 25.4 <= b for s, b in zip(size, bed)):
-                tip = " It would fit if it were in inches?"
-            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s.%s" % (
+            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s." % (
                 where, size[0], size[1], size[2], bed[0], bed[1], bed[2],
-                (" after rotate = [%s]" % ", ".join("%.9g" % a for a in rot)) if rot else "", tip))
+                (" after rotate = [%s]" % ", ".join("%.9g" % a for a in rot)) if rot else ""))
     return errs, warns

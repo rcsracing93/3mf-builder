@@ -11,7 +11,7 @@ open a job file or a terminal.
 - **Anything you care about:** walls, infill, layer height, speed, temperatures, supports, plate type.
 
 Claude asks for anything missing. Anything you do not set stays at Bambu's preset value, with one exception: sparse infill is
-Rectilinear, not Grid.
+Rectilinear where the preset has Grid.
 
 ## What you get back
 
@@ -124,7 +124,7 @@ computer that has your Bambu Studio presets. The preset must be saved from a Bam
 | Printer | Pick the printer and nozzle of a new project. An existing file keeps its printer: change it in Bambu Studio |
 | Presets | List the exact preset names for a printer; pick or swap the process and filament presets; keep or drop the designer's own changes when a preset is swapped; use your own saved preset |
 | Filament | Set the color per slot; set which slot an object or a part uses; add a slot; remove the last slot if nothing uses it; use Studio's automatic purge volumes or one fixed value |
-| Settings | Set any Studio setting for the whole project, one object, or one part (walls, infill, speed, temperature, supports, seam, ironing, ...) |
+| Settings | Set any Studio setting for the whole project, one object, or one part (walls, infill, speed, temperature, ironing, ...); supports, brim and seam for the whole project or one object |
 | Objects | Put several models on a plate or on several plates; set the position; make copies; use a model made in inches; set a part as modifier, negative part, support blocker or support enforcer |
 | Layers | Pause, change temperature, or add custom G-code at a height or a layer; set height ranges with their own layer height, walls, infill, speed or color |
 | Temperature tower | Make a labeled tower (1 to 15 temperature steps, one filament), or set the temperature steps on your own tower model |
@@ -145,7 +145,7 @@ together with a model you want ready to print. "Use the 3MF builder" always work
 - It does not pick the orientation. It turns a model in a new project by the angles you give; else export it the way you want to print it.
 - It does not paint colors on a model. Each color must be a separate model file, exported from the same CAD file so the parts line up.
 - In a project you already have, it does not add, remove or move objects. It changes settings, presets, colors, filament slots, plate type and layer actions only.
-- It changes projects saved by Bambu Studio 2.9.2 (and a newer 2.x, with a warning) for one-nozzle printers. Save an older project in Studio 2.9.2 first. A two-nozzle project (H2D, X2D) cannot be changed.
+- It changes projects saved by Bambu Studio 2.9.2 (and a newer 2.x, with a warning) for one-nozzle printers. In a project of Studio 2.8.2 or 2.9.1 it may change single settings and the plate type only; save an older project in Studio 2.9.2 first for everything else. A two-nozzle project (H2D, X2D) cannot be changed.
 - It makes no flow or pressure advance calibration: use the Calibration tab in Bambu Studio. It can tell you what your own filament preset changed
   and which step comes next.
 - It does not work with Orca Slicer, PrusaSlicer or Cura projects, or with printers of other brands.

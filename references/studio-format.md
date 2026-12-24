@@ -44,7 +44,7 @@ Read from Bambu Studio v02.08.02.61, v02.09.01.70 and v02.09.02.62 (`src/libslic
   saved by an older 2.x (2.8.2 or newer) is read with the same tables: what the older Studio did not have yet, or set to another preset
   value, is a warning and not an error. Patch mode needs a project of 2.9.2 or newer, or an
   installed Studio of the version that saved the file (its presets); without it, only single settings can change (partial support). `BBL.json` does not name that version; `BambuStudio.conf` next to `system/` does.
-- **Personal data.** Studio-saved files carry `DesignerUserId` and similar. The builder never writes them, R33 fails files that have them.
+- **Personal data.** Studio-saved files carry `DesignerUserId` and similar. The builder never writes them. R33 warns about a file that has them, but only with `--privacy`.
 
 The vendored profiles in `studio/<version>/profiles.zip` are copied unchanged from the tag, and `studio/<version>/options.json` is
 generated from the source by `scripts/gen_bambu_options.py`.

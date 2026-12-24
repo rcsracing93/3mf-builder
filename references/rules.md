@@ -73,6 +73,6 @@ The validator opens files from strangers, so it limits what it will read.
 | G1 | Archive is a readable ZIP, no encrypted entries |
 | G2 | Entry count is within the limit |
 | G3 | Entry names are safe (no absolute path, backslash, .. or duplicates) |
-| G4 | Compression ratio above 1000:1 for an entry over 1 MiB, or total uncompressed size above 6 GiB. The validator stops reading the archive when G1, G3 or G4 fires |
+| G4 | Compression ratio above 1000:1 for an entry over 1 MiB (100:1 for a `.model` entry), or total uncompressed size above 6 GiB. The validator stops reading the archive when G1, G3 or G4 fires |
 | G5 | Entry size and vertex count are within limits |
 | G6 | No DOCTYPE or ENTITY anywhere in any XML entry, sub-models included |

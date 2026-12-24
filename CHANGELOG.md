@@ -89,7 +89,12 @@
 - An automatic part that has to move both sideways and back to clear the prime tower does so, instead of a stop.
 - The validator no longer refuses some turned parts that the builder put right behind the load line (rounding).
 - The build summary names the prime tower only on plates that have one, and no longer rounds heights to 0.1 mm.
-- Three stop messages say what works: a part too large for a place beside the tower or behind the load line, and a position too near the edge.
+- The stop messages say what works: a part too large for a place beside the tower or behind the load line, one that fits beside the line only, and a
+  position too near the edge.
+- Mesh files, second look: sound bodies that touch inside one 3MF, OBJ or ASCII STL are no longer refused as not closed. One separate body that is
+  inside out is turned outward, with a warning (only a warning when other bodies lie within it). A support blocker or modifier of a Cura project is refused, not printed as a solid. A 3MF build item
+  that names a file of its own is read from that file. A model far from the origin (maps, buildings) keeps its detail. OBJ faces with a gap (a U
+  shape) are cut into triangles inside the face. The advice about inches for a part that is too large made it larger; it is gone.
 - README said that the tower prints about 2 mm lower in Y. It does not: on the P1 and X1 the G-code is 2 mm lower for the tower and the model.
 - Validator: no false R3 warning about the AMS drying settings when one filament of the file is a preset made from scratch.
 - The FEA handoff block gave the job's layer height for an object with a layer height of its own.

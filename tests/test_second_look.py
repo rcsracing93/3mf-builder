@@ -507,6 +507,59 @@ check("the distance of a thin wall inside a part is below 0", got < 0, got)
 p, w = run(head(*P1S) + fil(A) + obj(CUBE) + PAUSE % (10, "true") + PAUSE % (10, '""'))
 check("two plain pauses at one height: no warning", p and "z=10" not in w, w)
 
+# ---- a model far from the origin (second look, meshes)
+for far in ((0, 0), (500000, 4000000), (4000000, 500000)):
+    fp = os.path.join(tmp, "far%d.obj" % far[0])
+    with open(fp, "w", encoding="utf-8") as f:
+        for i in range(10):
+            f.write("".join("v %.3f %.3f %.3f\n" % (far[0] + i + x * 0.2, far[1] + y * 10, z * 10) for z in (0, 1) for y in (0, 1) for x in (0, 1)))
+        for i in range(10):
+            f.write("".join("f %d %d %d %d\n" % tuple(c + 8 * i for c in q) for q in ((1, 3, 4, 2), (5, 6, 8, 7), (1, 2, 6, 5), (3, 7, 8, 4), (1, 5, 7, 3), (2, 4, 8, 6))))
+    p, w = run(head(*P1S) + fil(A) + obj(fp))
+    with zipfile.ZipFile(p) as z:
+        xs = [float(x) for x in re.findall(r'<vertex x="([^"]*)"', z.read(OBJ).decode())]
+    wide = sorted({round(max(xs[k:k + 8]) - min(xs[k:k + 8]), 4) for k in range(0, 80, 8)})
+    check("ribs of 0.2 mm at x %d, y %d keep their width" % far, wide == [0.2], wide)
+
+# ---- one skirt round the plate, a place beside the line, the patch example of the docs (third look)
+SKIRT = NOBRIM + "skirt_loops = 2\nskirt_distance = 3\nskirt_per_object = 0\n"
+p, w = run(head(*X1E, SKIRT + BYOBJ) + fil(A, preset="Bambu PLA Basic @BBL X1C") + obj(box(88.5, 40, 20), more="copies = 3"))
+check("X1E, by object, one skirt round the plate: the wide gap does not push the skirt on the back-right line", p is not None, w)
+p, w = run(head(*P1S, SKIRT) + fil(A) + obj(box(240, 246, 20)))
+check("one skirt round the plate, a part too large in both directions: no advice to turn it", p is None and "rotate = " not in w and "less brim, skirt or raft" in w, w)
+p, w = run(head(*P1S, SKIRT) + fil(A) + obj(box(200, 240, 20)))
+check("... a part that fits turned only: the advice is to turn it", p is None and "rotate = [0, 0, 90]" in w and "Move" not in w, w)
+p, w = run(head(*P1S, SKIRT) + fil(A) + obj(box(200, 240, 20), more="rotate = [0, 0, 90]"))
+check("... and that works", p is not None, w)
+A1 = ("Bambu Lab A1 0.4 nozzle", "0.20mm Standard @BBL A1")
+for prn, mesh, pre in ((A1, box(100, 254, 20), "Bambu PLA Basic @BBL A1"), (P1S, box(15, 250, 20), "Bambu PLA Basic @BBL P1S 0.4 nozzle")):
+    p, w = run(head(*prn, NOBRIM) + fil(A, preset=pre) + obj(mesh))
+    m = re.search(r"position = \[([\d.]+), ([\d.]+)\]", w)
+    q, w2 = run(head(*prn, NOBRIM) + fil(A, preset=pre) + obj(mesh, more=at(*m.groups()))) if m else (None, "")
+    check("%s, a part that fits beside the line only: the message names a position, and that builds" % prn[0], p is None and q is not None, (w, w2))
+
+with open(os.path.join(H, "..", "references", "job-format.md"), encoding="utf-8") as f:
+    doc = f.read()
+doc = doc[doc.index("## Patch mode"):]
+doc = doc[doc.index("```toml\n") + 8:]
+doc = doc[:doc.index("```")]
+p, w = run(head(*P1S) + fil(A, B, "#FF0000", "#00FF00") + obj(CUBE, name="Two") + obj(CUBE, 2, name="Three", more="plate = 2") + obj(CUBE, 3, name="Body", more="plate = 3").replace(
+    "[[object.part]]\n", '[[object.part]]\nname = "Logo"\n') + obj(CUBE, 4, name="Four"))
+doc = doc.replace('"in.3mf"', '"%s"' % p)
+jp = os.path.join(tmp, "doc.toml")
+with open(jp, "w", encoding="utf-8") as f:
+    f.write(doc)
+try:
+    r, w = patch.run(patch_job.load_patch_job(jp)), ""
+except JobError as e:
+    r, w = None, " | ".join(e.problems)
+check("the patch example in job-format.md runs as it is printed", r is not None, w)
+
+p, w = run(head(*P1S, NOBRIM) + fil(A) + obj(box(15, 250, 20), more="copies = 2"))
+check("a place beside the line is for one part alone: the message says so", p is None and "alone on its plate" in w and "copies = 1" in w, w)
+p, w = run(head(*P1S, NOBRIM) + fil(A) + obj(box(17, 250, 20)))
+check("... not named when it is in the corner that the printer keeps free", p is None and "position = " not in w and "too large" in w, w)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("%d failed" % len(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)
