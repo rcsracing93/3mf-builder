@@ -5,6 +5,7 @@ shortcut: one small module (parse, checks, hint, summary text, data loader); the
 import json
 import math
 import os
+import re
 
 from . import wipetower
 
@@ -67,9 +68,13 @@ def check(job, objs, cfg):
     return out
 
 
+def _tallest(ob):
+    return max((p for p in ob.parts if p.subtype == "normal_part"), key=lambda p: p.mesh.bbox()[1][2] - p.mesh.bbox()[0][2])
+
+
 def _filament(ob, cfg):
     """(slot, filament_type) of the object's tallest normal part."""
-    part = max((p for p in ob.parts if p.subtype == "normal_part"), key=lambda p: p.mesh.bbox()[1][2] - p.mesh.bbox()[0][2])
+    part = _tallest(ob)
     return part.filament, str(_one((cfg.get("filament_type") or [])[part.filament - 1:part.filament], ""))
 
 
@@ -90,11 +95,28 @@ def _n(x, places=9):
     return "0" if s in ("-0", "") else s
 
 
+FEA_KEYS = ("wall_loops", "outer_wall_line_width", "inner_wall_line_width", "top_shell_layers", "bottom_shell_layers", "sparse_infill_density",
+            "sparse_infill_pattern")
+
+
+def _q(s):
+    """Text as a TOML string. JSON's own form, but no surrogate pairs (TOML has none) and no bare DEL."""
+    return json.dumps(str(s), ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def _toml(v):
+    """A setting value as TOML: a plain number stays a number, all else is text ("15%", "gyroid")."""
+    s = str(_one(v, ""))
+    return s if re.fullmatch(r"-?(0|[1-9]\d*)(\.\d+)?", s) else _q(s)
+
+
 def fea_block(ob, cfg):
-    """The FEA handoff block of a turned object (design 6.2, D10): R = Rz Ry Rx and the print Z axis in the source mesh frame."""
+    """The FEA handoff block of an object (design 6.2, D10): R = Rz Ry Rx, the print Z axis in the source mesh frame, the final print
+    settings of the object (its tallest normal part's), and each modifier part with its box as drawn and the keys it sets."""
     from . import __version__
+    rot = ob.src.get("rotate") or (0.0, 0.0, 0.0)
     cs = []
-    for a in ob.src["rotate"]:
+    for a in rot:
         exact = {0.0: (1, 0), 90.0: (0, 1), 180.0: (-1, 0), 270.0: (0, -1)}.get(a)
         cs.append(exact or (math.cos(math.radians(a)), math.sin(math.radians(a))))
     (cx, sx), (cy, sy), (cz, sz) = cs
@@ -105,18 +127,31 @@ def fea_block(ob, cfg):
     r = mul(rz, mul(ry, rx))
     row = lambda v: ", ".join(_n(x) for x in v)                                                         # noqa: E731
     slot, ftype = _filament(ob, cfg)
+    body = _tallest(ob)
+    final = dict(cfg, **dict(ob.src["settings"], **body.src["settings"]))
+    other = ["part %s" % _q(p.name) for p in ob.parts if p.subtype == "normal_part" and p is not body and p.src["settings"] != body.src["settings"]]
+    other += ["height range %s to %s mm" % (_n(r["min_z"]), _n(r["max_z"])) for r in ob.src.get("height_ranges") or []]
+    mods = []
+    for p in ob.parts:
+        if p.subtype == "modifier_part":
+            lo, hi = p.mesh.bbox0
+            mods += ["[[orientation.%s.modifier]]" % _q(ob.name), "name = %s" % _q(p.name),
+                     "box_min_mm = [%s]" % ", ".join(_n(x, 3) for x in lo), "box_max_mm = [%s]" % ", ".join(_n(x, 3) for x in hi),
+                     "settings = {%s}" % ", ".join("%s = %s" % (k, _toml(v)) for k, v in sorted(p.src["settings"].items()))]
     return "\n".join([
-        '[orientation."%s"]' % ob.name,
-        "mesh = %s" % json.dumps(list(dict.fromkeys(os.path.basename(p.src["mesh"]) for p in ob.parts))),
+        "[orientation.%s]" % _q(ob.name),
+        "mesh = [%s]" % ", ".join(_q(x) for x in dict.fromkeys(os.path.basename(p.src["mesh"]) for p in ob.parts)),
         'units = "%s"' % ob.parts[0].src["units"],
-        "rotate_deg = [%.9g, %.9g, %.9g]" % ob.src["rotate"],                  # after % 360: -90 shows as 270
+        "rotate_deg = [%.9g, %.9g, %.9g]" % rot,                # after % 360: -90 shows as 270
         'order = "X, then Y, then Z, about the fixed plate axes (R = Rz Ry Rx)"',
         "matrix = [%s]" % ",  ".join(row(v) for v in r),
         "build_dir_in_mesh = [%s]" % row(r[2]),
         "size_on_plate_mm = [%s, %s, %s]" % (_n(ob.w, 3), _n(ob.d, 3), _n(ob.h, 3)),
-        "layer_height = %s" % _one(cfg.get("layer_height")),
-        'filament = { slot = %d, type = "%s" }' % (slot, ftype),
-        'builder = "%s"' % __version__]) + "\n"
+        "layer_height = %s" % _one(ob.src["settings"].get("layer_height", cfg.get("layer_height"))),      # per object: Studio reads none from a part
+        "filament = { slot = %d, type = %s }" % (slot, _q(ftype))]
+        + ["%s = %s" % (k, _toml(final[k])) for k in FEA_KEYS if k in final]
+        + ["# not in these values: %s" % x for x in other]
+        + ['builder = "%s"' % __version__] + mods) + "\n"
 
 
 def hint(job, objs, cfg):

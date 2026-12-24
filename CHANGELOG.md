@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 (unreleased)
+
+### Added
+- The FEA handoff block in `summary.md` is there for every object, not only for a turned one. New lines: walls, wall line widths, top and
+  bottom layers, infill density and pattern (the object's own final values), and each modifier part with its box and the settings it sets.
+  The 3MF does not change.
+
+### Fixed
+- The FEA handoff block gave the job's layer height for an object with a layer height of its own.
+
 ## 2.0.0 (2026-12-23)
 
 Less code: what was not used is gone. Every example that stays builds byte-identical to 2.0.0-alpha.3. The tag v2.0.0-alpha.3 keeps the

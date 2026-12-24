@@ -184,11 +184,10 @@ def format_summary_md(job, s, slice_info=None):
               "- " + _tower_brim(job, cfg)] + ["- " + x for x in TOWER_NEXT] + [""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
-    turned = [ob for ob in s.objects if orient.turned_line(ob)]
-    if getattr(job, "orient_lines", None) or turned:
+    if not getattr(job, "calibration", None):                # the calibration tower has no source mesh
         L += ["## Orientation", ""] + ["- " + x for x in getattr(job, "orient_lines", None) or []]
-        L += ["- " + orient.HEIGHT] if turned else []
-        for ob in turned:                                    # the FEA handoff block (D10): the builder never runs FEA
+        L += ["- " + orient.HEIGHT] if any(orient.turned_line(ob) for ob in s.objects) else []
+        for ob in s.objects:                                 # the FEA handoff block (D10): the builder never runs FEA
             L += ["", "```toml", orient.fea_block(ob, s.config) + "```"]
         L.append("")
     L += ["## Layer G-code", ""]
