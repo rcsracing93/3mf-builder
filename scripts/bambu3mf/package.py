@@ -637,7 +637,8 @@ def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, war
                         "The part is too large for a place beside the tower. %s enable_prime_tower = false in [settings] (without a tower the colors can "
                         "mix a little where they change), or use a smaller part" % ("Set" if k in tower_plates([ob], cfg, k) else "Put it on another plate, set")
                         if not _has_place(ob, [t[:4] for t in boxes], bed, lines, (combined or {}).get(k, (0.0, None))[0])
-                        else ("Use fewer copies" if ob.src["copies"] > 1 else "Move it with position = [x, y]") + ", or put it on another plate"))
+                        else ("Use fewer copies" if ob.src["copies"] > 1 else "Move it with position = [x, y]") + ", or put it on another plate" + (
+                            ". Thin layers make the tower larger, also an object's own layer_height" if any("layer_height" in o.src["settings"] for o in obs) else "")))
         # one message per problem is enough
     errs[:] = list(dict.fromkeys(errs))
 
@@ -882,7 +883,7 @@ def custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs=(), warns=None):
         raft = rangesmod.raft_room([o["settings"] for o in here], cfg, first, lh)
         if z > plate_heights[k] + 0.0011 + raft:
             errs.append("[[layer_gcode]] z=%s is above the top of the model on plate %d (%s mm%s)" % (
-                z, k, gs(plate_heights[k]), ", at most %.1f mm on its raft" % (plate_heights[k] + raft) if raft else ""))
+                z, k, gs(plate_heights[k]), ", at most %.2f mm on its raft" % (plate_heights[k] + raft) if raft else ""))
             continue
         by_plate.setdefault(k, []).append(g)
     if errs:

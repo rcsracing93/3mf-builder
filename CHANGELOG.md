@@ -11,11 +11,11 @@
   builder knows. So is a choice that comes from the presets of your own newer Studio. The warning names the setting, the value and the version, and patch mode keeps the
   value as it is. In a file of a supported Studio the same value stays an error, and so does an unknown setting name in a job.
 - The prime tower gets its size from the filaments that print on that plate, not from all slots of the job, as in Studio. On a plate that uses
-  fewer slots than the job has, the tower can stand in another place and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
+  fewer slots than the job has, the tower can stand in another place, automatic parts can move with it, and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
 - An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
 
-- On a plate where no object has a `position`, objects with a brim (`outer_only`, `outer_and_inner`) stand further apart when there is room: 10.2 mm for two
-  brims of 5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how far to move them; it never stops a build. The validator has the
+- On a plate where no object has a `position`, objects with a brim (`outer_only`, `outer_and_inner`) or a raft with `raft_first_layer_expansion` stand further apart when there is room: 10.2 mm for two
+  brims of 5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how much room is missing; it never stops a build. The validator has the
   same warning, and counts a part's own brim at the prime tower.
 
 ### Added
@@ -31,7 +31,7 @@
   one color or such a setting, build it again. The validator names a file with the wrong purge volumes, not one with such a setting.
 - 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (more than half were refused).
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
-- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line. A pause clearly above the top layer of an object with a
+- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line or moves the part back. A pause clearly above the top layer of an object with a
   raft is refused; Studio skipped it without a word.
 - The console shows the bed temperature of each filament. A Studio folder that cannot be read no longer hides the nearest preset names.
 - Clearer for printers with two nozzles: a part that is too wide for one nozzle gets a position or a width that works, a job that tries to choose the nozzle

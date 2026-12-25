@@ -116,6 +116,9 @@ s, e = build("nobrim", obj("A", (20, 20, 5), 1, (X0 - 12, Y0 + 8)) + SECOND, "pr
 check("prime_tower_brim_width 0: no warning", s and r37(s) == [], (e, r37(s)))
 s, e = build("body", obj("A", (20, 20, 5), 1, (X0 - 9, Y0 + 8)) + SECOND)
 check("part on the tower body: an error, as before", s is None and "overlaps the prime tower" in e, e)
+check("... no word about thin layers when no object has its own layer_height", "Thin layers" not in e, e)
+s, e = build("thin", obj("A", (20, 20, 5), 1, (X0 - 9, Y0 + 8), "settings = { layer_height = 0.08 }") + SECOND)
+check("... an object with its own thin layers: the refusal says why the tower is larger", s is None and "Thin layers make the tower larger" in e, e)
 s, e = build("one", obj("A", (20, 20, 5), 1, (X0 - 12, Y0 + 8)) + obj("B", (10, 10, 5), 1, (30, 40)))
 check("no part uses the second filament, so there is no tower: no brim warning", s and r37(s) == [], (e, r37(s)))
 
