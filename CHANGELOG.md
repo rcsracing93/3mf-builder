@@ -38,6 +38,8 @@
   is told who does, and a filament of another printer brings up the same filament for yours first.
 - A mesh in the wrong unit: one that was drawn in meters no longer gets the advice to set `units = "inch"`, one that is far too large is told to check the
   export, and a part that fits the bed only when it is turned gets the `rotate` line.
+- Supports of another material: the refusal names the setting that causes it and the materials that do work, the hint names every line to write, and the
+  summary says which slot prints the layers that touch the part. On a printer with two nozzles it also says that Studio chooses the nozzles.
 - Clear messages: which plate name is the smooth PEI plate; of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
 - `--help` of `validate_bambu_3mf.py` and `sanitize_3mf.py` ends with exit code 0. A name with three backticks no longer cuts off the block in the summary.
 

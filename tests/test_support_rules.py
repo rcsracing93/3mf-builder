@@ -102,6 +102,7 @@ try:
     r = run(job([PETG, SUP_PLA], SI, 'recipe = "support-interface"'))
     check("(e4) PETG + Support for PLA, support-interface: E5, no file", refused_no_file(r, NOT_P1S), text(r))
     check("(e4) the refuse reason is in the error", "Support for PLA is for PLA only." in text(r), text(r))
+    check("(e4) ... and what does go with PETG", "For PETG the list has: PLA, Support for PLA/PETG." in text(r), text(r))
     # (f4) support-tpu with two TPU 95A filaments, both used: E6, no file
     r = run(job([TPU95, TPU95], "", 'recipe = "support-tpu"', TWO))
     check("(f4) support-tpu, two TPU 95A used: E6, no file", refused_no_file(r, "the AMS cannot feed it"), text(r))

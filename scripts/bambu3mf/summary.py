@@ -74,6 +74,8 @@ def format_summary(job, s):
                     L.append("    height %s-%s mm: layer %s mm%s%s" % (rangesmod._g(r["min_z"]), rangesmod._g(r["max_z"]), rangesmod._g(r["layer_height"]),
                              (", filament %d" % r["filament"]) if r.get("filament") else "",
                              "".join(", %s %s" % (k, _val(v)) for k, v in sorted(r["settings"].items()))))
+    if n > 1 and len(cfg.get("nozzle_diameter") or []) > 1:
+        L.append("  Nozzles: Studio chooses one for each filament when it slices. Look there before you load the spools.")
     turned = [ob for ob in s.objects if orient.turned_line(ob)]
     if turned:
         L.append("  " + orient.HEIGHT)

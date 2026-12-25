@@ -227,6 +227,9 @@ filament = 2
 - For another printer change the three names. For an H2D they are `Bambu Lab H2D 0.4 nozzle`, `0.20mm Standard @BBL H2D` and `Bambu PLA Basic @BBL H2D`; for an
   A1 mini `Bambu Lab A1 mini 0.4 nozzle`, `0.20mm Standard @BBL A1M` and `Bambu PLA Basic @BBL A1M`. `--list printer` shows the names of the printers;
   `--list process` and `--list filament`, each with `--printer "<name>"`, show the rest.
+- For supports, write `recipe = "support-tree"` at the top, above the first `[[filament]]`. For supports whose contact layers are of another material, write
+  `recipe = "support-interface"` there and, below it, `[settings]` with `support_interface_filament = 2` (the second `[[filament]]`). Pairs that work are, for example,
+  PLA with `Bambu Support For PLA` or PETG; the list is in [references/job-format.md](references/job-format.md), "Support recipes".
 - Build it: `python3 scripts/build_bambu_3mf.py sign.toml --out sign.3mf`. Then open `sign.3mf` in Bambu Studio and slice it.
 
 Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.

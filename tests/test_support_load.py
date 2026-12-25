@@ -129,7 +129,7 @@ try:
           (first(cfg.get("support_style")), first(cfg.get("wall_generator"))))
 
     # (j) support on, an interface slot, no recipe: one hint line naming support-interface; one filament: none
-    hint = 'hint: recipe "support-interface" fits PLA (slot 1) with PETG (slot 2): Bambu\'s zero-gap interface. To use it, add recipe = "support-interface".'
+    hint = 'hint: recipe "support-interface" fits PLA (slot 1) with PETG (slot 2): Bambu\'s zero-gap interface. To use it, add recipe = "support-interface" at the top of the job.'
     err, txt, cfg, md = run(job([PLA, PETG], "", "enable_support = true\n" + SI))
     check("(j) support on, interface slot 2, no recipe: builds", err is None, err)
     check("(j) exactly one hint line, the design text", txt.count("hint:") == 1 and hint in txt, txt[-800:])
@@ -137,6 +137,16 @@ try:
     check("(j) the hint changes nothing: the job's settings only", str(first(cfg.get("support_top_z_distance"))) != "0", first(cfg.get("support_top_z_distance")))
     err, txt, cfg, md = run(job([PLA, PETG], "", "enable_support = true\n"))
     check("(j) no interface slot, slot 2 unused by any part: the hint names slot 2", err is None and txt.count("hint:") == 1 and "PETG (slot 2)" in txt, err or txt[-800:])
+    check("(j) ... and the interface slot to set", "support_interface_filament = 2 under [settings]" in txt, txt[-800:])
+    err, txt, cfg, md = run(job([PLA, PETG], "", "enable_support = true\nsupport_filament = 2\n"))
+    check("(j) the whole support in PETG: the hint says to remove support_filament", "hint:" in txt and "remove support_filament" in txt, err or txt[-800:])
+    # W12: what a user with another support material reads
+    err, txt, cfg, md = run(job([PLA, PETG], 'recipe = "support-interface"', SI))
+    check("(c) the summary says what prints the contact layers, and that gap 0 is meant", "slot 2 (PETG)" in txt and "gap of 0 mm is meant" in txt, txt[-800:])
+    err, txt, cfg, md = run(job([PLA, PETG], 'recipe = "support-interface"', SI + "support_filament = 2\n"))
+    check("the whole support in PETG with the recipe: the refusal names support_filament", err and "support_filament = 0" in err and "not_for_body" not in err, err)
+    err, txt, cfg, md = run(job([PLA, PETG], "", 'recipe = "support-interface"\n' + SI))
+    check("recipe under [settings]: the message says where it goes", err and "at the top of the file" in err, err)
     err, txt, cfg, md = run(job([PLA], "", "enable_support = true\n"))
     check("(j) one filament: no hint", err is None and "hint:" not in txt, err or txt[-800:])
     err, txt, cfg, md = run(job([PLA, PETG], "", SI))

@@ -150,6 +150,12 @@ def check_support(job, raw, chk):
         #   a PLA interface; upgrade when the builder measures flat interface areas
         keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}
         job.support_lines += ["recipe %s: %s" % (name, t) for k, t in sorted(RECIPES[name]["notes"].items()) if k in keys]
+        if name == "support-interface" and sif in mats:
+            st = job.settings
+            base = int(float(str(_one(st.get("support_filament", 0)) or 0)))
+            zero = float(str(_one(st.get("support_top_z_distance", 0)))) == 0
+            job.support_lines.append("Support is on. The layers that touch the part: slot %d (%s). The rest: %s.%s" % (
+                sif, mats[sif][0], "slot %d" % base if base else "the part's filament", " The gap of 0 mm is meant: the two materials do not bond." if zero else ""))
         job.support_lines.append("recipe %s: not print-tested. A small test print is offered, never required." % name)
         return
     if not _on(job.settings.get("enable_support")):
@@ -159,7 +165,9 @@ def check_support(job, raw, chk):
         for b in parts:
             if b != s and b in mats and s in mats and _allowed_with(mats[b][0], mats[s][0]):
                 job.support_lines.append('hint: recipe "support-interface" fits %s (slot %d) with %s (slot %d): Bambu\'s zero-gap interface. '
-                                         'To use it, add recipe = "support-interface".' % (mats[b][0], b, mats[s][0], s))
+                                         'To use it, add recipe = "support-interface" at the top of the job%s%s.' % (
+                                             mats[b][0], b, mats[s][0], s, "" if sif else ", and support_interface_filament = %d under [settings]" % s,
+                                             ", and remove support_filament" if str(_one(job.settings.get("support_filament", "0"))) not in ("", "0") else ""))
                 return
 
 

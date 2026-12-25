@@ -273,6 +273,9 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
         if key in RESERVED:
             chk.err(w, "%s is set by the builder (from presets, colors and the build). Remove it.%s" % (key, " " + NOZZLE_CHOICE if key in ("filament_map", "filament_nozzle_map") else ""))
             continue
+        if opt is None and key in TOP_KEYS:
+            chk.err(w, "%s is a key of the job, not a Studio setting: write it at the top of the file, above the first line with [ ]" % key)
+            continue
         if opt is None:
             near = _closest(key, by.keys())
             chk.err(w, "Studio %s has no setting %r.%s" % (ver, key, (" Closest: " + ", ".join(near)) if near else ""))

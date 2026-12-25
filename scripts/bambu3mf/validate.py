@@ -872,18 +872,20 @@ def check_support(pkg, rep, cfg):
                         "the part does not use." % (name, sif, mats[sif]), keys=["slot"])
             # (2) pairs: (body, interface) and (body, base); same material is mode same (no finding)
             not_for_body = str(get("support_interface_not_for_body", "1")) in ("1", "true")
-            checks = [(sif, "interface", False)] if sif else []
-            checks += [(sf, "base", True)] if sf else []
+            checks = [(sif, "interface", False, "")] if sif else []
+            checks += [(sf, "base (support_filament = %d)" % sf, True, " Set support_filament = 0: the base then prints in the part's filament.")] if sf else []
             if sif and not not_for_body:
-                checks.append((sif, "base", True))
+                checks.append((sif, "base (support_interface_not_for_body is off)", True, " Set support_interface_not_for_body = true."))
             for body in sorted(b for b in parts if b in mats):      # a part slot above n is R27's finding, not a pair
-                for s, role, as_base in checks:
+                for s, role, as_base, fix in checks:
                     if s == body or s in parts or recipes.same_material(mats[s], mats[body]) or pair_ok(mats[body], mats[s], as_base):
                         continue
                     why = next((r["why"] for r in refuse if mats[body] in r["body"] and r["with"] == mats[s]), "")
-                    rep.warn("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list.%s" % (
-                        name, mats[s], s, role + (" (support_interface_not_for_body is off)" if role == "base" and s == sif else ""),
-                        mats[body], body, (" " + why) if why else ""), keys=["pair"])
+                    good = sorted({r["with"] for r in allowed if mats[body] in r["body"]})
+                    if not as_base and good:
+                        fix = " For %s the list has: %s." % (mats[body], ", ".join(good))
+                    rep.warn("R42", "plate %d" % k, "%s: %s (filament %d) as the support %s under %s (filament %d) is not on the builder's P1S list, which it uses for every printer.%s%s" % (
+                        name, mats[s], s, role, mats[body], body, (" " + why) if why else "", fix), keys=["pair"])
             # R43: gaps
             top, bottom = _num(get("support_top_z_distance")), _num(get("support_bottom_z_distance"))
             tower = k in getattr(pkg, "_tower_plates", set())
