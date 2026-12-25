@@ -275,19 +275,18 @@ def _first(v, default):
     return float(v if v is not None else default)
 
 
-def _check_layers(layers, cfg, src, edits, warns):
+def _check_layers(layers, cfg, src, edits):
+    """The errors; the validator's R32 has the warnings, and patch mode prints them."""
     errs = []
     first = _first(cfg.get("initial_layer_print_height"), 0.2)
     lh = _first(cfg.get("layer_height"), 0.2)
     bands, profiled = validate._ranges_by_wid(src.pkg), validate._profiled(src.pkg)
     for g in layers:
         here = [o for o, _parts in _on_plate(src, edits, g["plate"])]
-        level, text = ranges.layer_note(g["z"], first, lh, {_first(o["meta"].get("layer_height"), lh) for o in here} or {lh},
+        level, _text = ranges.layer_note(g["z"], first, lh, {_first(o["meta"].get("layer_height"), lh) for o in here} or {lh},
                                         [b[0] for o in here for b in bands.get(o["id"], [])],
                                         any(o["id"] in profiled or _first(o["meta"].get("raft_layers", cfg.get("raft_layers")), 0) > 0 for o in here), g["plate"]) or (None, None)
-        if level == "warn":
-            warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the nearest layer" % (gs(g["z"]), text))
-        elif level:
+        if level == "error":
             near = max(first, first + round((g["z"] - first) / lh) * lh)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (g["z"], first, lh, gs(near)))
     return errs
@@ -393,7 +392,7 @@ def run(job, out_path=None, log=None):
         raise PatchRefused(e.problems + ([src.partial] if src.partial else []))
     cfg = res.cfg
     lay = patch_cfg.Layout(cfg, n)
-    errs = _check_layers(layers, cfg, src, ms_edits, warns)
+    errs = _check_layers(layers, cfg, src, ms_edits)
     # bed temperature of the plate type, for the slots in use
     ptypes = {}
     for pi in range(1, len(src.ms["plates"]) + 1):

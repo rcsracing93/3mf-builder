@@ -746,8 +746,8 @@ def check_load_line(pkg, rep, cfg):
         box = (x0 - ox + 0.01, y0 - oy + 0.01, x1 - ox - 0.01, y1 - oy - 0.01)        # rounding in the file is not an overlap
         get = getter(it["wid"])
         grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
-        per_plate.setdefault(k, []).append((box, grow, label))
-        r = purgeline.reached(box, lines, grow)
+        per_plate.setdefault(k, []).append((box, grow, label, purgeline.raft_extra(get)))
+        r = purgeline.raft_reached(box, lines, grow, purgeline.raft_extra(get), bed)
         full = grow + purgeline.raft_extra(get)
         over = None if r else purgeline.reached(box, lines, full + plate_skirt[0])
         if over and full > grow and (k, it["wid"]) not in done:
@@ -757,7 +757,7 @@ def check_load_line(pkg, rep, cfg):
                 box, band, label, full + plate_skirt[0], name, where, what, advice)))
         if r and (k, it["wid"]) not in done:
             grow = full                                      # the message names the real edge of a raft
-            band, where, what, advice = purgeline.reached(box, lines, grow)
+            band, where, what, advice = r
             done.add((k, it["wid"]))
             rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
                     "Move it so %s" % (box[0], box[2], box[1], box[3], purgeline.message(box, band, label, grow, name, where, what), advice))
@@ -767,20 +767,21 @@ def check_load_line(pkg, rep, cfg):
         for k, parts in sorted(per_plate.items()):
             # each part box grown by its own brim first, then the union grown by the skirt (the skirt lies outside the brim);
             # the union box is a safe-side stand-in for Studio's convex hull round all objects
-            grownb = [(purgeline.grown(b, g), b, g, lab) for b, g, lab in parts]
+            grownb = [(purgeline.grown(b, g), b, g, lab, more) for b, g, lab, more in parts]
             union = (min(t[0][0] for t in grownb), min(t[0][1] for t in grownb), max(t[0][2] for t in grownb), max(t[0][3] for t in grownb))
             # shortcut: a plate skirt over both X1E back-right strips names the first strip only (as the builder), upgrade when a user meets it
             for band, where, what in lines:
                 if not purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
                     continue
                 most, key = purgeline.nearest(band, where)
-                _gb, fb, fg, flab = max(grownb, key=lambda t: key(t[0]))
+                _gb, fb, fg, flab, more = max(grownb, key=lambda t: key(purgeline.grown(t[0], t[4])))
+                tot = fg + more + plate_skirt[0]            # the message names the real edge of a raft
                 both = " and ".join(x for x in (flab, plate_skirt[1]) if x)
                 rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f; the %s part is at "
                         "x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. Move the %s part so %s" % (
                             union[0], union[2], union[1], union[3], most, fb[0], fb[2], fb[1], fb[3],
-                            purgeline.message(fb, band, both, fg + plate_skirt[0], name, where, what), most,
-                            purgeline.clear_at(band, where, fg + plate_skirt[0])))
+                            purgeline.message(fb, band, both, tot, name, where, what), most,
+                            purgeline.clear_at(band, where, purgeline.raft_room(band, where, fb, fg + plate_skirt[0], tot, bed))))
                 break
 
 

@@ -32,7 +32,7 @@
 - 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (more than half were refused).
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
 - An object with a raft has no brim in Studio, so that brim no longer stops a job at the load line. The raft itself counts now, as wide as Studio prints it: 3.5 mm
-  beyond the part with the preset values. Automatic placement keeps it off the load line, and a part whose raft lies on the line gets a warning, or is refused where
+  beyond the part with the preset values. Automatic placement keeps it off the load line when there is room, and a part whose raft lies on the line gets a warning, or is refused where
   2.1.0 refused it. A pause clearly above the top layer of an object with a raft gives a warning: Studio does not pause there.
 - Printers with two nozzles: the file names the type of both nozzles now. With one of them only, Studio's command line replaced the purge volumes that a job sets by hand.
 - The console shows the bed temperature of each filament. A Studio folder that cannot be read no longer hides the nearest preset names.

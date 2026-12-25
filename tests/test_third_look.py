@@ -134,7 +134,9 @@ if base:
     check("... a warning from the validator, no error", "R32" in f and "does not pause there" in f and "R32" not in found(q, "error"), f)
 check("... at 20.8 mm: up to which height it is certain", "up to z = 20 it is certain" in run(head() + RAFT3 + PAUSE % 20.8)[1])
 r, w = patched(run(head() + RAFT3)[0], PAUSE % 23)
-check("... patch mode writes the file and warns", r and "does not pause there" in w, w)
+check("... patch mode writes the file and warns, and does not also promise the nearest layer", r and "does not pause there" in w and "nearest layer" not in w, w)
+r, w = patched(run(head() + RAFT3)[0], PAUSE % 20.4)
+check("... patch mode at 20.4 mm: up to which height it is certain, once", r and w.count("up to z = 20 it is certain") == 1 and w.count("nearest layer") == 1, w)
 p, w = run(head() + obj() + PAUSE % 23)
 check("... without a raft it is refused, as before", p is None and "above the top" in w, w)
 
@@ -147,6 +149,27 @@ check("... with auto_brim 2.1.0 built it: builds, with a warning", p and "R41" i
 check("... the validator warns too, and has no error", p and "the raft is printed over that line" in found(p, "warning") and "R41" not in found(p, "error"), p and found(p))
 p, w = run(head(R2 % "auto_brim") + obj("position = [128, 26.5]"))
 check("... at the place that the text names: no warning", p and "R41" not in w and "R41" not in found(p), w)
+# review of these fixes: what the messages name, and automatic places without room for the whole raft
+R0 = "raft_layers = 2\n"
+p, w = run(head(R0) + obj("position = [128, 5]"))
+check("a raft part off the bed: the place that the message names is clear of the line", p is None and "y 26.5 to 246 fit" in w, w)
+p, w = run(head(R0 + "skirt_loops = 1\nskirt_per_object = 0") + obj("position = [128, 22]"))
+check("... a skirt round the plate lies outside the raft", p is None and "reaches y 6.0" in w and "at y 19 or more" in w and "15.5" not in w, w)
+p, w = run(head(R0) + obj("position = [128, 121]", mesh=box(20, 241, 5)))
+check("... no room for the whole raft: the place for the part, and what stays", p is None and "at y 13 or more (the raft can still lie on the line" in w, w)
+p, w = run(head(R0 + "raft_expansion = 0") + obj("position = [128, 24]"))
+check("... a raft that cannot be smaller: no advice to make it smaller", p and "printed over that line" in w and "make the raft smaller" not in w, w)
+x1e = head(R0).replace("P1S 0.4 nozzle\"\nprocess = \"0.20mm Standard @BBL X1C", "X1E 0.6 nozzle\"\nprocess = \"0.30mm Standard @BBL X1C 0.6 nozzle", 1).replace(PLA, "Bambu PLA Basic @BBL X1C")
+p, w = run(x1e + obj("position = [180, 136.6]", mesh=box(30, 236, 5)))
+check("... X1E, a part on the back-right line: the advice is about that line", p is None and "back edge is at y 254.5 or less" in w and "front edge" not in w, w)
+for deep, y0 in ((238, 13.0), (232, 16.5)):
+    s = package.build(load_job(write(head(R0) + obj(mesh=box(20, deep, 5)))))
+    y = s.objects[0].inst[0][1] - deep / 2
+    check("automatic place of a part of %d mm: the raft is not over the edge" % deep, abs(y - y0) < 1e-6 and not any("over the edge" in m for m in s.warnings), (y, s.warnings))
+for wide, deep in ((180, 203), (160, 210)):
+    two = obj(mesh=box(wide, deep, 5)) + "[[object.part]]\nname = 'b'\nmesh = '%s'\nfilament = 2\n" % box(20, 20, 7)
+    p, w = run(head(R0, 2) + two)
+    check("two colors, a raft part of %d x %d mm that only just fits beside the tower: builds, as with 2.1.0" % (wide, deep), p and "R37" not in found(p, "error"), w)
 from bambu3mf import purgeline  # noqa: E402
 for wide, first, want in ((1.5, -1, 3.5), (0, -1, 2.0), (4, -1, 6.0), (1.5, 5, 6.5), (1.5, 0, 2.0)):
     got = purgeline.raft_margin({"raft_layers": "2", "raft_expansion": wide, "raft_first_layer_expansion": first}.get)[0]

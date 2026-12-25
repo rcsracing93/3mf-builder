@@ -504,9 +504,26 @@ def grown(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
 
 
+def raft_room(b, where, box, hard, whole, bed):
+    """The mm that the advice for a raft on the line b uses: the whole raft when the part then still fits on the bed, else only what is an error."""
+    return whole if where == FRONT and bed and b[3] + whole + box[3] - box[1] <= bed[3] + EPS else hard
+
+
+def raft_reached(box, lines, grow, extra, bed):
+    """reached() for an error, with advice that keeps the whole raft (extra: raft_extra()) off the line when there is room for it."""
+    r = reached(box, lines, grow)
+    if not r or extra <= 0:
+        return r
+    b, where, what, advice = r
+    if raft_room(b, where, box, grow, grow + extra, bed) == grow:
+        return b, where, what, advice + " (the raft can still lie on the line then, which is a warning)"
+    return b, where, what, clear_at(b, where, grow + extra)
+
+
 def raft_message(box, b, label, grow, name, where, what, advice):
     """The warning for a raft that reaches a line of the start G-code where the part does not. advice: from reached()."""
-    return "%s; the raft is printed over that line. Move it so %s, or set a smaller raft_expansion" % (message(box, b, label, grow, name, where, what), advice)
+    return "%s; the raft is printed over that line. Move it so %s%s" % (message(box, b, label, grow, name, where, what), advice, (
+        "" if label.startswith("a raft of 2 mm") else ", or make the raft smaller: raft_first_layer_expansion = 0 and a smaller raft_expansion"))
 
 
 def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line", advice=None):

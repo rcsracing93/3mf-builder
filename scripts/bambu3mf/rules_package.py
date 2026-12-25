@@ -537,7 +537,8 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
             room = rg.raft_room([metas.get(w, {}) for w in here], cfg, first, lh)
             high = pid in heights and z > heights[pid] + 0.0011 + room
             if level == "warn" and not high:
-                rep.warn("R32", W, "top_z %s: %s; Studio runs it at the nearest layer" % (ly.get("top_z"), text))
+                rep.warn("R32", W, "top_z %s: %s; Studio runs it at the nearest layer%s" % (
+                    ly.get("top_z"), text, rg.OVER_RAFT % rg._g(round(heights[pid], 2)) if room and pid in heights and z > heights[pid] + 0.0011 else ""))
             elif level == "error":
                 rep.err("R32", W, "top_z %s is not the top of a layer (first layer %.3g mm, then %.3g mm each)" % (ly.get("top_z"), first, lh))
             elif high and room:
