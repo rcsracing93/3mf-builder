@@ -150,6 +150,11 @@ def load_geometry(job, bed, height):
     return objs, errs, warns
 
 
+def _reach(ob):
+    """How far the first layer of an object reaches beyond it: brim and skirt (ob.grow), or the whole raft."""
+    return getattr(ob, "grow", 0.0) + getattr(ob, "extra", 0.0)
+
+
 def _clash(fixed, boxes):
     """The first positioned object that a box (object, x, y) overlaps (the same test as the overlap check in layout), or None."""
     for ob, x, y in boxes:
@@ -163,14 +168,14 @@ def _clash(fixed, boxes):
 def _wide_ok(place, tw, th, cx, cy, maxw, keep_out, avoid, corner, sk, front=True):
     """Whether a group with the wide by-object gap is as good as one with the small gap: the brims are on the bed, and no part reaches a line of
     the start G-code or the corner that the printer keeps free. front False: an automatic brim over the front line does not count (the small gap has it too)."""
-    m = max(getattr(ob, "grow", 0.0) for _s, _x, _y, ob in place) + sk
+    m = max(_reach(ob) for _s, _x, _y, ob in place) + sk
     if tw + 2 * m > maxw:
         return False
     x0, y0 = cx - tw / 2.0, (max(cy, keep_out[3] + th / 2.0 + m) if keep_out is not None else cy) - th / 2.0      # where layout() puts it
     every = []
     for _s, px, py, ob in place:
         b = (x0 + px, y0 + py, x0 + px + ob.w, y0 + py + ob.d)
-        every.append(purgeline.grown(b, getattr(ob, "grow", 0.0) + sk))
+        every.append(purgeline.grown(b, _reach(ob) + sk))
         if corner and purgeline.hits(b, corner) or any(purgeline.hits(purgeline.grown(b, getattr(ob, "grow", 0.0) + getattr(ob, "auto", 0.0) + sk), a) for a in (avoid or []) + [keep_out if front else None] if a):
             return False
     # one skirt round the plate is checked as one box round all parts (R41)
@@ -227,7 +232,7 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
             continue
         # shelf packing in job order, then center the group on the bed
         maxw = bed[2] - bed[0]
-        room = bed[3] - (keep_out[3] if keep_out is not None else bed[1]) - 2 * max(getattr(ob, "grow", 0.0) for ob, _s in items) - 2 * (combined or {}).get(k, (0.0, None))[0]
+        room = bed[3] - (keep_out[3] if keep_out is not None else bed[1]) - 2 * max(_reach(ob) for ob, _s in items) - 2 * (combined or {}).get(k, (0.0, None))[0]
         sk = (combined or {}).get(k, (0.0, None))[0]
 
         def pack(gap):
@@ -255,11 +260,16 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
         if keep_out is not None:
             front = cy - th / 2.0
             group = (cx - tw / 2.0, front, cx + tw / 2.0, front + th)
+        # the whole raft behind the line when it fits, else what R41 refuses (ob.grow)
+        for reach in ((_reach, lambda ob: getattr(ob, "grow", 0.0)) if any(getattr(ob, "extra", 0.0) for ob, _s in items) else (_reach,)) if keep_out is not None else ():
+            if gy != cy:
+                break
+            notes["blocked"].pop(k, None)
             # every box grown by its brim or skirt margin (0 without one: then this is the plain group box test)
             hit = purgeline.hits(group, keep_out) or (sk > 0 and purgeline.hits(purgeline.grown(group, sk), keep_out))
             lift = sk                                       # how far the front-most grown edge is in front of the part boxes
             for _s, px, py, ob in place:
-                m = getattr(ob, "grow", 0.0)
+                m = reach(ob)
                 if m + sk > 0:                              # the plate skirt lies outside each object's own brim
                     x0 = cx - tw / 2.0 + px
                     hit = hit or purgeline.hits(purgeline.grown((x0, front + py, x0 + ob.w, front + py + ob.d), m + sk), keep_out)
@@ -268,7 +278,7 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
                 need = keep_out[3] + th / 2.0 + lift        # behind the load line (R41): the front-most grown edge on its back edge
                 # not into another line either (the X1E back-right line, PRE-1.5.2 finding 3): then R41 names the front line
                 lands = any(purgeline.hits(purgeline.grown((cx - tw / 2.0 + px, need - th / 2.0 + py, cx - tw / 2.0 + px + ob.w,
-                                                            need - th / 2.0 + py + ob.d), getattr(ob, "grow", 0.0) + sk), b)
+                                                            need - th / 2.0 + py + ob.d), reach(ob) + sk), b)
                             for b in (avoid or []) for _s, px, py, ob in place)
                 if need + th / 2.0 <= bed[3] + 1e-9 and not lands:
                     gy = need
@@ -345,7 +355,8 @@ def set_margins(job, objs, mcfg):
             return so[key] if key in so else process_get(key)
 
         ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get), process_get=process_get)
-        ob.auto = purgeline.auto_width(get)
+        ob.extra = purgeline.raft_extra(get)                # a raft: no brim, but its wider first layer
+        ob.auto = purgeline.auto_width(get) or ob.extra
         ob.solid = purgeline.solid_brim(get)
         ob.brim = ob.solid[0]
         if plate_skirt[0] > 0:
@@ -407,7 +418,8 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             box = (x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0)
             r = purgeline.reached(box, lines, grow)
             if r:
-                b, where, what, advice = r
+                grow = _reach(ob)                           # the message names the real edge of a raft
+                b, where, what, advice = purgeline.reached(box, lines, grow)
                 todo = bed and _too_large(ob, bed, lines, (combined or {}).get(ob.src["plate"], (0.0, None))[0], turnable, corner) \
                     or "Move it with position = [x, y] so %s, or put fewer objects on the plate" % advice
                 errs.append("R41 plate %d: [[object]] #%d (%s)%s %s%s. %s." % (ob.src["plate"], ob.index, ob.name,
@@ -454,6 +466,10 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             r = purgeline.reached(box, lines, grow + wide + skp)
             if r:
                 b, where, what, advice = r
+                if getattr(ob, "extra", 0.0):
+                    warns.append("R41 plate %d: [[object]] #%d (%s)%s %s." % (ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
+                                 purgeline.raft_message(box, b, ob.grow_label, grow + wide + skp, name, where, what, advice)))
+                    break
                 warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
                     ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
                     purgeline.auto_message("the part", box, b, wide, grow + skp, name, where, what, advice)))
@@ -492,7 +508,7 @@ def _box(ob, x, y, m=0.0):
 
 def _over(ob, bed):
     """mm that an object with its brim, skirt or raft goes over the edge of the bed (below 0: inside)."""
-    return max(wipetower.beyond(bed, _box(ob, x, y, getattr(ob, "grow", 0.0))) for x, y in ob.inst)
+    return max(wipetower.beyond(bed, _box(ob, x, y, _reach(ob))) for x, y in ob.inst)
 
 
 def _fits(moved, others, keep, cfg, bed, lines, skirt, auto=True, free=True):
@@ -508,7 +524,7 @@ def _fits(moved, others, keep, cfg, bed, lines, skirt, auto=True, free=True):
     for ob, x, y in moved:
         b, g = _box(ob, x, y), getattr(ob, "grow", 0.0)
         if b[0] < bed[0] - 1e-6 or b[1] < bed[1] - 1e-6 or b[2] > bed[2] + 1e-6 or b[3] > bed[3] + 1e-6 or (corner and wipetower.hits(b, corner)) \
-                or any(wipetower.hits(purgeline.grown(b, g), t) for t in keep) or purgeline.reached(b, lines, g + (getattr(ob, "auto", 0.0) if auto else 0.0) + skirt):
+                or any(wipetower.hits(purgeline.grown(b, g + (getattr(ob, "extra", 0.0) if auto else 0.0)), t) for t in keep) or purgeline.reached(b, lines, g + (getattr(ob, "auto", 0.0) if auto else 0.0) + skirt):
             return False
         for o, ox, oy in others:
             m = g + getattr(o, "grow", 0.0)
@@ -532,7 +548,8 @@ def clear_tower(objs, cfg, heights, bed, towers, lines, combined):
         keep = [wipetower.reach(cfg, t, heights[k]) for t in wipetower.tower_boxes(own, n, heights[k], bed, k, grows)]
         group = [(ob, slot) for ob in objs if ob.src["plate"] == k and ob.src["position"] is None for slot in ob.inst]
         fixed = [(ob, *ob.inst[0]) for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
-        near = [b for ob, s in group for b in [_box(ob, *s, getattr(ob, "grow", 0.0))] if any(wipetower.hits(b, t) for t in keep)]
+        near = [b for ob, s in group for b in [_box(ob, *s, _reach(ob))] if any(wipetower.hits(b, t) for t in keep)]
+        only = not any(wipetower.hits(_box(ob, *s, getattr(ob, "grow", 0.0)), t) for ob, s in group for t in keep)      # only the raft touches: no move that is worse
         if not near:
             continue
         skirt = (combined or {}).get(k, (0.0, None))[0]
@@ -542,7 +559,7 @@ def clear_tower(objs, cfg, heights, bed, towers, lines, combined):
         # shortcut: the first 12 positioned parts give steps too (the time grows with their square); upgrade when a full plate finds no place
         moves = _steps(near, keep + ([corner] if corner else []) + [_box(ob, x, y, getattr(ob, "grow", 0.0)) for ob, x, y in fixed[:12]])
         both = sorted(((a[0], b[1], "") for a in moves if a[0] for b in moves if b[1]), key=lambda s: abs(s[0]) + abs(s[1]))
-        step = next(((dx, dy) for tries in (moves, both) for auto, free in ((True, True), (False, True), (False, False)) for dx, dy, _to in tries
+        step = next(((dx, dy) for tries in (moves, both) for auto, free in ((True, True), (False, True), (False, False))[:1 if only else 3] for dx, dy, _to in tries
                      if _fits([(ob, s[0] + dx, s[1] + dy) for ob, s in group], fixed, keep, cfg, bed, lines, skirt, auto, free)), (0.0, 0.0))
         if step == (0.0, 0.0):
             stuck.add(k)
@@ -611,7 +628,7 @@ def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, war
                          "prime_tower_brim_width in [settings]." % (k, out))
         named = set()
         for i, (ob, x, y) in enumerate(placed):
-            b = _box(ob, x, y, getattr(ob, "grow", 0.0))
+            b = _box(ob, x, y, _reach(ob))
             if ob.index in named or not wipetower.hits(b, r) or wipetower.hits(_box(ob, x, y), boxes[0]):
                 continue
             named.add(ob.index)
@@ -625,7 +642,7 @@ def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, war
             # shortcut: the validator counts a brim or raft here (R37), no skirt and no brim_ears, so it can be silent; upgrade when a user meets it
             warns.append("R37 plate %d: [[object]] #%d (%s)%s is in the brim of the prime tower (x %.0f..%.0f, y %.0f..%.0f with the brim); "
                          "the first layers would print over each other. %s." % (
-                             k, ob.index, ob.name, "" if wipetower.hits(_box(ob, x, y), r) else " with its own brim", r[0], r[2], r[1], r[3], fix))
+                             k, ob.index, ob.name, "" if wipetower.hits(_box(ob, x, y), r) else " with its own %s" % ("raft" if ob.extra else "brim"), r[0], r[2], r[1], r[3], fix))
         for x0, y0, x1, y1 in own:
             if wipetower.beyond(bed, (x0, y0, x1, y1)) > 1e-6:
                 errs.append("R37 plate %d: the prime tower (x %.0f..%.0f, y %.0f..%.0f) is not inside the printable area. Use a smaller prime_tower_width or fewer colors." % (k, x0, x1, y0, y1))
@@ -873,18 +890,20 @@ def custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs=(), warns=None):
         own = {float(o["settings"].get("layer_height", lh)) for o in here} or {lh}
         raft = max([float(o["settings"].get("raft_layers", cfg.get("raft_layers") or 0)) for o in here] or [0])
         level, text = rangesmod.layer_note(z, first, lh, own, [r["min_z"] for o in here for r in o.get("height_ranges") or []], raft > 0, k) or (None, None)
-        if level == "warn":
+        top, room = plate_heights[k], rangesmod.raft_room([o["settings"] for o in here], cfg, first, lh)
+        high = z > top + 0.0011 + room
+        if level == "warn" and not (high and room):
             if warns is not None:
-                warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the nearest layer" % (gs(z), text))
-        elif level:
+                warns.append("[[layer_gcode]] z=%s: %s. Studio runs it at the nearest layer%s" % (gs(z), text, rangesmod.OVER_RAFT % gs(top) if room and z > top + 0.0011 else ""))
+        elif level == "error":
             lo = max(first, nearest)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (z, first, lh, gs(lo)))
             continue
-        raft = rangesmod.raft_room([o["settings"] for o in here], cfg, first, lh)
-        if z > plate_heights[k] + 0.0011 + raft:
-            errs.append("[[layer_gcode]] z=%s is above the top of the model on plate %d (%s mm%s)" % (
-                z, k, gs(plate_heights[k]), ", at most %.2f mm on its raft" % (plate_heights[k] + raft) if raft else ""))
+        if high and not room:
+            errs.append("[[layer_gcode]] z=%s is above the top of the model on plate %d (%s mm)" % (z, k, gs(top)))
             continue
+        if high and warns is not None:                      # not refused: release 2.1.0 built it
+            warns.append("[[layer_gcode]] z=%s: %s" % (gs(z), rangesmod.above_raft(top, room, k)))
         by_plate.setdefault(k, []).append(g)
     if errs:
         raise JobError(errs)
@@ -1029,7 +1048,7 @@ def build(job, out_path=None):
     def free(ob, x, y):
         k = ob.src["plate"]
         keep = [wipetower.reach(cfg, t, plate_heights[k]) for n, grows, own in [towers[k]] for t in wipetower.tower_boxes(own, n, plate_heights[k], bed, k, grows)] if k in towers else []
-        return wipetower.beyond(bed, _box(ob, x, y, getattr(ob, "grow", 0.0))) <= 1e-6 and _fits([(ob, x, y)], [], keep, cfg, bed, lines, combined.get(k, (0.0, None))[0])
+        return wipetower.beyond(bed, _box(ob, x, y, _reach(ob))) <= 1e-6 and _fits([(ob, x, y)], [], keep, cfg, bed, lines, combined.get(k, (0.0, None))[0])
     warns.extend(out_of_reach(objs, cfg, free))
     each = res.vp if len(cfgmod.nozzle_types(cfg)) > 1 else 1   # entries of a per-nozzle setting on an object
     corner = purgeline.excluded(cfg)

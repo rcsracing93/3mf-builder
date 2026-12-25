@@ -160,7 +160,7 @@ def check_support(job, raw, chk):
                 body = {p["filament"] for p in ob["parts"]} | set(ranges.job_filaments(ob.get("height_ranges")))
                 apart = float(str(_one(st.get("support_top_z_distance", 0)))) == 0 and all(b in mats and _allowed_with(mats[b][0], mats[own][0]) for b in body)
                 said.setdefault("The layers that touch the part: slot %d (%s). The rest: %s.%s" % (
-                    own, mats[own][0], "slot %d" % base if base else "the part's filament", " The gap of 0 mm is meant: the two materials do not bond." if apart else ""), []).append(ob["name"])
+                    own, mats[own][0], "slot %d" % base if base else "the filament that is loaded at that moment (support_filament = 0)" if len(parts) > 1 else "the part's filament", " The gap of 0 mm is meant: the two materials do not bond." if apart else ""), []).append(ob["name"])
             job.support_lines += ["Support is on%s. %s" % (" for " + ", ".join(names) if len(said) > 1 or len(names) < len(job.objects) else "", t) for t, names in said.items()]
         job.support_lines.append("recipe %s: not print-tested. A small test print is offered, never required." % name)
         return

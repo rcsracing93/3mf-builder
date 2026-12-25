@@ -235,6 +235,9 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
                               "and nozzle_volume_type). Pick a filament made for this printer and nozzle." % (
                                   i + 1, job.filaments[i]["preset"], ", ".join(fv), act[0]))
     stats = ["%s#1" % t for t in nozzle_types(cfg)]          # one entry per nozzle
+    if len(stats) > 1 and "nozzle_volume_type" in keys:
+        # one entry per nozzle: with fewer, Studio's command line calculates the purge volumes again and drops those of the job (BambuStudio.cpp)
+        cfg["nozzle_volume_type"] = nozzle_types(cfg)
     cfg["extruder_nozzle_stats"] = stats
     cfg["extruder_nozzle_stats_new"] = list(stats)
     # 2.9.1 only (real 2.9.1.70 save, 4-color fixture): nozzle diameter per filament and physical slot per extruder

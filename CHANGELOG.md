@@ -14,7 +14,7 @@
   fewer slots than the job has, the tower can stand in another place, automatic parts can move with it, and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
 - An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
 
-- On a plate where no object has a `position`, objects with a brim (`outer_only`, `outer_and_inner`) or a raft with `raft_first_layer_expansion` stand further apart when there is room: 10.2 mm for two
+- On a plate where no object has a `position`, objects with a brim (`outer_only`, `outer_and_inner`) or a raft stand further apart when there is room: 10.2 mm for two
   brims of 5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how much room is missing; it never stops a build. The validator has the
   same warning, and counts a part's own brim at the prime tower.
 
@@ -31,8 +31,10 @@
   one color or such a setting, build it again. The validator names a file with the wrong purge volumes, not one with such a setting.
 - 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (more than half were refused).
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
-- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line or moves the part back. A pause clearly above the top layer of an object with a
-  raft is refused; Studio skipped it without a word.
+- An object with a raft has no brim in Studio, so that brim no longer stops a job at the load line. The raft itself counts now, as wide as Studio prints it: 3.5 mm
+  beyond the part with the preset values. Automatic placement keeps it off the load line, and a part whose raft lies on the line gets a warning, or is refused where
+  2.1.0 refused it. A pause clearly above the top layer of an object with a raft gives a warning: Studio does not pause there.
+- Printers with two nozzles: the file names the type of both nozzles now. With one of them only, Studio's command line replaced the purge volumes that a job sets by hand.
 - The console shows the bed temperature of each filament. A Studio folder that cannot be read no longer hides the nearest preset names.
 - Clearer for printers with two nozzles: a part that is too wide for one nozzle gets a position or a width that works, a job that tries to choose the nozzle
   is told who does, and a filament of another printer brings up the same filament for yours first.

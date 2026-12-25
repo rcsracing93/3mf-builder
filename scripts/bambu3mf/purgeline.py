@@ -355,7 +355,11 @@ def _raft(get):
 def brim_margin(get):
     """(mm, label): how far a brim reaches beyond the part. outer_only, outer_and_inner and brim_ears: brim_object_gap + brim_width
     (when the width is above 0). inner_only and no_brim: 0. auto_brim: 0 here (see auto_width)."""
-    kind = None if _raft(get) else _word(get("brim_type"))
+    return (0.0, None) if _raft(get) else _outer_brim(get)
+
+
+def _outer_brim(get):
+    kind = _word(get("brim_type"))
     width = _num(get("brim_width"))
     gap = _num(get("brim_object_gap")) or 0.0
     if kind in _BRIM_NAMES and width is not None and width > 0:
@@ -422,12 +426,21 @@ def _larger_skirt(get, process_get):
 
 
 def raft_margin(get):
-    """(mm, label): how far the first layer of a raft reaches beyond the part."""
-    # shortcut: raft_first_layer_expansion -1 (automatic, the preset value) counts as 0; upgrade when a slice shows what Studio makes of it
-    mm = _num(get("raft_first_layer_expansion")) or 0.0
-    if not _raft(get) or mm <= 0:
+    """(mm, label): how far the first layer of a raft reaches beyond the part: raft_expansion plus raft_first_layer_expansion (-1, the preset value, is
+    automatic and gives 2 mm), 2 mm at least. Measured in five slices of Studio 2.9.2.62 (P1S 0.4), not read in its source."""
+    if not _raft(get):
         return 0.0, None
-    return mm, "a raft (raft_first_layer_expansion %g)" % mm
+    wide, first = _num(get("raft_expansion")), _num(get("raft_first_layer_expansion"))
+    wide, first = 1.5 if wide is None else wide, -1.0 if first is None else first
+    mm = max(2.0, wide + (2.0 if first < 0 else first))
+    return mm, "a raft of %g mm (raft_expansion %g, raft_first_layer_expansion %g)" % (mm, wide, first)
+
+
+def raft_extra(get):
+    """The part of raft_margin() that gives a warning at the start G-code's lines, not an error: what release 2.1.0 did not count, so no job that it
+    built is refused. It counted the wider one of the brim, which Studio does not print there, and raft_first_layer_expansion."""
+    mm = raft_margin(get)[0]
+    return mm - min(mm, max(_outer_brim(get)[0], _num(get("raft_first_layer_expansion")) or 0.0, 0.0))
 
 
 def margin(get, skirt=True, process_get=None):
@@ -439,6 +452,7 @@ def margin(get, skirt=True, process_get=None):
     sm, sl = skirt_margin(_larger_skirt(get, process_get) if process_get else get) if skirt else (0.0, None)
     if _raft(get):
         bm, bl = raft_margin(get)
+        bm -= raft_extra(get)
     labels = [x for x in (bl, sl) if x]
     return bm + sm, " and ".join(labels) if labels else None
 
@@ -446,7 +460,7 @@ def margin(get, skirt=True, process_get=None):
 def solid_brim(get):
     """(mm, label): the brim, or the first layer of a raft, that is printed for certain round one object; no skirt. auto_brim counts 0 (Studio
     decides, often for none), and brim_ears too: it needs ear points, which the builder does not write."""
-    return (0.0, None) if _word(get("brim_type")) == "brim_ears" and not _raft(get) else margin(get, skirt=False)
+    return raft_margin(get) if _raft(get) else (0.0, None) if _word(get("brim_type")) == "brim_ears" else brim_margin(get)
 
 
 def brims_meet(parts):
@@ -481,13 +495,18 @@ def meet_text(hit, who, a, b):
     else:
         text = "the %s of %s can run into each other" % ("rafts" if all(raft) else "brim and the raft" if any(raft) else "brims", who)
         then = "They can print over each other or stick together" if any(raft) else "Studio then makes one brim of them, so you have to cut the parts apart after the print"
-    keys = [k for k, on in (("brim_width", any(mm and not r for (_n, (mm, _l)), r in zip((a, b), raft))), ("raft_first_layer_expansion", any(raft))) if on]
+    keys = [k for k, on in (("brim_width", any(mm and not r for (_n, (mm, _l)), r in zip((a, b), raft))), ("raft_first_layer_expansion (0 is the smallest) or raft_expansion", any(raft))) if on]
     return "%s: the parts are %.1f mm apart and need %.1f mm. %s" % (text, hit[0], hit[1], then), " or ".join(keys)
 
 
 def grown(box, m):
     """The box (x0, y0, x1, y1) grown by m mm on every side."""
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
+
+
+def raft_message(box, b, label, grow, name, where, what, advice):
+    """The warning for a raft that reaches a line of the start G-code where the part does not. advice: from reached()."""
+    return "%s; the raft is printed over that line. Move it so %s, or set a smaller raft_expansion" % (message(box, b, label, grow, name, where, what), advice)
 
 
 def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line", advice=None):

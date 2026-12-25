@@ -160,6 +160,8 @@ try:
     check("the interface slot also prints a part: no hint, the recipe would be refused", err is None and "hint:" not in txt, err or txt[-800:])
     err, txt, cfg, md = run(job([PLA, PETG, SUP_PP.replace("PLA/PETG", "PLA")], "", ON + "support_interface_filament = 3\n", slots=(1, 2)))
     check("the interface material fits one of two parts only: no hint", err is None and "hint:" not in txt, err or txt[-800:])
+    err, txt, cfg, md = run(job([PLA, PLA, PETG], 'recipe = "support-interface"', "support_interface_filament = 3\n", slots=(1, 2)))
+    check("two filaments on the parts: the rest of the support prints in the loaded one", "The rest: the filament that is loaded at that moment" in txt, err or txt[-800:])
     err, txt, cfg, md = run(job([PLA], "", "filament = 2\n"))
     check("filament under [settings]: a table of its own", err and "a line [[filament]] (double brackets)" in err, err)
     err, txt, cfg, md = run(job([PLA, PETG], "", 'recipe = "support-interface"\n' + SI))

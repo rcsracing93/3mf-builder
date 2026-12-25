@@ -285,7 +285,7 @@ A range that ends above the top of the object is a warning (Studio stops it at t
 
 - One change per layer: of two changes at the same height Studio runs only the first in the job (the builder warns). Put both in one `gcode` text.
 - On a plate that prints by object (`print_sequence = "by object"`) with more than one object, Studio runs no change at all (a warning).
-- On an object with a raft the height counts from the plate, raft included. Studio runs the change at the nearest layer, and none above the top layer.
+- On an object with a raft the height counts from the plate, raft included. Studio runs the change at the nearest layer, and none above the top layer (a warning).
 
 ## `[temperature_tower]` (shortcut that writes one temperature change per step)
 
@@ -539,7 +539,7 @@ such as [W6] is a page of the Bambu wiki; `support_recipes.json` has its address
 | `enable_support` | `true` | Support on. |
 | `support_type` | `"tree(auto)"` | As Studio's support table. |
 | `support_style` | `"tree_hybrid"` | Studio prints hybrid anyway with top gap 0; written so it shows in the G-code. |
-| `support_filament` | `0` | The base prints in the part's filament. |
+| `support_filament` | `0` | The base prints in the filament that is loaded at that moment: the part's, or another one of the plate. |
 | `support_interface_not_for_body` | `true` | The interface filament prints only the interface. |
 | `support_top_z_distance` | `0` | No gap: the two materials do not bond. |
 | `support_interface_spacing` | `0` | A closed interface face. |

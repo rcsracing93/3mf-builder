@@ -378,9 +378,9 @@ check("by object: the wide gap does not put an automatic brim on the front line"
 
 RAFT3 = obj(CUBE, more="settings = { raft_layers = 3 }")
 p, w = run(head(*P1S) + fil(A) + RAFT3 + PAUSE % (200, "true"))
-check("a raft: a pause far above the part is refused", p is None and "above the top" in w, w)
+check("a raft: a pause far above the part builds, with a warning that Studio does not pause", p is not None and "does not pause there" in w, w)
 p = edit(g, top("200"))
-check("... an error from the validator", "R32" in found(p, "error") and "above the top" in found(p, "error"), found(p))
+check("... a warning from the validator, no error", "R32" not in found(p, "error") and "does not pause there" in found(p, "warning"), found(p))
 p, w = run(head(*P1S) + fil(A) + RAFT3 + PAUSE % (20.5, "true"))
 check("... just above it, in the height that the raft adds, is not", p is not None, w)
 

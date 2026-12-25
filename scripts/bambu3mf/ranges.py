@@ -189,6 +189,15 @@ def raft_room(metas, cfg, first, lh):
     return room
 
 
+OVER_RAFT = ", but nothing at all when that height is above the top layer: up to z = %s it is certain"
+
+
+def above_raft(top, room, plate):
+    """The warning for a change above the top layer of a plate with a raft. top: the height of the parts; room: raft_room()."""
+    return ("above the top of the model on plate %d (%s mm, at most %.2f mm on its raft), so Studio does not pause there and runs no temperature change or G-code. "
+            "Give z = %s or less" % (plate, _g(top), top + room, _g(top)))
+
+
 def layer_note(z, first, lh, own, starts, unknown, plate):
     """None when z is a layer top on the plate, else ("warn" or "error", text). own: the layer heights of its objects; starts: where their
     height ranges start; unknown: an object has a raft (it lifts the part) or variable layer heights."""

@@ -76,9 +76,11 @@ check("two copies: the same room", p and abs(apart(at) - 10.2) < 0.01, at or w)
 p, w, at = run("", obj("A", more="settings = { brim_type = \"outer_only\", brim_width = 8, brim_object_gap = 0.1 }") + obj("B"))
 check("only one part has a brim: room for that one", p and abs(apart(at) - 8.1) < 0.01, at or w)
 for name, sets in (("auto_brim (Studio decides)", 'brim_type = "auto_brim"\nbrim_width = 5'), ("no brim", 'brim_type = "no_brim"'),
-                   ("brim_ears without a point", 'brim_type = "brim_ears"\nbrim_width = 5'), ("a raft, which has no brim", BRIM + "raft_layers = 2")):
+                   ("brim_ears without a point", 'brim_type = "brim_ears"\nbrim_width = 5')):
     p, w, at = run(sets, TWO)
     check("%s: 5 mm apart as before, no warning" % name, p and abs(apart(at) - 5.0) < 0.01 and "run into" not in w, (at, w))
+p, w, at = run(BRIM + "raft_layers = 2", TWO)
+check("two rafts: 2 x 3.5 mm apart, the brim does not count", p and abs(apart(at) - 7.0) < 0.01 and "run into" not in w, (at, w))
 
 # ---- no room: the small gap as before, and a warning
 p, w, at = run(BRIM, obj("A", (78, 78, 10), "copies = 6"))

@@ -534,11 +534,14 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
             raft = max([V._num(metas.get(w, {}).get("raft_layers", cfg.get("raft_layers"))) for w in here] or [0.0])
             unknown = raft > 0 or any(w in profiled for w in here)
             level, text = rg.layer_note(z, first, lh, own, [r[0] for w in here for r in ranges.get(w, [])], unknown, pid) or (None, None)
-            high = pid in heights and z > heights[pid] + 0.0011 + rg.raft_room([metas.get(w, {}) for w in here], cfg, first, lh)
+            room = rg.raft_room([metas.get(w, {}) for w in here], cfg, first, lh)
+            high = pid in heights and z > heights[pid] + 0.0011 + room
             if level == "warn" and not high:
                 rep.warn("R32", W, "top_z %s: %s; Studio runs it at the nearest layer" % (ly.get("top_z"), text))
             elif level == "error":
                 rep.err("R32", W, "top_z %s is not the top of a layer (first layer %.3g mm, then %.3g mm each)" % (ly.get("top_z"), first, lh))
+            elif high and room:
+                rep.warn("R32", W, "top_z %s: %s" % (ly.get("top_z"), rg.above_raft(round(heights[pid], 2), room, pid)))
             elif high:
                 rep.err("R32", W, "top_z %s is above the top of the model on plate %d (%.3f mm); Studio ignores it" % (ly.get("top_z"), pid, heights[pid]))
         mode = pl.find("mode")

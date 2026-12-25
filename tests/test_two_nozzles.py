@@ -79,6 +79,8 @@ if s:
     check("a file of 2.1.0 with one block: the validator warns", r14 and all(f.level == "warning" for f in r14) and any("flush_volumes_matrix" in f.msg for f in r14), [str(f) for f in r14])
 job, s, why = build(H2D, TWO, top='purge = { "1>2" = 333 }')
 m = s.config["flush_volumes_matrix"] if s else []
+check("the file names the type of both nozzles, so Studio's command line keeps that volume", s and s.config["nozzle_volume_type"] == ["Standard"] * 2, why)
+check("... and does not call it a change of the user", s and "nozzle_volume_type" not in json.dumps(s.config["different_settings_to_system"]), s and s.config["different_settings_to_system"])
 check("a purge volume by hand counts for both nozzles", len(m) == 8 and m[1] == m[5] == "333", why or m)
 job, s, why = build(H2D, obj("A", 1), colors=("#FF0000",))
 check("H2D, one color: one 0 for each nozzle", s and s.config["flush_volumes_matrix"] == ["0", "0"], why or s.config["flush_volumes_matrix"])

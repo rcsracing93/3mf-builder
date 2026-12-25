@@ -695,9 +695,10 @@ def check_wipe_tower(pkg, rep, cfg):
             for (b, _z), (m, _label) in zip(items, brims[k]):
                 if wipetower.hits(purgeline.grown(b, m - 0.05), wide):      # the builder may put a part against it
                     alone = wipetower.hits(purgeline.grown(b, -0.05), wide)
+                    own = "raft" if "raft" in (_label or "") else "brim"
                     rep.warn("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f)%s is in the space the prime tower needs with its brim%s "
                              "(x %.0f..%.0f, y %.0f..%.0f); the first layers can print over each other. Move the part a few mm away from the tower" % (
-                                 b[0], b[2], b[1], b[3], "" if alone else " with its own brim", " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
+                                 b[0], b[2], b[1], b[3], "" if alone else " with its own " + own, " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
                     break
         out = wipetower.beyond(bed, wipetower.reach(cfg, (bx0, by0, bx0 + w0, by0 + d0), max_h))
         if out > 1e-6:
@@ -747,8 +748,16 @@ def check_load_line(pkg, rep, cfg):
         grow, label = purgeline.margin(get, skirt=purgeline.object_skirt(get, cfg.get), process_get=cfg.get)
         per_plate.setdefault(k, []).append((box, grow, label))
         r = purgeline.reached(box, lines, grow)
+        full = grow + purgeline.raft_extra(get)
+        over = None if r else purgeline.reached(box, lines, full + plate_skirt[0])
+        if over and full > grow and (k, it["wid"]) not in done:
+            band, where, what, advice = over
+            done.add((k, it["wid"]))
+            rep.warn("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s" % (box[0], box[2], box[1], box[3], purgeline.raft_message(
+                box, band, label, full + plate_skirt[0], name, where, what, advice)))
         if r and (k, it["wid"]) not in done:
-            band, where, what, advice = r
+            grow = full                                      # the message names the real edge of a raft
+            band, where, what, advice = purgeline.reached(box, lines, grow)
             done.add((k, it["wid"]))
             rep.err("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. "
                     "Move it so %s" % (box[0], box[2], box[1], box[3], purgeline.message(box, band, label, grow, name, where, what), advice))
@@ -873,7 +882,7 @@ def check_support(pkg, rep, cfg):
             # (2) pairs: (body, interface) and (body, base); same material is mode same (no finding)
             not_for_body = str(get("support_interface_not_for_body", "1")) in ("1", "true")
             checks = [(sif, "interface", False, "")] if sif else []
-            checks += [(sf, "base (support_filament = %d)" % sf, True, " Set support_filament = 0: the base then prints in the part's filament.")] if sf else []
+            checks += [(sf, "base (support_filament = %d)" % sf, True, " Set support_filament = 0: the base then prints in the filament that the printer has loaded at that moment, so in one of the filaments of the plate.")] if sf else []
             if sif and not not_for_body:
                 checks.append((sif, "base (support_interface_not_for_body is off)", True, " Set support_interface_not_for_body = true."))
             for body in sorted(b for b in parts if b in mats):      # a part slot above n is R27's finding, not a pair

@@ -127,10 +127,34 @@ for bad in ("nan", "inf"):
     q = edit(base, "Metadata/project_settings.config", lambda t, bad=bad: re.sub(r'"raft_contact_distance": "[^"]*"', '"raft_contact_distance": "%s"' % bad, t))
     check("... raft_contact_distance %s in a file: named, and the other checks go on" % bad, "malformed in a way" not in found(q), found(q, "error"))
 p, w = run(head() + RAFT3 + PAUSE % 23)
-check("... one at 23 mm is not: refused", p is None and "above the top" in w, w)
+check("... one at 23 mm is not: it builds, and the warning says that Studio does not pause and which height works", p and "does not pause there" in w and "Give z = 20 or less" in w, w)
 if base:
-    f = found(edit(base, GC, lambda t: t.replace('top_z="20.8"', 'top_z="23"')), "error")
-    check("... an error from the validator", "R32" in f and "above the top" in f, f)
+    q = edit(base, GC, lambda t: t.replace('top_z="20.8"', 'top_z="23"'))
+    f = found(q, "warning")
+    check("... a warning from the validator, no error", "R32" in f and "does not pause there" in f and "R32" not in found(q, "error"), f)
+check("... at 20.8 mm: up to which height it is certain", "up to z = 20 it is certain" in run(head() + RAFT3 + PAUSE % 20.8)[1])
+r, w = patched(run(head() + RAFT3)[0], PAUSE % 23)
+check("... patch mode writes the file and warns", r and "does not pause there" in w, w)
+p, w = run(head() + obj() + PAUSE % 23)
+check("... without a raft it is refused, as before", p is None and "above the top" in w, w)
+
+# ---- the raft at the load line, as wide as Studio prints it (NOTE-3, measured: 3.5 mm with the preset values)
+R2 = 'raft_layers = 2\nbrim_type = "%s"\nbrim_width = 8'
+p, w = run(head(R2 % "outer_only") + obj("position = [128, 24]"))
+check("a raft on the load line where 2.1.0 refused the brim: refused, the text names the raft", p is None and "R41" in w and "a raft of 3.5 mm" in w and "y 10.5" in w and "16.5 or more" in w, w)
+p, w = run(head(R2 % "auto_brim") + obj("position = [128, 24]"))
+check("... with auto_brim 2.1.0 built it: builds, with a warning", p and "R41" in w and "the raft is printed over that line" in w and "16.5 or more" in w, w)
+check("... the validator warns too, and has no error", p and "the raft is printed over that line" in found(p, "warning") and "R41" not in found(p, "error"), p and found(p))
+p, w = run(head(R2 % "auto_brim") + obj("position = [128, 26.5]"))
+check("... at the place that the text names: no warning", p and "R41" not in w and "R41" not in found(p), w)
+from bambu3mf import purgeline  # noqa: E402
+for wide, first, want in ((1.5, -1, 3.5), (0, -1, 2.0), (4, -1, 6.0), (1.5, 5, 6.5), (1.5, 0, 2.0)):
+    got = purgeline.raft_margin({"raft_layers": "2", "raft_expansion": wide, "raft_first_layer_expansion": first}.get)[0]
+    check("raft_expansion %g, raft_first_layer_expansion %g: %g mm, as sliced" % (wide, first, want), got == want, got)
+job = load_job(write(head("raft_layers = 2") + obj("copies = 14", mesh=box(30, 76, 3))))
+s = package.build(job)
+front = min(y - ob.d / 2 for ob in s.objects for _x, y in ob.inst)
+check("automatic places: the raft is clear of the load line", front >= 16.5 - 1e-6 and not any("R41" in x for x in s.warnings), (front, s.warnings))
 
 # ---- layer G-code on a plate that prints by object (Print.cpp: only a by-layer print, or one object, gets it)
 BYOBJ = 'print_sequence = "by object"'
