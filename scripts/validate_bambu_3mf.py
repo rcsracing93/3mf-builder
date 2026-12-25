@@ -21,7 +21,7 @@ FLAGS = ("--json", "--privacy")
 def main(argv):
     safe_console()
     if not argv or "-h" in argv or "--help" in argv:
-        print(__doc__.strip()); return 2
+        print(__doc__.strip()); return 0 if argv else 2
     try:
         argv = profiles.use_argv(argv)
     except profiles.ProfileError as e:

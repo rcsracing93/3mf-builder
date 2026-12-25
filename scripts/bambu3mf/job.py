@@ -78,7 +78,7 @@ def read_raw(path):
     try:
         return tomllib.loads(text)
     except ValueError as e:
-        raise ValueError("%s%s" % (e, BACKSLASH if re.search(r'"[A-Za-z]:\\(?!\\)|"\\\\(?!\\)', text) else ""))
+        raise ValueError("%s%s" % (e, BACKSLASH if re.search(r'"[A-Za-z]:\\(?!\\)|"\\\\(?!\\)', text) or re.match(r"Unescaped '\\|Invalid hex", str(e)) else ""))
 
 
 BACKSLASH = ". In a text with double quotes a backslash starts a code. Write a Windows path with / or in single quotes, e.g. 'C:\\parts\\cube.stl'"
@@ -964,7 +964,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     for g in job.layer_gcode:
         one = (g["kind"], g["value"] if isinstance(g["value"], str) or g["kind"] != "pause" else "")           # true and "" are the same plain pause
         if there.setdefault((g["plate"], g["z"]), one) != one and g["kind"] + there[(g["plate"], g["z"])][0] != "temperature" * 2:
-            chk.warn("layer_gcode z=%g" % g["z"], "plate %d has two different changes at this height, and Studio may run only one of them. Put them on two layers, or in one gcode text" % g["plate"])
+            chk.warn("layer_gcode z=%g" % g["z"], "plate %d has two different changes at this height, and Studio runs only the first of them (%s). Put them on two layers, or in one gcode text" % (
+                g["plate"], there[(g["plate"], g["z"])][0]))
         if g["kind"] == "temperature":
             if hot.setdefault((g["plate"], g["z"]), g["value"]) != g["value"]:
                 chk.err("layer_gcode z=%g" % g["z"], "plate %d has a temperature change at this height twice" % g["plate"])

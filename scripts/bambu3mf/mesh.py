@@ -26,6 +26,7 @@ class Mesh:
         self.again = ()                     # functions, each the same mesh read another way: check_mesh tries them before it refuses this one
         self.turned = 0                     # bodies of a 3MF that were inside out and are turned outward: check_mesh reports them
         self.unit = "millimeter"            # the unit a 3MF names; its values are converted to mm
+        self.beams = False                  # a 3MF with a beam lattice, which the builder does not read
 
     # ---- building -------------------------------------------------------------------------
     def vertex(self, x, y, z):
@@ -348,6 +349,10 @@ PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 _UNIT_MM = {"micron": 0.001, "millimeter": 1.0, "centimeter": 10.0, "meter": 1000.0, "inch": 25.4, "foot": 304.8}
 
 
+BEAMS = ("It holds a beam lattice (struts stored as lines with a thickness), and the builder reads only triangles, so the struts are missing. Export the part "
+         "as an STL, or turn the lattice into a mesh first")
+
+
 def read_3mf(path):
     """Plain 3MF (any producer): all mesh objects referenced by printable build items, transforms applied, unit converted to mm. An object
     that is not a solid body (a hole, modifier or support in a Studio project) is refused: it would print as a solid."""
@@ -412,6 +417,7 @@ def read_3mf(path):
             raise MeshError("%s: object %s is not a solid body (type \"%s\": a hole, modifier or support). As a mesh it would print as a solid. %s" % (name, objid, typ, single))
         if mesh is not None:
             f = scale_ / scale                          # to the unit of the main model part: its transforms are in that unit too
+            m.beams = m.beams or any(c.tag.endswith("}beamlattice") for c in mesh)
             m._index = {}                               # bodies that touch keep their own corners
             bodies.append(len(m.t))
             pts = [tuple(c * scale for c in apply(M, (float(v.get("x")) * f, float(v.get("y")) * f, float(v.get("z")) * f))) for v in mesh.iter(q_("vertex"))]
@@ -446,7 +452,7 @@ def read_3mf(path):
         if it.get("printable", "1") not in ("0", "false"):
             emit(it.get("objectid"), mat(it.get("transform")), *(other(it.get(PATH)) if it.get(PATH) else (objs, q, scale)))
     if not m.n_triangles:
-        raise MeshError("%s: no triangles found in the bodies that are set to print" % name)
+        raise MeshError("%s: no triangles found in the bodies that are set to print%s" % (name, ". " + BEAMS if m.beams else ""))
     for a, b in zip(bodies, bodies[1:] + [len(m.t)]) if len(bodies) > 1 else ():       # one body: check_mesh turns it
         one = Mesh()
         one.v, one.t = m.v, m.t[a:b]
@@ -487,7 +493,7 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     """Returns (errors, warnings). May flip the mesh in place if it is inside-out (reported as a warning).
     bed = (xsize, ysize, zsize) printable volume in mm, or None. rot = the object's (x, y, z) turn in degrees, or None: the mesh is
     turned after the volume check and before the size check; mesh.bbox0 keeps the box before the turn."""
-    errs, warns = [], []
+    errs, warns = [], ["%s: %s. %s" % (where, mesh.name, BEAMS)] if mesh.beams else []
     if _UNIT_MM.get(mesh.unit, 1.0) != 1.0:              # a 3MF that names its unit is in mm already
         if units == "inch":
             warns.append("%s: %s says that its unit is %s and was converted to mm already, so units = \"inch\" is ignored. Remove it" % (where, mesh.name, mesh.unit))

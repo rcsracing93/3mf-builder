@@ -120,7 +120,8 @@ def _compat_check(ctx, kind, name, label):
     try:
         cfg, meta = ps.resolve(kind, name)
     except ProfileError as e:
-        raise PatchRefused(["%s: %s" % (label, e)])
+        raise PatchRefused(["%s: %s Patch mode knows Bambu's presets only, not your own saved presets: name a Bambu preset and set your values in "
+                            "[settings] or [filament.settings]" % (label, e)])
     if meta["instantiation"] != "true":
         raise PatchRefused(["%s: %r is a base template, not a selectable preset" % (label, name)])
     printer = ctx.bases[ctx.n + 1][2]

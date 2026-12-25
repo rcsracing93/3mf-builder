@@ -23,6 +23,7 @@ What the source fixes (2.9.1 line numbers; 2.8.2 is the same code):
 - Organic tree supports refuse variable layer heights (Print.cpp :1532). A prime tower needs every object on the plate to have the same
   layer z series (Print.cpp :1609 / :1657).
 """
+import math
 import xml.etree.ElementTree as ET
 
 FILE = "Metadata/layer_config_ranges.xml"
@@ -162,9 +163,26 @@ def layer_top(z, first, heights, starts=()):
     return None if any(z > s + EPS for s in starts) else False
 
 
-def raft_room(layers):
-    """mm that a raft can lift a part, at most: 1 mm for each raft layer and 2 mm for the gap and the first layers."""
-    return layers + 2.0 if layers > 0 else 0.0
+# Studio 2.9.2, Print.cpp: only a print by layer, or of one object, gets its layer actions
+BY_OBJECT = ("the plate prints by object and holds more than one object, so Studio runs no pause, temperature change or G-code at a height there. Print it "
+             "by layer (print_sequence = \"by layer\"), or put each object on its own plate")
+
+
+def raft_room(metas, cfg, first, lh):
+    """mm that a raft lifts the parts of a plate, at most (Studio 2.9.2, Slicing.cpp): the first layer, each further raft layer at 0.75 x the nozzle or
+    the layer height, and the gap, which can be rounded up to whole layers. metas: the own settings of the objects."""
+    def num(v, d):
+        try:
+            return float((v[0] if v else d) if isinstance(v, list) else v)
+        except (TypeError, ValueError):
+            return d
+    nozzle = max([num(x, 0.4) for x in cfg.get("nozzle_diameter") or []] or [0.4])
+    room = 0.0
+    for m in metas:
+        layers, h, gap = (num(m.get(k, cfg.get(k)), d) for k, d in (("raft_layers", 0.0), ("layer_height", lh), ("raft_contact_distance", 0.0)))
+        if layers > 0:
+            room = max(room, first + (layers - 1) * max(h, 0.75 * nozzle) + max(gap, math.floor(gap / h + 0.5001) * h if h > 0 else 0.0))
+    return room
 
 
 def layer_note(z, first, lh, own, starts, unknown, plate):

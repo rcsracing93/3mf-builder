@@ -343,10 +343,15 @@ def _word(v):
 _BRIM_NAMES = {"outer_only": "outer brim", "outer_and_inner": "outer and inner brim", "brim_ears": "brim with ears"}
 
 
+def _raft(get):
+    """An object on a raft gets no brim of any type (Studio 2.9.2, Print.hpp, PrintObject::has_brim)."""
+    return (_num(get("raft_layers")) or 0.0) > 0
+
+
 def brim_margin(get):
     """(mm, label): how far a brim reaches beyond the part. outer_only, outer_and_inner and brim_ears: brim_object_gap + brim_width
     (when the width is above 0). inner_only and no_brim: 0. auto_brim: 0 here (see auto_width)."""
-    kind = _word(get("brim_type"))
+    kind = None if _raft(get) else _word(get("brim_type"))
     width = _num(get("brim_width"))
     gap = _num(get("brim_object_gap")) or 0.0
     if kind in _BRIM_NAMES and width is not None and width > 0:
@@ -357,7 +362,7 @@ def brim_margin(get):
 def auto_width(get):
     """The widest brim Studio may add for brim_type auto_brim, or 0.0 for another brim type. Brim.cpp is not vendored; the job's own
     brim width is the bound (head REVIEW-P0 Q3)."""
-    if _word(get("brim_type")) != "auto_brim":
+    if _word(get("brim_type")) != "auto_brim" or _raft(get):
         return 0.0
     width = _num(get("brim_width"))
     if width is None or width <= 0:
@@ -416,7 +421,7 @@ def raft_margin(get):
     """(mm, label): how far the first layer of a raft reaches beyond the part."""
     # shortcut: raft_first_layer_expansion -1 (automatic, the preset value) counts as 0; upgrade when a slice shows what Studio makes of it
     mm = _num(get("raft_first_layer_expansion")) or 0.0
-    if (_num(get("raft_layers")) or 0.0) <= 0 or mm <= 0:
+    if not _raft(get) or mm <= 0:
         return 0.0, None
     return mm, "a raft (raft_first_layer_expansion %g)" % mm
 
@@ -428,8 +433,8 @@ def margin(get, skirt=True, process_get=None):
     initial_layer_line_width (1.5.2)."""
     bm, bl = brim_margin(get)
     sm, sl = skirt_margin(_larger_skirt(get, process_get) if process_get else get) if skirt else (0.0, None)
-    # the wider one of raft and brim: Studio prints no brim round a raft (PrintObject::has_brim, not vendored), and the sum refused good parts
-    bm, bl = max((bm, bl), raft_margin(get), key=lambda t: t[0])
+    if _raft(get):
+        bm, bl = raft_margin(get)
     labels = [x for x in (bl, sl) if x]
     return bm + sm, " and ".join(labels) if labels else None
 

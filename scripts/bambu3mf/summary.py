@@ -189,7 +189,7 @@ def format_summary_md(job, s, slice_info=None):
         L += ["## Orientation", ""] + ["- " + x for x in getattr(job, "orient_lines", None) or []]
         L += ["- " + orient.HEIGHT] if any(orient.turned_line(ob) for ob in s.objects) else []
         for ob in s.objects:                                 # the FEA handoff block (D10): the builder never runs FEA
-            L += ["", "```toml", orient.fea_block(ob, s.config) + "```"]
+            L += ["", "```toml", orient.fea_block(ob, s.config).replace("```", "\\u0060" * 3) + "```"]      # a name with three backticks would end the block
         L.append("")
     L += ["## Layer G-code", ""]
     if job.layer_gcode:

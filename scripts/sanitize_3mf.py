@@ -111,7 +111,7 @@ def main(argv):
     safe_console()
     argv = [a for a in argv if a != "--report"]              # the report is always printed
     if len(argv) != 2 or argv[0].startswith("--") or argv[1].startswith("--"):
-        print(__doc__.strip()); return 2
+        print(__doc__.strip()); return 0 if "--help" in argv or "-h" in argv else 2
     try:
         found, left = sanitize(argv[0], argv[1])
     except CannotWrite as e:

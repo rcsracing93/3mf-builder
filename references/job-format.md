@@ -283,6 +283,10 @@ A range that ends above the top of the object is a warning (Studio stops it at t
 | `plate` | Plate number. Default 1. |
 | exactly one of | `temperature = 215` (nozzle, a whole number, checked against the option range), `pause = true` or a text to show, or `gcode = "M117 hello"`. |
 
+- One change per layer: of two changes at the same height Studio runs only the first in the job (the builder warns). Put both in one `gcode` text.
+- On a plate that prints by object (`print_sequence = "by object"`) with more than one object, Studio runs no change at all (a warning).
+- On an object with a raft the height counts from the plate, raft included. Studio runs the change at the nearest layer, and none above the top layer.
+
 ## `[temperature_tower]` (shortcut that writes one temperature change per step)
 
 | Key | Meaning |
@@ -697,7 +701,8 @@ pause = "change to red"
 
 What happens:
 
-- **Presets.** Preset names must match exactly and be made for the file's printer (a refusal lists the closest names). A swapped
+- **Presets.** Preset names must match exactly and be made for the file's printer (a refusal lists the closest names). Only Bambu's presets
+  work in patch mode, not your own saved presets: name a Bambu preset and set your values beside it. A swapped
   slot or process takes all its values from the new preset. The designer's own changes on that slot are dropped (Studio's "Discard")
   and listed in the summary; `keep_changes = true` keeps them. `reset_to_preset = true` drops them for the process and every slot.
   `keep_changes` and `reset_to_preset` together are refused.

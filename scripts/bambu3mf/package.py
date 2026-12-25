@@ -828,12 +828,15 @@ def custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs=(), warns=None):
             lo = max(first, nearest)
             errs.append("[[layer_gcode]] z=%s is not the top of a layer (first layer %.3g, then every %.3g mm). Nearest layer top: %s" % (z, first, lh, gs(lo)))
             continue
-        if z > plate_heights[k] + 0.0011 + rangesmod.raft_room(raft):
+        if z > plate_heights[k] + 0.0011 + rangesmod.raft_room([o["settings"] for o in here], cfg, first, lh):
             errs.append("[[layer_gcode]] z=%s is above the top of the model on plate %d (%s mm)" % (z, k, gs(plate_heights[k])))
             continue
         by_plate.setdefault(k, []).append(g)
     if errs:
         raise JobError(errs)
+    for k in sorted(by_plate) if cfg.get("print_sequence") == "by object" and warns is not None else ():
+        if sum(ob.src["plate"] == k for ob in objs) > 1:
+            warns.append("[[layer_gcode]] plate %d: %s" % (k, rangesmod.BY_OBJECT))
     pause = cfg.get("machine_pause_gcode", "")
     mode = "SingleExtruder" if n == 1 else "MultiAsSingle"
     out = ['<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n']

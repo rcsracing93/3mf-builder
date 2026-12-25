@@ -17,7 +17,8 @@
 ### Added
 - A height range can set the infill and surface patterns, `ironing_type`, `fuzzy_skin` and the other choices that a part can have.
 - New warnings: a setting on an object or part that Studio reads only for the whole print (`enable_prime_tower`, `spiral_mode`, ...); on a printer with two
-  nozzles, a filament that prints wider than any single nozzle reaches.
+  nozzles, a filament that prints wider than any single nozzle reaches; a pause, temperature change or G-code at a height on a plate that prints by object
+  with more than one object (Studio runs none there); a 3MF mesh with a beam lattice (the struts are not read).
 
 ### Fixed
 - Printers with two nozzles: the file has purge volumes for both nozzles (only the first had them), and a setting such as `outer_wall_speed` on an
@@ -25,6 +26,10 @@
   validator names such a file.
 - 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (about half were refused).
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
+- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line. A pause above the top layer of an object with a raft
+  is refused; Studio skipped it without a word.
+- Clear messages: of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
+- `--help` of `validate_bambu_3mf.py` and `sanitize_3mf.py` ends with exit code 0. A name with three backticks no longer cuts off the block in the summary.
 
 ## 2.1.0 (2026-12-24)
 

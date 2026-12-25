@@ -486,7 +486,7 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
     nplates = len(ms["plates"])
     plates = root.findall("plate") or [root]
     # model height per plate
-    heights = {}
+    heights, printed = {}, {}
     plate_of = {}
     for pi, pl in enumerate(ms["plates"], 1):
         for mi in pl["inst"]:
@@ -498,6 +498,9 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
         k = plate_of.get((it["wid"], it["idx"]))
         if k:
             heights[k] = max(heights.get(k, 0.0), it["bbox"][1][2])
+            if it.get("printable", True):
+                printed.setdefault(k, set()).add(it["wid"])
+    seqs = V.plate_print_sequences(pkg)
     metas = {o["id"]: o["meta"] for o in ms["objects"]}
     ranges, profiled = V._ranges_by_wid(pkg), V._profiled(pkg)
     for pl in plates:
@@ -505,6 +508,8 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
         pid = int(info.get("id")) if info is not None and _digits(info.get("id") or "") else 1
         if pid < 1 or pid > nplates:
             rep.err("R32", W, "plate_info id %s is not a plate of this project (1..%d)" % (pid, nplates))
+        if pl.find("layer") is not None and seqs.get(pid, cfg.get("print_sequence")) == "by object" and len(printed.get(pid, ())) > 1:
+            rep.warn("R32", W, "plate %d: %s" % (pid, rg.BY_OBJECT))
         for ly in pl.findall("layer"):
             t = ly.get("type")
             if t is None or not _digits(t) or int(t) > 5:
@@ -529,7 +534,7 @@ def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):
             raft = max([V._num(metas.get(w, {}).get("raft_layers", cfg.get("raft_layers"))) for w in here] or [0.0])
             unknown = raft > 0 or any(w in profiled for w in here)
             level, text = rg.layer_note(z, first, lh, own, [r[0] for w in here for r in ranges.get(w, [])], unknown, pid) or (None, None)
-            high = pid in heights and z > heights[pid] + 0.0011 + rg.raft_room(raft)
+            high = pid in heights and z > heights[pid] + 0.0011 + rg.raft_room([metas.get(w, {}) for w in here], cfg, first, lh)
             if level == "warn" and not high:
                 rep.warn("R32", W, "top_z %s: %s; Studio runs it at the nearest layer" % (ly.get("top_z"), text))
             elif level == "error":
