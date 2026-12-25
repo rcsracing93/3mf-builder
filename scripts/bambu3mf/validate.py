@@ -858,7 +858,15 @@ def check_support(pkg, rep, cfg):
         obs = objs_on[k]
         used = wipetower.plate_filaments(cfg, obs, changes.get(k, ())) | range_fil.get(k, set())
         tpu = sorted(s for s in used if ftype.get(s) == "TPU")
-        if one_nozzle and len(used) > 1 and tpu:
+        # A printer that changes tools (H3C, P3C: its variants list a TPU285 tool) feeds soft TPU from a tool of its
+        # own, not through the AMS. Studio 02.09.02.65 saves and prints such a plate (soft TPU 1.75 + PLA + TPU 2.85), so it is a warning
+        # with its own key there, and package.py does not stop the build for it.
+        own_tools = any(str(x).endswith(" TPU285") for x in (cfg.get("printer_extruder_variant") or []))
+        if one_nozzle and len(used) > 1 and tpu and own_tools:
+            rep.warn("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): "
+                    "the AMS cannot feed soft TPU. This printer changes tools, so it can print when each soft TPU is on a tool of its own; "
+                    "check the tools in Studio before you print." % (tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), keys=["soft_tpu_own_tool"])
+        elif one_nozzle and len(used) > 1 and tpu:
             rep.warn("R42", "plate %d" % k, "filament %d is soft TPU (filament_type TPU) and the plate prints with %d filaments (%s): "
                     "the AMS cannot feed it, so the job cannot print [W8, W9]. Print soft TPU alone, from the external spool." % (
                         tpu[0], len(used), ", ".join(str(s) for s in sorted(used))), keys=["soft_tpu"])

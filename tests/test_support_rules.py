@@ -131,6 +131,12 @@ try:
     # (q) TPU 95A + PLA bodies, no recipe: E6, no file; the validator warns on the file built without the check
     r = run(job([TPU95, PLA], "", "", TWO))
     check("(q) TPU 95A + PLA bodies, no recipe: E6, no file", refused_no_file(r, "the AMS cannot feed it"), text(r))
+    # (q2) the same on a printer that changes tools (H3C: its variants list a TPU285 tool): a warning, and the file is built
+    h3c = job(["Generic TPU @BBL H3C", "Bambu PLA Basic @BBL H3C"], "", "", TWO).replace(
+        'printer = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"', 'printer = "Bambu Lab H3C 0.4 nozzle"\nprocess = "0.20mm Standard @BBL H3C"')
+    r = run(h3c)
+    check("(q2) H3C, TPU + PLA bodies: built, with a warning to check the tools", r["exists"] and "This printer changes tools" in text(r)
+          and "the AMS cannot feed it, so the job cannot print" not in text(r), text(r))
     r = run(job([PLA, PLA], "", "", TWO))
     m = mutate(r["path"], os.path.join(tmp, "q.3mf"), lambda c: c.__setitem__("filament_type", ["TPU", "PLA"])) if r["exists"] else r["path"]
     f = vfind(m, "R42")

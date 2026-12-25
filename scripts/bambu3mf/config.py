@@ -81,6 +81,27 @@ def active_variants(cfg):
     return ["%s %s" % (et[e] if e < len(et) else et[0], t) for e, t in enumerate(nozzle_types(cfg))]
 
 
+# Studio's NozzleVolumeType numbers as it writes them in filament_volume_map. Only these two are read off a real
+# save (Studio 02.09.02.65, H3C: "0 0 0 4" for three 1.75 mm slots and one 2.85 mm TPU slot).
+VOLUME_MAP = {"Standard": "0", "TPU285": "4"}
+TOOL_ONLY = ("TPU285",)          # nozzle kinds that are a tool of their own on the printer (H3C, P3C: the 2.85 mm TPU tool)
+
+
+def filament_variant(cfg, i, nozzle=1):
+    """The extruder variant filament i (0-based) prints with on this nozzle. A nozzle of the kind "Hybrid" holds
+    tools of more than one kind, and filament_volume_map says which kind each filament takes (as Studio 02.09.02.65 saves an H3C
+    project with a 2.85 mm TPU slot: nozzle_volume_type Hybrid, filament_volume_map 4 for that slot). Any other nozzle: active_variants."""
+    act = active_variants(cfg)
+    e = nozzle - 1 if 0 < nozzle <= len(act) else 0
+    types = nozzle_types(cfg)
+    if types[e] != "Hybrid":
+        return act[e]
+    et = _listify(cfg.get("extruder_type") or ["Direct Drive"])
+    vm = _listify(cfg.get("filament_volume_map") or [])
+    name = {v: k for k, v in VOLUME_MAP.items()}.get(str(vm[i]) if i < len(vm) else "0")
+    return "%s %s" % (et[e] if e < len(et) else et[0], name) if name else None
+
+
 def _fit(vals, n):
     """Pad (repeat the first value) or cut to n."""
     vals = list(vals)
@@ -228,9 +249,17 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
         if "print_compatible_printers" in by else pcfg.get("compatible_printers", [])
     cfg["extruder_ams_count"] = [AMS_NONE] * 2
     act = active_variants(cfg)
+    own_tool = {}                                              # Filament index -> the tool kind it needs
     for i, (fc, _m) in enumerate(fres):
         fv = _listify(fc.get("filament_extruder_variant") or [])
         if fv and act[0] not in fv:                            # every filament goes on nozzle 1 (filament_map 1, below; Fable 1.5.3-p7 a)
+            # A filament made only for a tool of its own that this printer has (the 2.85 mm TPU tool of the H3C and
+            # P3C) is not refused: the project is written as Studio saves it, see below.
+            et0 = act[0].rsplit(" ", 1)[0] if nozzle_types(cfg)[0] and act[0].endswith(nozzle_types(cfg)[0]) else "Direct Drive"
+            kind = next((t for t in TOOL_ONLY if len(act) == 1 and "%s %s" % (et0, t) in fv and "%s %s" % (et0, t) in pv), None)
+            if kind:
+                own_tool[i] = kind
+                continue
             raise ConfigError("filament %d (%s) has the extruder variant %s, not the one the printer prints with on nozzle 1 (%s: extruder_type "
                               "and nozzle_volume_type). Pick a filament made for this printer and nozzle." % (
                                   i + 1, job.filaments[i]["preset"], ", ".join(fv), act[0]))
@@ -255,6 +284,15 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     cfg["filament_nozzle_map"] = ["0"] * n          # fresh Studio 2.8.2 save (4-color fixture): 0, not 1
     cfg["filament_colour_type"] = ["0"] * n
     cfg["filament_volume_map"] = ["0"] * n
+    if own_tool:
+        # As Studio 02.09.02.65 saves an H3C project with a 2.85 mm TPU slot: the nozzle is "Hybrid" (tools of more
+        # than one kind) and filament_volume_map names the kind for each slot. Which rack place holds the tool is device state Studio fills in.
+        # The rack names the tool kinds (Studio's save: "Standard#7|TPU285#1"). With the kind named, Studio's command line also takes that
+        # tool's process values (default_acceleration 20000,5000); without it, it slices everything as the standard tool.
+        cfg["extruder_nozzle_stats_new"] = ["|".join("%s#1" % t for t in [nozzle_types(cfg)[0]] + sorted(set(own_tool.values())))]
+        cfg["nozzle_volume_type"] = ["Hybrid"]
+        for i, kind in own_tool.items():
+            cfg["filament_volume_map"][i] = VOLUME_MAP[kind]
     # purge volumes: one matrix and one multiplier per nozzle
     if flush is None:
         flush = _flush(job, cfg, by, fres)
@@ -326,6 +364,7 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     res.n = n
     res.vp = vp
     res.vf = vf
+    res.own_tool = own_tool
     return res
 
 
