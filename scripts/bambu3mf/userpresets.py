@@ -3,7 +3,8 @@
 Studio keeps them as <data folder>/user/<id>/{filament,process,machine}/<name>.json. A file holds only the keys that differ
 from its parent (Preset.cpp get_differed_values_to_update) plus "inherits" = the parent system preset. Studio loads it as the
 parent's config with the file's keys on top (PresetCollection::load_presets). A file with an empty "inherits" is a preset
-made from scratch; v1.1 refuses it. This module reads exactly one file per named preset, the file the job names, and nothing
+made from scratch (a root preset); Studio keeps it in <kind>/base/<name>.json with every key and its own filament_id. userpresets.read finds it
+there and profiles.py accepts a root filament preset. This module reads exactly one file per named preset, the file the job names, and nothing
 else from the folder. It is only called when a job names a preset that is not a system preset.
 Nothing read here is ever stored in the repo: no test, fixture or example holds a real user preset.
 
@@ -66,11 +67,14 @@ def read(kind, name, override=None):
     except OSError as e:
         raise UserPresetError("the Bambu Studio user folder %s (from %s) cannot be read: %s" % (path, how, e.strerror or e))
     for idf in folders:
-        f = os.path.join(idf, SUBDIR[kind], name + ".json")
-        if os.path.isfile(f):
-            found.append(f)
+        # Studio keeps a preset made from scratch ("Create Filament", empty "inherits") one folder down,
+        # in <kind>/base/<name>.json. A name is unique across both folders in Studio.
+        for f in (os.path.join(idf, SUBDIR[kind], name + ".json"), os.path.join(idf, SUBDIR[kind], "base", name + ".json")):
+            if os.path.isfile(f):
+                found.append(f)
     if not found:
-        raise UserPresetError("no file %s/%s.json in the Bambu Studio user folder %s (from %s)" % (SUBDIR[kind], name, path, how))
+        raise UserPresetError("no file %s/%s.json (or %s/base/%s.json) in the Bambu Studio user folder %s (from %s)" % (
+            SUBDIR[kind], name, SUBDIR[kind], name, path, how))
     datas = []
     for f in found:
         try:

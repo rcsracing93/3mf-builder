@@ -86,6 +86,8 @@ def run(name, printer=None, user_presets=None, high_flow=False):
         if meta["instantiation"] != "true":
             raise ProfileError("%r is a base template, not a selectable preset" % name)
         user = meta.get("user")
+        if meta.get("root"):                                 # Nothing to compare a from-scratch preset with
+            raise ProfileError("%r is a preset made from scratch (no parent system preset); its calibration status cannot be read here" % name)
         raw = userpresets.read("filament", name, user_presets) if user else {}
         parent = ps.resolve("filament", meta["parent"])[0] if user else None
     except (ProfileError, versions.VersionError, userpresets.UserPresetError, OSError) as e:

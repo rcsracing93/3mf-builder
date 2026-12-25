@@ -18,6 +18,7 @@ import zipfile
 import zlib
 
 from . import studio_detect, userpresets
+from .serialize import nil_allowed
 
 STUDIO_VERSIONS = ("2.9.2.62",)          # one bundled option table and profile set; a new Studio release replaces it
 KINDS = ("machine", "process", "filament")
@@ -31,6 +32,10 @@ OBJECT_ONLY = {"seam_embedded_headroom"}
 
 META_KEYS = {"type", "name", "inherits", "include", "from", "instantiation", "setting_id",
              "filament_id", "description", "version", "alias", "renamed_from"}
+
+
+# Keys every root preset file holds that are not settings of its own kind; not reported as ignored
+ROOT_FILE_KEYS = {"filament_settings_id", "print_settings_id", "compatible_prints", "compatible_prints_condition"}
 
 
 class ProfileError(Exception):
@@ -183,6 +188,8 @@ class ProfileSet:
         gone, odd = set(), set()
         for kind, name in names:
             cfg, meta = self.resolve(kind, name)
+            if meta.get("root"):                             # No system parent to look at
+                continue
             if meta.get("user"):
                 cfg, meta = self.resolve(kind, meta["parent"])
             gone |= set(meta["dropped"])
@@ -247,6 +254,9 @@ class ProfileSet:
             return ""
         if not meta.get("user"):
             return ""
+        if meta.get("root"):                                   # No parent, the file's own list decides
+            return (" %r is your user preset, made from scratch: its own compatible_printers list decides, and %r is not in it. "
+                    "In Studio, edit the preset and tick this printer, or make the filament again for it." % (name, printer))
         parent = meta.get("parent", "")
         pcfg, _m = self.resolve(kind, parent)
         made = [x for x in self.compatible(kind, printer) if x != parent]
@@ -344,13 +354,24 @@ class ProfileSet:
         except userpresets.UserPresetError as e:
             fail(str(e))
         parent = raw.get("inherits") if isinstance(raw.get("inherits"), str) else ""
-        if not parent:
-            fail("the preset has no parent (\"inherits\" is empty, it was made from scratch). Only user presets made from a system preset "
-                 "are supported in this version. Save the preset in Studio from a Bambu system preset first.")
-        if parent not in self._index[kind]:
-            fail("its parent %r is not a Bambu system preset of Studio %s" % (parent, self.version))
-        cfg, pmeta = self._resolve(kind, parent, ())
-        cfg = dict(cfg)
+        root = not parent
+        if root:
+            # A preset made from scratch (empty "inherits"). Studio's tool / AMS filament selector lists
+            # only these, so a project has to be able to name one. The file holds every key and its own filament_id; there is no parent, so
+            # the slot is written with "" in inherits_group and in different_settings_to_system and its own id in filament_ids.
+            # Only filaments: a root process preset is still refused (not tried in Studio).
+            if kind != "filament":
+                fail("the preset has no parent (\"inherits\" is empty, it was made from scratch). Only a filament preset made from scratch is "
+                     "supported; save the process preset in Studio from a Bambu system preset first.")
+            fid = raw.get("filament_id")
+            if not isinstance(fid, str) or not fid:
+                fail("the preset has no parent (\"inherits\" is empty) and no filament_id of its own, so Studio could not tell which filament it is")
+            pcfg, pmeta = {}, {"filament_id": fid, "chain": []}
+        else:
+            if parent not in self._index[kind]:
+                fail("its parent %r is not a Bambu system preset of Studio %s" % (parent, self.version))
+            pcfg, pmeta = self._resolve(kind, parent, ())
+        cfg = dict(pcfg)
         owner = self.USER_KINDS[kind]
         dropped = []
         for k, v in self._aux_fan_fallback(raw).items():
@@ -358,13 +379,80 @@ class ProfileSet:
                 continue
             o = self.options.get(k)
             if o is None or o["preset"] != owner:
-                dropped.append(k)
+                # The two printer-compatibility keys belong to every preset kind (options.json files them
+                # under print). A root preset has no parent to take them from, and the job check needs them.
+                if root and k in ("compatible_printers", "compatible_printers_condition"):
+                    cfg[k] = v
+                elif not (root and k in ROOT_FILE_KEYS):
+                    dropped.append(k)
                 continue
+            if not root:
+                v = self._nil_from_parent(kind, raw, pcfg, o, v)
+            # What is still nil here has no parent value to stand for. Fine in a filament override key, an error anywhere
+            # else (Studio refuses the 3MF, or slices a float list with NaN in it).
+            if "nil" in (v if isinstance(v, list) else [v]) and not nil_allowed(o):
+                fail("its %s is %s: \"nil\" means \"my parent's value\" and %s. Set the value in Studio and save the preset again." % (
+                    k, json.dumps(raw.get(k)), "a preset made from scratch has no parent" if root else
+                    "the parent %r has no value for that nozzle type" % parent))
             cfg[k] = v
         meta = {"name": name, "kind": kind, "setting_id": "", "filament_id": pmeta.get("filament_id", ""),
                 "chain": [name] + pmeta["chain"], "instantiation": "true", "from": "User", "dropped": sorted(dropped),
                 "user": True, "parent": parent}
+        if root:
+            meta["root"] = True
         return cfg, meta
+
+    # The lists that name a preset's nozzle types (and, for a process, the extruder each belongs to)
+    VARIANT_LISTS = {"process": ("print_extruder_variant", "print_extruder_id"), "filament": ("filament_extruder_variant", None)}
+
+    def _nil_from_parent(self, kind, raw, pcfg, o, v):
+        """Studio 2.9 saves a user preset's per-variant list with "nil" in every entry the user left alone
+        (default_acceleration ["nil", "nil", "5000"] = only the third nozzle type changed), and on load puts the parent's value there.
+        Each nil entry becomes the parent's entry at the same position. Seen in a
+        project Studio 02.09.02.65 saved with a user filament preset (nozzle_temperature ["240", "nil"] over Generic TPU @BBL H3C): the
+        project holds 240 and the parent's High Flow value. When the file lists its own nozzle types (print_extruder_variant with
+        print_extruder_id, filament_extruder_variant) and they are not the parent's list, entries are paired by nozzle type instead of
+        position; that case is a reading of the format, not seen in a real preset. A parent that holds one value for all
+        types gives that value. A nil the parent also has stays nil (a filament override key the parent leaves to the printer); a nil
+        with no parent entry stays nil and the caller refuses it outside the override keys."""
+        if not isinstance(v, list) or "nil" not in v:
+            return v
+        k = o["key"]
+        pv = pcfg.get(k)
+        if pv is None:
+            pv = self.defaults.get(k)
+        if pv is None:
+            return v
+        pv = pv if isinstance(pv, list) else [pv]
+        stride = o.get("variant_stride") or 1
+        slots = (len(v) + stride - 1) // stride
+        index = list(range(slots))
+        vkey, ikey = self.VARIANT_LISTS[kind]
+        if o.get("variant"):
+            def pairs(c):
+                names = c.get(vkey)
+                if not isinstance(names, list) or not names:
+                    return None
+                ids = c.get(ikey) if ikey else None
+                ids = [str(x) for x in ids] if isinstance(ids, list) and len(ids) == len(names) else [""] * len(names)
+                return list(zip(names, ids))
+            mine, theirs = pairs(raw), pairs(pcfg)
+            if mine and theirs and mine != theirs:
+                index = [theirs.index(m) if m in theirs else None for m in mine] + [None] * max(0, slots - len(mine))
+        out = []
+        for i, x in enumerate(v):
+            if x != "nil":
+                out.append(x)
+                continue
+            j = index[i // stride] if i // stride < len(index) else None
+            src = None if j is None else j * stride + i % stride
+            if src is not None and src < len(pv):
+                out.append(pv[src])
+            elif src is not None and len(pv) == stride:
+                out.append(pv[i % stride])
+            else:
+                out.append("nil")
+        return out
 
     # ---- resolve ------------------------------------------------------------------------
     def resolve(self, kind, name):

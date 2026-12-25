@@ -2,6 +2,7 @@
 import math
 import re
 
+from .serialize import nil_allowed
 from .profiles import ProfileSet, ProfileError, STUDIO_VERSIONS
 from . import config as cfgmod
 from . import studio_detect, versions
@@ -130,6 +131,16 @@ def system_config(cfg, ps, n, nplates):
         return cfgmod.build_config(j, plates=max(nplates, 1), max_height=0.0).config, skipped, ""
     except Exception as e:                                   # noqa: BLE001 - a preset the builder cannot assemble: skip, say so
         return None, skipped, str(e)
+
+
+def _project_nil(opt, s):
+    """In project_settings.config nil is a value only in the filament override keys (serialize.nil_allowed). Anywhere else
+    it is a user preset's "my parent's value here" that was copied in unfilled: headless Studio refuses the file for an int list (exit 238)
+    and slices a float list with NaN in it. A per-object override in model_settings.config is another matter (Studio writes "200,nil"
+    there), so check_value itself still goes by "nullable"."""
+    if s == "nil" and opt.get("nullable") and not nil_allowed(opt):
+        return "nil is not a value here (only a filament override setting may be nil); it is a user preset's \"parent's value\" left unfilled, and Studio refuses or mis-slices the file"
+    return None
 
 
 def check_value(opt, s):
@@ -350,7 +361,7 @@ def check(cfg, rep, ps, nplates):
             if isinstance(v, list):
                 report("R16", "%s is a single value but the file holds a list" % k)
             else:
-                why = check_value(o, v)
+                why = _project_nil(o, v) or check_value(o, v)
                 if why and not _range_ok(ps, k, v, why):
                     bad_value(k, v, why, "%s = %r: %s" % (k, v, why))
             continue
@@ -375,7 +386,7 @@ def check(cfg, rep, ps, nplates):
                 per = ("variants per filament=%s" % ",".join(str(c) for c in counts)) if rule == "R6" and len(fev) else ("extruder variants=%d" % vp)
                 report(rule, "%s has %d entries, needs %d (n=%d, %s)" % (k, len(v), want, n, per), key=k, val=v, opt=o)
         for s in dict.fromkeys(v[:2000]):      # a warning does not hide an error later in the list
-            why = check_value(o, s)
+            why = _project_nil(o, s) or check_value(o, s)
             if why and not _range_ok(ps, k, s, why) and bad_value(k, s, why, "%s has the value %r: %s" % (k, s, why)):
                 break
     for warn, k in bad_report.items():

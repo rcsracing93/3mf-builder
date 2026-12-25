@@ -20,13 +20,14 @@ def check(name, cond, extra=""):
 tmp = tempfile.mkdtemp(prefix="up_test_")
 DATA = os.path.join(tmp, "BambuStudio")                 # a fake Studio data folder
 ID = os.path.join(DATA, "user", "1234567890")
-for sub in ("filament", "process", "machine"):
+for sub in ("filament", "process", "machine", os.path.join("filament", "base"), os.path.join("process", "base")):
     os.makedirs(os.path.join(ID, sub))
 
 FIL_PARENT = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
 PRO_PARENT = "0.20mm Standard @BBL X1C"
 PRINTER = "Bambu Lab P1S 0.4 nozzle"
 U_FIL, U_PRO, U_ORPHAN, U_BADPARENT = "Test PLA Tuned", "Test Process Tuned", "Test Scratch PLA", "Test Lost Parent PLA"
+U_NIL, U_NIL_PRO, U_ROOT, U_ROOT_NIL, U_ROOT_PRO = "Test PLA Nil", "Test Process Nil", "Test Root PLA", "Test Root Nil PLA", "Test Root Process"
 
 
 def put(kind, name, d):
@@ -45,6 +46,19 @@ def make_folder(ver):
                                "filament_flow_ratio": ["0.9"]})
     put("filament", "Test Old Parent PLA", {"type": "filament", "name": "Test Old Parent PLA", "from": "User",
                                             "inherits": "Bambu PLA Basic @BBL X1C", "version": "2.3.0.5", "filament_flow_ratio": ["0.9"]})
+    # Studio 2.9 writes "nil" in a list entry the user left alone ("my parent's value here")
+    put("filament", U_NIL, {"type": "filament", "name": U_NIL, "from": "User", "inherits": FIL_PARENT, "version": "02.00.00.00",
+                            "nozzle_temperature": ["231", "nil"], "filament_retraction_length": ["nil", "0.6"]})
+    put("process", U_NIL_PRO, {"type": "process", "name": U_NIL_PRO, "from": "User", "inherits": PRO_PARENT, "version": "02.00.00.00",
+                               "outer_wall_speed": ["nil", "123"]})
+    # a preset made from scratch (Studio: Create Filament): every key, its own filament_id, empty inherits, in filament/base/
+    base, _m = ps.resolve("filament", FIL_PARENT)
+    rootp = {k: v for k, v in base.items() if ps.options[k]["preset"] == "filament" or k.startswith("compatible_printers")}
+    rootp.update({"type": "filament", "name": U_ROOT, "from": "User", "inherits": "", "version": "02.00.00.00", "filament_id": "Ptest001",
+                  "filament_settings_id": [U_ROOT], "filament_vendor": ["Test Vendor"], "filament_flow_ratio": ["0.93", "0.935"]})
+    put(os.path.join("filament", "base"), U_ROOT, rootp)
+    put(os.path.join("filament", "base"), U_ROOT_NIL, dict(rootp, name=U_ROOT_NIL, filament_settings_id=[U_ROOT_NIL], nozzle_temperature=["231", "nil"]))
+    put(os.path.join("process", "base"), U_ROOT_PRO, {"type": "process", "name": U_ROOT_PRO, "from": "User", "inherits": "", "version": "02.00.00.00"})
     put("filament", U_BADPARENT, {"type": "filament", "name": U_BADPARENT, "from": "User", "inherits": "No Such Parent", "version": "02.00.00.00"})
     return ps
 
@@ -107,6 +121,48 @@ for ver_short, ver in (("2.9.2", "2.9.2.62"),):
     check(pre + "a job override on a user filament joins the changed keys",
           c3["different_settings_to_system"][1].split(";") == ["filament_flow_ratio", "filament_max_volumetric_speed", "nozzle_temperature"], c3["different_settings_to_system"][1])
 
+    # ---- "nil" in a user preset is the parent's value there -----------------------------------------------------------------------
+    by = ProfileSet(ver).options
+    pbase = ProfileSet(ver).resolve("filament", FIL_PARENT)[0]
+    prbase = ProfileSet(ver).resolve("process", PRO_PARENT)[0]
+    j4 = load_job(write_job(os.path.join(tmp, "nil%s.toml" % ver_short.replace(".", "")), ver_short, U_NIL, U_NIL_PRO), user_presets=DATA)
+    s4 = package.build(j4)
+    c4 = json.loads(zipfile.ZipFile(s4.path).read("Metadata/project_settings.config"))
+    check(pre + "nil in a user filament: the set entry is the user's, the nil entry is the parent's",
+          c4["nozzle_temperature"][:2] == ["231", pbase["nozzle_temperature"][1]], c4["nozzle_temperature"])
+    check(pre + "nil in a user process: the same", c4["outer_wall_speed"][:2] == [prbase["outer_wall_speed"][0], "123"], c4["outer_wall_speed"])
+    check(pre + "nil in a filament override key stays nil where the parent has nil (the printer's value)",
+          c4["filament_retraction_length"][:2] == [pbase["filament_retraction_length"][0], "0.6"] and pbase["filament_retraction_length"][0] == "nil",
+          (c4["filament_retraction_length"], pbase["filament_retraction_length"]))
+    stray = sorted(k for k, v in c4.items() if isinstance(v, list) and "nil" in v and not by[k].get("generated_from"))
+    check(pre + "no nil outside the filament override keys", not stray, stray)
+    check(pre + "   and the validator gives 0 errors", not validate.validate(s4.path).problems, [str(f)[:160] for f in validate.validate(s4.path).problems])
+    # teeth: the same file with the nil left in (what a builder without the fill writes) fails R16
+    bad = os.path.join(tmp, "nil_left_in.3mf")
+    with zipfile.ZipFile(s4.path) as zi, zipfile.ZipFile(bad, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zi.infolist():
+            d = zi.read(it.filename)
+            if it.filename == "Metadata/project_settings.config":
+                c = json.loads(d)
+                c["nozzle_temperature"][1] = "nil"
+                d = json.dumps(c, indent=4).encode()
+            zo.writestr(it, d)
+    r16 = [str(f) for f in validate.validate(bad).problems if "R16" in str(f) and "nozzle_temperature" in str(f)]
+    check(pre + "validator: nil left in nozzle_temperature is an R16 error", bool(r16), [str(f)[:160] for f in validate.validate(bad).problems])
+
+    # ---- a filament preset made from scratch (empty inherits, own filament_id, in filament/base/) -------------------------------
+    j5 = load_job(write_job(os.path.join(tmp, "root%s.toml" % ver_short.replace(".", "")), ver_short, U_ROOT, PRO_PARENT), user_presets=DATA)
+    s5 = package.build(j5)
+    c5 = json.loads(zipfile.ZipFile(s5.path).read("Metadata/project_settings.config"))
+    check(pre + "root filament preset: its name, its own filament_id and its values are in the project",
+          c5["filament_settings_id"][0] == U_ROOT and c5["filament_ids"][0] == "Ptest001" and c5["filament_vendor"][0] == "Test Vendor"
+          and c5["filament_flow_ratio"][:2] == ["0.93", "0.935"], (c5["filament_ids"], c5["filament_flow_ratio"]))
+    check(pre + "root filament preset: no parent in inherits_group, no changed keys for the slot",
+          c5.get("inherits_group", ["", "", "", ""])[1] == "" and c5.get("different_settings_to_system", ["", "", "", ""])[1] == "",
+          (c5.get("inherits_group"), c5.get("different_settings_to_system")))
+    check(pre + "   and the validator gives 0 errors", not validate.validate(s5.path).problems, [str(f)[:160] for f in validate.validate(s5.path).problems])
+    check(pre + "   and the warning says it was made from scratch", any("made from scratch" in w for w in s5.warnings), s5.warnings)
+
     # ---- refusals and errors -------------------------------------------------------------------------------------------------
     def problems(fil, user=DATA, proc=PRO_PARENT):
         p = write_job(os.path.join(tmp, "bad.toml"), ver_short, fil, proc)
@@ -116,7 +172,12 @@ for ver_short, ver in (("2.9.2", "2.9.2.62"),):
             return "\n".join(e.problems)
         return ""
     pr = problems(U_ORPHAN)
-    check(pre + "empty inherits is refused, with the reason", "no parent" in pr and "made from scratch" in pr, pr[:300])
+    check(pre + "empty inherits and no filament_id is refused, with the reason", "no parent" in pr and "no filament_id" in pr, pr[:300])
+    pr = problems(U_ROOT_NIL)
+    check(pre + "a preset made from scratch with nil in a setting is refused (no parent to take the value from)",
+          "nozzle_temperature" in pr and "made from scratch has no parent" in pr, pr[:300])
+    pr = problems(FIL_PARENT, proc=U_ROOT_PRO)
+    check(pre + "a process preset made from scratch is refused", "Only a filament preset made from scratch" in pr, pr[:300])
     pr = problems("Test Old Parent PLA")
     check(pre + "a user preset whose parent is not made for the printer is refused like in Studio, and says why and how to fix it",
           "is not made for" in pr and "Its parent 'Bambu PLA Basic @BBL X1C'" in pr and "Studio also hides it" in pr
