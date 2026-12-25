@@ -4,7 +4,7 @@ import re
 
 from .profiles import ProfileSet, ProfileError, STUDIO_VERSIONS
 from . import config as cfgmod
-from . import versions
+from . import studio_detect, versions
 
 
 def _digits(s):
@@ -52,6 +52,7 @@ def load_profiles(cfg, app, rep):
         rep.warn("R16", "profiles", str(e))
         return None
     ps.build_other = build_other
+    rep.newer = bool(build_other) and versions.vtuple(build_other) > versions.vtuple(ps.version)
     ps.file_kind = kind
     if kind == "older":
         rep.warn("R16", "project_settings version", "Studio %s is older than the bundled version; the file is checked against the rules of %s. A key that one of the two versions does not know is a warning, not an error" % (
@@ -220,6 +221,23 @@ def _range_ok(ps, key, s, why):
     return "outside the range" in why and s in shipped_values(ps, key)
 
 
+def newer_value(ps, key, s, why):
+    """The warning for a choice or a number that this builder does not know and a newer Studio can have, or None: it stays an error. The file says that
+    it is from a newer Studio, or the presets in use are a newer Studio's and hold the value."""
+    if "not one of the allowed values" not in why and "outside the range" not in why:
+        return None
+    known = versions.vtuple(ps.version)
+    other, have = versions.vtuple(getattr(ps, "build_other", None)), versions.vtuple(studio_detect.version_of(ps.dir))
+    if other and other > known:
+        src = "the file is from Studio %s" % ps.build_other
+    elif have and have > known and s in shipped_values(ps, key):
+        src = "it is in the presets of your Studio %s" % ".".join(str(x) for x in have)
+    else:
+        return None
+    return "%s has the value %r, which this builder does not know (%s; %s, and the builder knows %s). The value is kept as it is. A builder update may follow" % (
+        key, s, why if "outside" in why else "a new choice", src, ps.version)
+
+
 def check(cfg, rep, ps, nplates):
     where = "Metadata/project_settings.config"
     by = ps.options
@@ -277,8 +295,9 @@ def check(cfg, rep, ps, nplates):
             z = int(fm[i]) if i < len(fm) and _digits(fm[i]) and 1 <= int(fm[i]) <= len(act or []) else 1   # a bad entry: R36
             if act and act[z - 1] not in blk:                      # the nozzle filament_map names (Fable 1.5.3-p7 a)
                 # shortcut: a filament on nozzle 2 or later is only a warning (no real Studio file with one there is checked), make it an error once such a save is in tests/ (REVIEW-P0 Q2)
-                (rep.err if z == 1 else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
-                    i + 1, z, blk, act[z - 1], "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
+                new = rep.newer and any(check_value(by[x], y) for x in ("extruder_type", "nozzle_volume_type") for y in _lst(cfg.get(x, [])))
+                (rep.err if z == 1 and not new else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
+                    i + 1, z, blk, act[z - 1], "; a new kind of nozzle, and the file is from a newer Studio" if new else "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
                 if z == 1:
                     break
     # ---- R16 / R5 / R6 / R8 / R35 per key
@@ -290,6 +309,15 @@ def check(cfg, rep, ps, nplates):
         listed_any |= set(filter(None, (ent or "").split(";")))
 
     bad_rules = set()                                        # rules with a finding that is not only a build difference: R3 cannot compare then
+
+    def bad_value(key, s, why, msg):
+        """True when it is an error. A new value is always named: the limit of report() does not count it."""
+        new, old = newer_value(ps, key, s, why), was_ok(key, s, why)
+        if new:
+            rep.warn("R16", where, new, keys=[key])
+        else:
+            report("R16", msg, warn=old)
+        return not (new or old)
 
     def report(rule, msg, warn=False, key=None, val=None, opt=None):
         size = rule in ("R5", "R6", "R8", "R35")
@@ -323,7 +351,7 @@ def check(cfg, rep, ps, nplates):
             else:
                 why = check_value(o, v)
                 if why and not _range_ok(ps, k, v, why):
-                    report("R16", "%s = %r: %s" % (k, v, why), warn=was_ok(k, v, why))
+                    bad_value(k, v, why, "%s = %r: %s" % (k, v, why))
             continue
         if not isinstance(v, list):
             report("R16", "%s is a list setting but the file holds a single value" % k)
@@ -345,10 +373,9 @@ def check(cfg, rep, ps, nplates):
             else:
                 per = ("variants per filament=%s" % ",".join(str(c) for c in counts)) if rule == "R6" and len(fev) else ("extruder variants=%d" % vp)
                 report(rule, "%s has %d entries, needs %d (n=%d, %s)" % (k, len(v), want, n, per), key=k, val=v, opt=o)
-        for s in v[:2000]:
+        for s in dict.fromkeys(v[:2000]):      # a warning does not hide an error later in the list
             why = check_value(o, s)
-            if why and not _range_ok(ps, k, s, why):
-                report("R16", "%s has the value %r: %s" % (k, s, why), warn=was_ok(k, s, why))
+            if why and not _range_ok(ps, k, s, why) and bad_value(k, s, why, "%s has the value %r: %s" % (k, s, why)):
                 break
     for warn, k in bad_report.items():
         if k > MAX_REPORT:
@@ -431,7 +458,7 @@ def check(cfg, rep, ps, nplates):
             rep.err("R14", where, "%s needs %d entries (one per nozzle), has %d" % (k, nozzles, len(cfg[k])))
     # ---- R17 bed type, wipe tower per plate
     bt = cfg.get("curr_bed_type")
-    if bt not in ps.bed_types:
+    if bt not in ps.bed_types and not (isinstance(bt, str) and newer_value(ps, "curr_bed_type", bt, "not one of the allowed values")):      # R16 names a new one
         rep.err("R17", where, "curr_bed_type %r is not a bed type of this version (%s)" % (bt, ", ".join(sorted(ps.bed_types))))
     for k in ("wipe_tower_x", "wipe_tower_y"):
         if len(cfg.get(k, [])) != max(nplates, 1):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 (unreleased)
+
+### Changed
+- A choice that the builder does not know, or a number outside its range, is a warning, not an error, when the file is from a Studio newer than the
+  builder knows. So is a choice that comes from the presets of your own newer Studio. The warning names the setting, the value and the version, and patch mode keeps the
+  value as it is. In a file of a supported Studio the same value stays an error, and so does an unknown setting name in a job.
+
 ## 2.1.0 (2026-12-24)
 
 ### Added

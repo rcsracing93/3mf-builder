@@ -50,6 +50,7 @@ class Report:
     def __init__(self):
         self.findings = []
         self.studio_version = None
+        self.newer = False                                   # the file is from a Studio newer than the option table
         self.tables_applied = False
 
     def err(self, rule, where, msg, keys=None):
@@ -570,7 +571,7 @@ def _check_bed_temp(cfg, rep, plate, used, own=None):
     bed type, else Studio refuses to slice: "Plate %d: %s does not support filament %s". own: the plate's own bed_type; it wins over the
     project's curr_bed_type."""
     from .job import PLATE_KEY
-    ptype = own if own in PLATE_KEY else cfg.get("curr_bed_type")
+    ptype = own if own in PLATE_KEY or own and rep.newer else cfg.get("curr_bed_type")      # a newer Studio's own new plate type: not known here
     key = PLATE_KEY.get(ptype)
     vals = cfg.get(key) if key else None
     if not isinstance(vals, list):

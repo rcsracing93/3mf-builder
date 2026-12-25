@@ -574,6 +574,7 @@ def run(job, out_path=None, log=None):
     note = ps.left_out([(kind, base) for kind, _name, base in patch_cfg.rules_config.slot_bases(cfg, ps, n) if base])
     r.warnings += [note] if note and not src.older else []         # an older preset's extra key is one Studio dropped since, not a new one
     had = {(f.rule, f.where, f.msg) for f in before.findings}       # R3 and S1: a new key there has refused the patch already
+    r.warnings += ["%s [%s]: %s" % (f.rule, f.where, f.msg) for f in ck.report.warnings if "The value is kept as it is" in f.msg and (f.rule, f.where, f.msg) in had]
     r.warnings += ["%s [%s]: %s" % (f.rule, f.where, f.msg) for f in ck.report.findings if f.rule not in ("R3", "S1") and (f.rule, f.where, f.msg) not in had]
     r.warnings += ["The file had this fault before the patch, and has it still. Studio may refuse to slice it. %s [%s]: %s" % (f.rule, f.where, f.msg)
                    for f in ck.report.errors if (f.rule, f.where, f.msg) in old]

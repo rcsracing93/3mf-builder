@@ -463,11 +463,13 @@ def _override(k, v, ps, where, rep, rule):
         return
     # Studio writes a vector option with "," between the slots ("200,nil"); only string vectors use ";" (Config.hpp serialize / deserialize)
     parts = (v or "").split(";" if o["type"] == "coStrings" else ",") if o["vector"] else [v or ""]
-    for s in parts:
+    for s in dict.fromkeys(parts):
         why = rules_config.check_value(o, s)
         if why:
-            rep.err(rule, where, "%s = %r: %s" % (k, v, why))
-            return
+            new = rules_config.newer_value(ps, k, s, why)
+            (rep.warn if new else rep.err)(rule, where, new or "%s = %r: %s" % (k, v, why))
+            if not new:
+                return
 
 
 def check_gcode(pkg, rep, cfg, n, ms, inst_list, bed):

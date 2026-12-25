@@ -88,7 +88,7 @@ Built for Bambu Studio **2.9.2**. Not made by or affiliated with Bambu Lab.
 |---|---|---|---|---|
 | 2.8.2, 2.9.1 | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (what only the version explains is a warning) | yes, when that same version is the installed Studio; else single settings only (partial support, see Limits) | 2.9.1.70: Linux CI slices the 2.9.2 files |
 | 2.9.2 | yes | yes | yes | 2.9.2.62: Linux CI |
-| newer 2.x | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (unknown settings are warnings) | yes, with a warning | - |
+| newer 2.x | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (unknown settings and new values are warnings) | yes, with a warning | - |
 | newer major (3.x) | yes, for 2.9.2, with a stronger warning and an automatic slice check | tables skipped, with a warning | no | - |
 
 Studio opens a project from an older 2.x release with all its settings; only a file from a higher MAJOR version opens as geometry only.
