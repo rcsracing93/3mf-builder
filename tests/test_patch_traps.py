@@ -82,16 +82,22 @@ for name, body, want in (
         ("a word without quotes", "[[filament]]\nslot = 2\ncolor = red\n", ("straight quotes",)),
         ("curly quotes", "[[filament]]\nslot = 2\ncolor = \u201c#1E6FD9\u201d\n", ("curly quotes",)),
         ("a setting name with a space", "[settings]\nWall loops = 4\n", ("no spaces", "wall_loops")),
-        ("a setting under [[filament]]", "[[filament]]\nslot = 2\ncolor = \"#1E6FD9\"\nwall_loops = 4\n", ("goes under a line [settings]",)),
+        ("curly quotes in a comment only", "# my \u201cred\u201d one\n[settings]\nwall_loops = 4\nwall_loops = 5\n", ("could not be read",)),
+        ("a setting under [[filament]]", "[[filament]]\nslot = 2\ncolor = \"#1E6FD9\"\nwall_loops = 4\n", ("[filament.settings]", "a print setting under [settings]")),
+        ("a setting under [[object]]", "[[object]]\nname = \"Cap\"\nfilament = 2\nwall_loops = 4\n", ("goes under a line [object.settings]",)),
+        ("a setting under [[object.part]]", "[[object]]\nname = \"Cap\"\n[[object.part]]\nname = \"Body\"\nwall_loops = 4\n", ("goes under a line [object.part.settings]",)),
+        ("a temperature tower above the model", "[temperature_tower]\nstart = 220\nstep = -5\nstep_height = 8\nfirst_z = 8.2\nsteps = 4\n", ("above the top of the model", "fewer or lower steps")),
         ("a setting at the top", "wall_loops = 4\n", ("goes under a line [settings]",)),
         ("a slot that does not exist", "[[filament]]\nslot = 9\ncolor = \"#1E6FD9\"\n", ("slot 9 does not exist: the file has 4 slot(s)",)),
-        ("a pause above the model", "[[layer_gcode]]\nz = 49.96\npause = true\n", ("above the top of the model", "Give a z that is lower"))):
+        ("a pause above the model", "[[layer_gcode]]\nz = 49.96\npause = true\n", ("above the top of the model", "lower than the model; for another plate add plate"))):
     r, why = run(BASE, body)
-    check("%s: %s" % (name, " and ".join(want)), r is None and all(x in why for x in want) and "RAW" not in why and "0 errors" not in why, why)
+    check("%s: %s" % (name, " and ".join(want)), r is None and not ("comment" in name and "curly" in why) and all(x in why for x in want) and "RAW" not in why and "0 errors" not in why, why)
 fake = os.path.join(tmp, "fake.3mf")
 shutil.copyfile(CUBE, fake)
 r, why = run(fake, "[settings]\nwall_loops = 4\n")
 check("an STL with another name: not a 3MF project", r is None and "fake.3mf is not a 3MF project" in why, why)
+r, why = run(fake, "")
+check("... also in a job with only the patch line", r is None and "fake.3mf is not a 3MF project" in why, why)
 for data, want in ((open(BASE, "rb").read(), "Give the job file"), (b"{\\rtf1\\ansi patch = 1}", "Make Plain Text")):
     with open(os.path.join(tmp, "x.toml"), "wb") as f:
         f.write(data)

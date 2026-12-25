@@ -547,7 +547,8 @@ def run(job, out_path=None, log=None):
         _rm(tmp)
         above = [d for _n, _ok, d in ck.failed() if "above the top of the model" in d]
         if above and len(ck.failed()) == 1:
-            raise PatchRefused(["[[layer_gcode]]: nothing was written: %s. Give a z that is lower than the model" % above[0]])
+            raise PatchRefused(["nothing was written: %s. %s" % (above[0], "Give [temperature_tower] fewer or lower steps" if job.tower else
+                                "Give a z of [[layer_gcode]] that is lower than the model; for another plate add plate = <number>")])
         raise PatchRefused(["The patched file failed its own checks, so nothing was written. Failed: " + " | ".join(
             "%s%s" % (n_, (" (" + d + ")") if d else "") for n_, _ok, d in ck.failed())])
     replace_output(tmp, out)

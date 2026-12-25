@@ -87,8 +87,9 @@ def _how_to_write(text, error):
     """What to change in a job file that is not TOML, for the mistakes of somebody who writes one for the first time."""
     if text.startswith("{\\rtf"):
         return ". This is a rich text file. Save it as plain text (in TextEdit: Format, Make Plain Text)"
-    if re.search("[\u201c\u201d\u201e]", text):
-        return ". The file has curly quotes (\u201c \u201d), as a word processor makes them. Write straight ones: color = \"#C12E1F\""
+    at = re.search(r"at line (\d+)", error)                   # only the line of the error: a comment may have them
+    if re.search("[\u201c\u201d\u201e]", text.split("\n")[int(at.group(1)) - 1] if at else ""):
+        return ". The line has curly quotes (\u201c \u201d), as a word processor makes them. Write straight ones: color = \"#C12E1F\""
     if error.startswith("Invalid value"):
         return ". A text, a name or a color needs straight quotes, e.g. color = \"#C12E1F\"; a number, true and false have none"
     if error.startswith("Expected '='"):
@@ -97,6 +98,7 @@ def _how_to_write(text, error):
 
 
 UNDER_SETTINGS = " A Studio setting goes under a line [settings]"
+FILAMENT_SETTINGS = " A filament setting goes under a line [filament.settings] below it, a print setting under [settings]"
 BACKSLASH = ". In a text with double quotes a backslash starts a code. Write a Windows path with / or in single quotes, e.g. 'C:\\parts\\cube.stl'"
 
 
@@ -288,6 +290,9 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
         opt = by.get(key)
         if key in RESERVED:
             chk.err(w, "%s is set by the builder (from presets, colors and the build). Remove it.%s" % (key, " " + NOZZLE_CHOICE if key in ("filament_map", "filament_nozzle_map") else ""))
+            continue
+        if opt is None and key in ("filament", "object", "layer_gcode"):
+            chk.err(w, "%s is not a Studio setting. It is a table of its own: a line [[%s]] (double brackets), and its keys below it" % (key, key))
             continue
         if opt is None and key in TOP_KEYS:
             chk.err(w, "%s is a key of the job, not a Studio setting. In a job that builds, write it at the top of the file, above the first line with [ ]" % key)
@@ -744,7 +749,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if k == "nozzle":
                 chk.err("%s.%s" % (w, k), "unknown key. " + NOZZLE_CHOICE)
             elif k not in FILAMENT_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else UNDER_SETTINGS))
+                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else FILAMENT_SETTINGS))
         preset = f.get("preset") or (spool["preset"] if spool else None)
         entry = {"preset": preset, "color": None, "settings": {}}
         if not preset:

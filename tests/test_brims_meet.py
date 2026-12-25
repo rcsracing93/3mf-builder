@@ -83,7 +83,7 @@ for name, sets in (("auto_brim (Studio decides)", 'brim_type = "auto_brim"\nbrim
 # ---- no room: the small gap as before, and a warning
 p, w, at = run(BRIM, obj("A", (78, 78, 10), "copies = 6"))
 check("a full plate builds with the small gap", p and abs(at[1][0] - at[0][0] - 83.0) < 0.01, at or w)
-check("... with one warning that names the distance", p and w.count("run into") == 1 and "5.2 mm further apart" in w, w)
+check("... with one warning that names the distance", p and w.count("run into") == 1 and "need 5.2 mm more room" in w and "position" not in w, w)
 check("... and the validator says it too", p and len(found(p, "R23", "brim")) == 1, p and found(p, "R23", ""))
 # room on the plate, but not beside the prime tower: the small gap keeps both parts clear of the tower
 p, w, at = run(BRIM, obj("A", (230, 93, 10)) + obj("B", (230, 93, 10), f=2), 2)
@@ -113,6 +113,8 @@ p, w, at = run(BRIM.replace("= 5", "= 8"), obj("A", more="copies = 6"), on=H2D)
 check("H2D, a row of 6 with 8 mm brims: not wider than one nozzle reaches", p and "reach all of that" not in w and max(x for x, _y in at) - min(x for x, _y in at) < 260, (at, w))
 p, w, at = run(BRIM, obj("A", (42, 40, 10), "copies = 7"), on=H2D)
 check("... 7 copies that no nozzle reaches with either gap: the room for the brims stays", p and "run into" not in w and abs(at[1][0] - at[0][0] - 52.2) < 0.01, (at, w))
+p, w, at = run('brim_type = "outer_only"\nbrim_width = 15\nbrim_object_gap = 0', "".join(obj(n, s) for n, s in (("A", (160, 30, 10)), ("B", (130, 30, 10)), ("C", (45, 160, 10)), ("D", (200, 160, 10)))), on=H2D)
+check("... four parts that fit with the room and not with the small gap: builds", p and "reach all of that" in w, w)
 round_ = "".join("[[object]]\nname = 'R%d'\nposition = [%s, %s]\n[[object.part]]\nmesh = '%s'\nfilament = 1\n" % (i, 40 + 20.5 * (i % 6), 110 + 20.5 * (i // 6), ring(10))
                  for i in range(36) if (i % 6 + i // 6) % 2 == 0)
 p, w, at = run(BRIM.replace("= 5", "= 3"), round_ + obj("X", (20, 20, 10), AT % (60, 60)) + obj("Y", (20, 20, 10), AT % (85, 60)))

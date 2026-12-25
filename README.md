@@ -257,9 +257,9 @@ pause = true
 - Save it as plain text, for example `change.toml`, in the folder of the 3MF (in TextEdit on a Mac: Format, Make Plain Text, and no smart quotes). Then run
   `python3 scripts/build_bambu_3mf.py change.toml`. The new file lands beside it; an older file with that name is replaced.
 - A line belongs to the line in brackets above it. `patch` and `output` come first. `[settings]` is there once, `[[filament]]` once for each slot that changes.
-- A slot is the number of the filament in Studio's list. To see the slots, colors and walls of a file, run a job with only the `patch` line.
+- A slot is the number of the filament in Studio's list. To see the slots, colors and walls of a file, run a job with only the `patch` line. It also says so when a file cannot be patched.
 - Setting names are Studio's own, in small letters with `_`: "Wall loops" is `wall_loops`. For a wrong name the message gives the nearest ones.
-- The lines under `Changes` are all that is different, old and new. The purge volumes follow a new color by themselves.
+- The lines under `Changes` name all that the patch set: the old and the new value for the project, the new one for an object, a part or a plate. The purge volumes follow a new color by themselves.
 
 ## No AMS?
 

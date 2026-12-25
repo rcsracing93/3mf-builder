@@ -563,8 +563,8 @@ def brim_warnings(objs, nplates):
             a, b = on[i][0], on[j][0]
             who = "two copies of [[object]] #%d (%s)" % (a.index, a.name) if a is b else "[[object]] #%d (%s) and #%d (%s)" % (a.index, a.name, b.index, b.name)
             text, keys = purgeline.meet_text(hit, who, *[("[[object]] #%d (%s)" % (o.index, o.name), o.solid) for o in (a, b)])
-            out.append("plate %d: %s. Put them %.1f mm further apart with position = [x, y]%s, put fewer parts on the plate, or set a smaller %s." % (
-                k, text, need - d, " (a position needs copies = 1, so give each copy an [[object]] of its own)" if any(o.src["copies"] > 1 for o in (a, b)) else "", keys))
+            out.append("plate %d: %s. %s fewer parts on the plate, or set a smaller %s." % (k, text, (      # the builder had no room for more, so a position does not help there
+                "They need %.1f mm more room: put" if a.src["position"] is None or b.src["position"] is None else "Put them %.1f mm further apart with position = [x, y], put") % (need - d), keys))
     return out
 
 
@@ -1006,9 +1006,10 @@ def build(job, out_path=None):
             on = [ob for ob in objs if ob.src["plate"] == k]
             return k in stuck, bool(out_of_reach(on, cfg)), any(_over(ob, bed) > 1e-6 for ob in on)
         wide = {k: faults(k, stuck) for k in tight}
-        notes = place(tight)[0]
+        notes = place(tight)[0]                             # errs is empty here: what this trial adds is not the job's fault
         again = clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
-        keep = {k for k in tight - stuck if faults(k, again) >= wide[k]}
+        keep = tight if errs else {k for k in tight - stuck if faults(k, again) >= wide[k]}
+        errs.clear()
         if keep:                                            # the small gap does not help there: keep the room for the brims
             notes = place(tight - keep)[0]
             clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)

@@ -530,8 +530,8 @@ Tree support only under critical overhangs, one material. Studio allows this for
 #### `support-interface`
 
 Bambu's zero-gap interface: a second filament prints only the interface layers. Set the interface slot in `[settings]`:
-`support_interface_filament = 2`. The pair must be on the list above. Notes the summary prints: PLA body with PETG interface: "Open the
-door of the printer while it prints [W6]."; PETG body with PLA interface: the same, and "Large flat interface areas can stick less [W6]." A code
+`support_interface_filament = 2`. The pair must be on the list above. Notes the summary prints: PLA body with PETG interface: "If the
+printer has a door, open it while it prints [W6]."; PETG body with PLA interface: the same, and "Large flat interface areas can stick less [W6]." A code
 such as [W6] is a page of the Bambu wiki; `support_recipes.json` has its address.
 
 | Key | Value | Why |

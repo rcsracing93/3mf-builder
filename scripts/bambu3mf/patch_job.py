@@ -6,7 +6,7 @@ Patch mode never changes geometry: a mesh, a position or a copy count in the job
 """
 import os
 
-from .job import JobError, PLATE_KEY, UNDER_SETTINGS, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
+from .job import FILAMENT_SETTINGS, JobError, PLATE_KEY, UNDER_SETTINGS, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
 
 TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
@@ -17,6 +17,8 @@ FILAMENT_KEYS = {"slot", "preset", "color", "settings", "keep_changes", "remove"
 OBJECT_KEYS = {"name", "plate", "filament", "settings", "part"}
 PART_KEYS = {"name", "filament", "settings"}
 GEOMETRY_KEYS = {"mesh", "position", "copies", "instances", "units", "type", "rotate"}
+OWN_SETTINGS = {id(FILAMENT_KEYS): FILAMENT_SETTINGS, id(OBJECT_KEYS): " A Studio setting for this object goes under a line [object.settings] below it",
+                id(PART_KEYS): " A Studio setting for this part goes under a line [object.part.settings] below it"}
 PLATE_JOB_KEYS = {"id", "plate_type"}
 LAYER_KEYS = {"plate", "z", "temperature", "pause", "gcode"}
 TOWER_KEYS = {"shape", "start", "step", "step_height", "first_z", "steps", "plate"}
@@ -53,16 +55,16 @@ def _unknown(table, allowed, where, chk, geometry=True):
             chk.err("%s.%s" % (where, k), "patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).")
         else:
             near = _closest(k, allowed)
-            chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
+            chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else OWN_SETTINGS.get(id(allowed), UNDER_SETTINGS)))
 
 
 def _in_the_file(path):
-    """The slots of the 3MF in words, for somebody who does not know what is in it; "" when it cannot be read."""
+    """The slots of the 3MF in words, for somebody who does not know what is in it, or why it cannot be patched."""
     from . import patch_read
     try:
         s = patch_read.open_source(path)
-    except JobError:
-        return ""
+    except JobError as e:
+        return " And this file cannot be patched: " + " ".join(e.problems)
     names = s.cfg.get("filament_settings_id")
     names = names if isinstance(names, list) else []
     return " The file is for the %s, process %s, wall_loops %s, and has these slots: %s." % (
@@ -267,6 +269,7 @@ def load_patch_job(path):
         if len(chk.errors) == before:
             job.layer_gcode.append(one)
     tw = raw.get("temperature_tower")
+    job.tower = tw is not None
     if tw is not None:
         w = "[temperature_tower]"
         if not isinstance(tw, dict):
@@ -293,7 +296,7 @@ def load_patch_job(path):
 
     changes = (job.process or job.plate_type or job.reset or job.settings or job.filaments or job.objects or job.plates or job.layer_gcode)
     if not changes and not chk.errors:
-        chk.err("job", "the job changes nothing. Give process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].%s" % _in_the_file(job.patch))
+        chk.err("job", "the job changes nothing. Give process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].%s" % (_in_the_file(job.patch) if job.patch else ""))
     if chk.errors:
         raise PatchRefused(chk.errors)
     return job
