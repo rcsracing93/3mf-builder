@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 (unreleased)
+## 2.2.0 (2026-12-25)
 
 ### Changed
 - **A job without `plate_type` is now for the Textured PEI plate, not the Cool Plate.** If you print on a Cool Plate, set `plate_type = "Cool Plate"`:

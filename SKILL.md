@@ -27,16 +27,18 @@ Do not use it to slice, to make G-code, to change a mesh inside an existing proj
 
 ## Steps
 
-1. Ask only what is missing: printer model and nozzle, filament (type and color per slot), mesh files, and any setting the user cares about.
+1. Ask only what is missing: printer model and nozzle, filament (type and color per slot), build plate, mesh files, and any setting the user cares about.
+   A job without `plate_type` is for the Textured PEI plate (bed 55 to 65 C for PLA). On a Cool Plate that is too hot: set `plate_type = "Cool Plate"`.
    Use real preset names. List them with `python3 scripts/build_bambu_3mf.py --list printer|process|filament`
    (add `--printer "<printer>"` for process and filament)
    if the user is unsure (see references/job-format.md for the exact preset rules).
-2. Studio version: every file is built for Studio 2.9.2; leave `studio` out. The file also opens in a newer 2.x. If the installed Studio is older or newer, the builder still builds and prints a warning: read it to the user. `strict_version = true` (or `--strict-version`) turns this into a stop. The system presets come from the installed Studio (data folder, then the app), else from the bundled copy; the summary names the place. `--profiles DIR` names another folder.
+2. Studio version: every file is built for Studio 2.9.2; leave `studio` out. The file also opens in a newer 2.x. If the installed Studio is older or newer (2.9.2.62 and 2.9.2.65 are both supported), the builder still builds and prints a warning: read it to the user. `strict_version = true` (or `--strict-version`) turns this into a stop. The system presets come from the installed Studio (data folder, then the app), else from the bundled copy; the summary names the place. `--profiles DIR` names another folder.
 3. Write the job file (references/job-format.md; examples in examples/). One `[[filament]]` per slot, one `[[object]]` per thing
-   on the plate, one `[[object.part]]` per mesh.
-4. Build: `python3 scripts/build_bambu_3mf.py job.toml --out project.3mf`. The builder checks the whole job first and prints every
-   problem with the key and a fix. Nothing is written until the job is clean.
-5. Read the printed summary to the user: plates, objects, filament slots, estimated prime tower, warnings.
+   on the plate, one `[[object.part]]` per mesh. Color parts: one mesh per color, exported from the same drawing; the builder keeps them where they are to
+   each other (letters drawn at height 0 end up inside a base that also starts at 0). On Windows the command is `python` or `py`, and a path is `C:/parts/a.stl` or in single quotes.
+4. Build: `python3 scripts/build_bambu_3mf.py job.toml --out project.3mf`. The builder checks the job file first and prints every
+   problem in it with the key and a fix; problems with the meshes, their places and the supports can come in a second round. Nothing is written until the job is clean.
+5. Read the printed summary to the user: the plate type, plates, objects, filament slots, estimated prime tower, warnings.
    If the build prints a `hint:` line, read it to the user. Add the recipe only when the user says yes. Read any recipe note (for example the TPU welds note) to the user. A support recipe is not print-tested: offer one small test print. Never require it.
    If the build prints a `hint:` line about orientation, read it to the user. Change the job only when the user says yes. The user gives the angle; never pick an angle yourself.
    Strength check: when the person says that the part holds, hangs, clamps or mounts something, or the hint about a tall part came up, and this
@@ -82,17 +84,17 @@ The builder makes the temperature tower only; Bambu Studio makes the other calib
 - Parts and the prime tower are checked to be inside the printable area and clear of each other (R37).
 - No part may sit on a line the start G-code draws on the plate (R41): the front load line on the P1S and P1P (X 18-240, Y 3-13; Y 3-17 with the 0.6 mm nozzle, Y 2.5-17 with the 0.8), the X1 series (Y 3-14; 3-17 with the 0.6, 2.5-14 with the 0.8) and the A1 (X 108-158, Y 0-3), and on the X1E 0.2/0.6/0.8 also the back-right line (Y 254.5 or more from X 128, or X 252.5 or more from Y 130). The brim and skirt count: give a `position` with the front edge at the back edge of the printer and nozzle's band or more (P1S 0.4: y 13; P1S 0.6: y 17) plus the brim and skirt width (y 18.1 on the P1S 0.4 with a 5 mm brim and the 0.1 mm gap), or let the builder place it; the R41 message names the number. With `auto_brim` (the Studio default) the builder only warns when Studio's brim might reach the line. Other Bambu printers draw their line off the plate: no R41.
 - Height ranges are checked against Studio's own limits (R40): layer height inside the nozzle limits, no overlaps, no organic tree supports, and the same layer height and ranges for every object on a plate with a prime tower. When objects need different ones, put them on separate plates.
-- With `print_sequence = "by object"` the builder leaves the print head's distance between the parts when they fit (68 mm on the P1S), else it warns. Read that warning to the user: the head can hit a finished part.
-- Support: `recipe = "support-tree"`, `"support-critical"`, `"support-interface"` (set `support_interface_filament`) or `"support-tpu"` (references/job-format.md, "Support recipes"). Soft TPU with a second used filament on a one-nozzle printer is refused (the AMS cannot feed it); print it alone. An interface pair off the builder's P1S list is refused in a recipe job. For a CF or GF filament ask whether the nozzle is hardened and set `nozzle_material = "hardened_steel"`, else the build warns. Support gap findings (R42, R43) are warnings: read them to the user.
+- With `print_sequence = "by object"` the builder leaves the print head's distance between the parts when they fit (68 mm on the P1S), else it warns. Read that warning to the user: the head can hit a finished part. Pauses and other changes at a height do not run on such a plate with more than one object.
+- Support: `recipe = "support-tree"`, `"support-critical"`, `"support-interface"` (set `support_interface_filament`) or `"support-tpu"` (references/job-format.md, "Support recipes"). Soft TPU with a second used filament on a one-nozzle printer is refused (the AMS cannot feed it); print it alone. The recipe stands at the top of the job, the slot under `[settings]`. Pairs that work are, for example, PLA with Support for PLA, Support for PLA/PETG or PETG; PETG with Support for PLA/PETG or PLA. The full list is in references/job-format.md. It was made for the P1S and counts for every printer; a pair off it is refused in a recipe job. For a CF or GF filament ask whether the nozzle is hardened and set `nozzle_material = "hardened_steel"`, else the build warns. Support gap findings (R42, R43) are warnings: read them to the user.
 - Sparse infill is Rectilinear where the preset has Grid (another pattern of the preset, such as gyroid, stays); keep that unless the user asks for a pattern. Friendly names (`walls`, `infill`, `nozzle_temp`, `bed_temp`) are listed in references/job-format.md. With Studio installed, `--slice-check` slices the result and says whether it worked. Every build also writes `<name>.summary.md` next to the 3MF (`--no-summary` skips it); read it to check what was built.
 - A job may name the user's own saved Studio preset (process or filament) by name; it is read from the local Studio data folder at run time (`--user-presets DIR`, `BAMBU_STUDIO_USER_DIR`). The preset must have a parent system preset. Warn the user that on another computer the file opens as a project preset. Never copy a user preset into the repo or an example.
-- No account ids, user names or local paths are written, and the validator warns about a file that has them (R33, with `--privacy`).
+- The builder adds no account ids, user names or local paths, and the validator warns about a file that has them (R33, with `--privacy`). Text from the job or from a user preset goes in as it is: read that warning to the user.
 
 ## Limits
 
 - Large meshes: warning above 2 million triangles, strong warning above 5 million, stop and ask above 10 million. Say the numbers
   to the user and offer to decimate in their CAD tool first. Set `allow_large = true` in the job only after they agree.
-- Per-object overrides of per-extruder (variant) print keys are not supported in v1.
+- On a printer with two nozzles a setting such as `outer_wall_speed` has one value for both nozzles, in the project and on an object or part.
 - The builder writes plates in a grid, one `position` per object if the user wants control. It does not nest.
 - Printers with more than one nozzle (H2D) build and validate, but have had fewer real-slicer tests. Say so.
 

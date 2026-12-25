@@ -226,7 +226,7 @@ top_shell_layers = 5
 bottom_shell_layers = 3
 sparse_infill_density = "15%"
 sparse_infill_pattern = "zig-zag"
-builder = "2.1.0"
+builder = "2.2.0"
 [[orientation."holder".modifier]]
 name = "Boss"
 box_min_mm = [0, 0, 0]
