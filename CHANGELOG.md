@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.1 (2026-12-25)
+
+Thanks to djb-rh for these changes (pull requests #1 and #2).
+
+### Added
+- A filament preset that you made in Studio with "Create Filament" can be named in a job. The builder warns that another computer may not list it. A process preset made from scratch is still refused.
+- H3C and P3C: filaments that print only with the 2.85 mm TPU tool are accepted (they were refused). The project names that tool as a real Studio save does.
+  This is not yet confirmed in the Studio window, and Studio's command line slices them as if they were on the standard nozzle. The builder warns: check the tool in Studio before you print.
+
+### Changed
+- H3C and P3C: soft TPU together with another filament is a warning, not a stop, because these printers change tools.
+
+### Fixed
+- A saved user preset of Studio 2.9 holds "nil" for a value that you left alone. The builder copied it into the project, and Studio refused the file (exit 238). Now the
+  value of the parent preset is written. The validator reports a "nil" in the wrong place as an error (R16).
+- The validator no longer refuses Studio's own save of an H3C project with a 2.85 mm TPU (R7).
+
 ## 2.2.0 (2026-12-25)
 
 ### Changed

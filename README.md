@@ -148,7 +148,7 @@ claude plugin install 3mf-builder@3mf-builder
 
 The marketplace commands do not work there, and the skill is not in Anthropic's plugin directory. Upload the slim skill:
 
-1. Download `3mf-builder-skill-slim.zip` from the release [v2.2.0](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.2.0). Do not
+1. Download `3mf-builder-skill-slim.zip` from the release [v2.2.1](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.2.1). Do not
    unpack it. (`3mf-builder-skill.zip` has more files and is not needed there.)
 2. In Claude, open Plugins (claude.ai/plugins), click Add, then Upload plugin, and pick the zip. If your sidebar says Customize: Customize,
    Skills, Upload skill.
@@ -159,7 +159,7 @@ There Claude cannot reach your computer: no installed Studio, no test slice, no 
 **3. Plain command line, without Claude** (on Windows the command is `python` or `py`, not `python3`)
 
 ```
-git clone --branch v2.2.0 https://github.com/rcsracing93/3mf-builder
+git clone --branch v2.2.1 https://github.com/rcsracing93/3mf-builder
 cd 3mf-builder
 python3 scripts/build_bambu_3mf.py examples/single_p1s.toml --out cube.3mf
 python3 scripts/validate_bambu_3mf.py cube.3mf
@@ -339,6 +339,12 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
 ## Changelog
+
+**2.2.1** (2026-12-25)
+- Your own saved filament and process presets from Studio 2.9 work when they hold "nil" values. Studio refused the file before.
+- Filaments that you made with "Create Filament" in Studio can be used by name.
+- H3C and P3C: filaments for the 2.85 mm TPU tool build. Not yet confirmed in the Studio window: check the tool before you print.
+- Thanks to djb-rh for these changes.
 
 **2.2.0** (2026-12-25)
 - A job that names no plate is now for the Textured PEI plate. Do you print on a Cool Plate? Set `plate_type = "Cool Plate"`, or the bed is hotter than before.

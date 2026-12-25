@@ -3,7 +3,7 @@
 fewer variants than the printer (P1), so the count check no longer stops a wrong filament. Checked:
 (2) a one-variant filament made for another printer is refused on the P1S, X1 Carbon and A1, as in 1.5.2 (job.py: compatible_printers);
     a filament without the variant the printer prints with (extruder_type + nozzle_volume_type, "Direct Drive Standard") is refused
-    by the builder (P1S and X1 Carbon with a High Flow only filament, the vendored TPU 2.85 mm presets on the H3C 0.4) and is an R7
+    by the builder (P1S and X1 Carbon with a High Flow only filament; from 2.2.1 the TPU 2.85 mm presets build on the H3C 0.4) and is an R7
     error in the validator;
 (3) a filament with the printer's variants in another order is refused by the builder, as the validator's R7;
 (4) a two-nozzle printer without default_nozzle_volume_type gets one "Standard#1" per nozzle in extruder_nozzle_stats;
@@ -132,6 +132,11 @@ for f in ("Bambu TPU 75A(2.85mm) @BBL H3C", "Generic TPU(2.85mm) @BBL H3C"):
         r7 = [f2.msg for f2 in validate(rewrite(out, os.path.join(tmp, "hyb.3mf"), lambda c: c.__setitem__("filament_volume_map", ["0", "0"]))).errors if f2.rule == "R7"]
         check("(2)   validator: Hybrid nozzle, slot 2 mapped to the standard tool: R7 names filament 2 and Direct Drive Standard",
               any("filament 2" in m and STD in m for m in r7), r7)
+    # alone on the plate there is no soft TPU warning (R42), so the builder has its own (2.2.1)
+    w = package.build(load_job(job_file(H3C, [(f, None)])), os.path.join(tmp, "alone.3mf")).warnings
+    check("(2)   alone on the plate: the build says to check the 2.85 mm tool", any(x.startswith("filament 1 (%s)" % f) and "2.85 mm tool before you print" in x for x in w), w)
+w = package.build(load_job(job_file(H3C, [(pla(H3C), None)])), os.path.join(tmp, "plain.3mf")).warnings
+check("(2) H3C with PLA only: no such line", not any("2.85 mm" in x for x in w), w)
 for printer in ("Bambu Lab P1S 0.4 nozzle",):
     job = patched(load_job(job_file(printer, [(pla(printer), None)])), "filament",
                   lambda c: c.__setitem__("filament_extruder_variant", ["Direct Drive TPU285"]))

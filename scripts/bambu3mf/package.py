@@ -1017,6 +1017,9 @@ def build(job, out_path=None):
     res = cfgmod.build_config(job, plates=nplates, max_height=[plate_heights[k] for k in range(1, nplates + 1)])
     cfg = res.config
     n = res.n
+    for i in sorted(res.own_tool):          # Studio's command line does not keep filament_volume_map, so a slice check does not prove the tool
+        warns.append("filament %d (%s) prints only with the 2.85 mm TPU tool. The project names that tool, but this is not yet confirmed in the Studio window: "
+                     "check in Studio that this filament is on the 2.85 mm tool before you print." % (i + 1, job.filaments[i]["preset"]))
     warns.extend(lintmod.lint(job, cfg, objs, res))          # settings lint: warnings only, never blocks
     warns.extend(orient.check(job, objs, cfg))               # O7, O8: turned objects only, warnings only
     job.orient_lines = [h for h in [orient.hint(job, objs, cfg)] if h]
