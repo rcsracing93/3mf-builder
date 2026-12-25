@@ -93,9 +93,14 @@ def vtuple(text):
     return parts if len(parts) == 4 else None
 
 
+def builds(supported):
+    """The supported builds as text, with those that have the same tables."""
+    return ", ".join(sorted({*supported, *SAME_TABLES}))
+
+
 def _strict_stop(detected, supported):
-    return VersionError("Installed Bambu Studio is %s. Supported: %s. Update or set studio = \"%s\" in the job." % (
-        detected, ", ".join(supported), "\" or \"".join(".".join(s.split(".")[:3]) for s in supported)))
+    return VersionError("Installed Bambu Studio is %s. Supported: %s. Set studio = \"%s\" in the job, or update an older Studio." % (
+        detected, builds(supported), "\" or \"".join(".".join(s.split(".")[:3]) for s in supported)))
 
 
 def choose(requested, detected, supported, strict=False):

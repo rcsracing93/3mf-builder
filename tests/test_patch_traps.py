@@ -88,6 +88,9 @@ for name, body, want in (
         ("a setting under [[object.part]]", "[[object]]\nname = \"Cap\"\n[[object.part]]\nname = \"Body\"\nwall_loops = 4\n", ("goes under a line [object.part.settings]",)),
         ("a temperature tower above the model", "[temperature_tower]\nstart = 220\nstep = -5\nstep_height = 8\nfirst_z = 8.2\nsteps = 4\n", ("above the top of the model", "fewer or lower steps")),
         ("a setting at the top", "wall_loops = 4\n", ("goes under a line [settings]",)),
+        ("a setting at the top whose name is near a job key", "layer_height = 0.16\n", ("goes under a line [settings]",)),
+        ("a filament setting at the top", "nozzle_temperature = 230\n", ("[filament.settings] below its [[filament]]",)),
+        ("a preset that does not exist: the first name is one for this printer", "[[filament]]\nslot = 2\npreset = \"Bambu PETG-CF @BBL P1S 0.4 nozzle\"\n", ("Closest: Bambu PETG-CF @BBL X1C 0.4 nozzle;", "nozzle. Patch mode knows")),
         ("a slot that does not exist", "[[filament]]\nslot = 9\ncolor = \"#1E6FD9\"\n", ("slot 9 does not exist: the file has 4 slot(s)",)),
         ("a pause above the model", "[[layer_gcode]]\nz = 49.96\npause = true\n", ("above the top of the model", "lower than the model; for another plate add plate"))):
     r, why = run(BASE, body)

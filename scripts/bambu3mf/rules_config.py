@@ -43,7 +43,7 @@ def load_profiles(cfg, app, rep):
         # the matching / newest supported build apply, with a warning; a key those tables do not know is a warning, not an error
         tag, kind = versions.file_choice(v, STUDIO_VERSIONS)
         if tag is None:
-            rep.warn("R16", "project_settings version", "Studio version %r is not supported (supported: %s); the table rules were skipped" % (cfg.get("version"), ", ".join(STUDIO_VERSIONS)))
+            rep.warn("R16", "project_settings version", "Studio version %r is not supported (supported: %s); the table rules were skipped" % (cfg.get("version"), versions.builds(STUDIO_VERSIONS)))
             return None
         build_other, v = v if kind != "exact" else None, tag
     try:
@@ -59,10 +59,10 @@ def load_profiles(cfg, app, rep):
             build_other, ps.tag_version))
     elif kind == "newer":
         rep.warn("R16", "project_settings version", "Studio %s is newer than the newest supported version; the file is checked against the rules of %s (supported: %s). A key that %s does not know is a warning, not an error. A builder update may follow" % (
-            build_other, ps.tag_version, ", ".join(STUDIO_VERSIONS), ps.tag_version))
+            build_other, ps.tag_version, versions.builds(STUDIO_VERSIONS), ps.tag_version))
     elif build_other:
         rep.warn("R16", "project_settings version", "Studio build %s is not a supported build (supported: %s); the tables of %s are applied (the system presets of the other build can differ, and Studio resets unlisted values to its own), so a key that build does not know is a warning, not an error (%s)" % (
-            build_other, ", ".join(STUDIO_VERSIONS), ps.tag_version, LOAD_EXTERNAL_PRESET))
+            build_other, versions.builds(STUDIO_VERSIONS), ps.tag_version, LOAD_EXTERNAL_PRESET))
     stamp = ps.tag_version if version_key(cfg["version"]) in STUDIO_VERSIONS else str(cfg["version"])
     if app and app != "BambuStudio-" + stamp:
         rep.err("R15", "project_settings version", "Application is %s but project_settings says version %s" % (app, cfg.get("version")))

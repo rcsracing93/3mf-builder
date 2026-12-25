@@ -1,7 +1,7 @@
 # Job file format
 
 TOML (JSON with the same keys also works). Paths are relative to the job file. Write a Windows path with `/` or in single quotes (`'C:\parts\cube.stl'`): in double quotes a backslash starts a code. The builder reads the whole file, collects every
-problem with its key name, and builds nothing until the file is clean.
+problem in it with its key name, and builds nothing until the file is clean. Problems with the meshes, their places and the supports can come in a second round.
 
 ## Top level
 
@@ -13,7 +13,7 @@ problem with its key name, and builds nothing until the file is clean.
 | `title` | no | Project title shown by Studio. |
 | `printer` | yes | Printer preset, e.g. `"Bambu Lab P1S 0.4 nozzle"`. |
 | `process` | yes | Process preset made for that printer, e.g. `"0.20mm Standard @BBL X1C"`. |
-| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). Without this key the file is for the `"Textured PEI Plate"` (from 2.2.0; before, the `"Cool Plate"`), and the summary says `Plate: Textured PEI (default)`. When a used filament has bed temperature 0 there, or the printer does not have that plate, the builder takes the first plate that they all accept and warns. If you print on a Cool Plate, set `plate_type = "Cool Plate"`: the bed is cooler there (PLA: 35 °C, on Textured PEI 55 to 65 °C). `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
+| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). Without this key the file is for the `"Textured PEI Plate"` (from 2.2.0; before, the `"Cool Plate"`), and the summary says `Plate: Textured PEI (default)`. When a used filament has bed temperature 0 there, or the printer does not have that plate, the builder takes the first plate that they all accept and warns. If you print on a Cool Plate, set `plate_type = "Cool Plate"`: the bed is cooler there (PLA: 35 to 45 °C, on Textured PEI 55 to 65 °C). `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
 | `allow_large` | no | `true` lets a build go on above 10 million triangles in total (default `false`). Use it only after the user agreed. |
 | `purge` | no | `"auto"` (default: Studio's color-based purge volumes) or `"default"` (140 + 140 mm3 for every pair), or a table of hand-set volumes, e.g. `{ "1>2" = 450, "2>1" = 300 }` (see "Manual purge matrix" below). |
 | `settings` | no | Table of Studio process settings, applied to the whole project. |
@@ -43,7 +43,7 @@ Base templates (names starting with `fdm_`) are not selectable presets and are r
 | `settings` | no | Table of Studio filament settings for this slot, e.g. `nozzle_temperature = "225"`. |
 | `spool` | no | Name of a spool in the calibration ledger. Its measured values become settings of this slot (see "Calibration ledger"). |
 
-Slots are numbered 1, 2, 3 in file order. A slot no part uses stays in the project and its purge volume is still counted (warning).
+Slots are numbered 1, 2, 3 in file order. A slot no part uses stays in the project (warning); nothing is printed or purged with it.
 
 ### Calibration ledger
 
@@ -376,7 +376,7 @@ Use Studio's own setting names (`wall_loops`, `sparse_infill_density`, `outer_wa
   `flush_multiplier*`, `filament_map*`, `filament_volume_map`, `filament_nozzle_map`, `compatible_printers*`,
   `print_compatible_printers`, `extruder`.
 
-Per-object overrides of per-extruder (variant) print keys are not supported in v1.
+On a printer with two nozzles a setting such as `outer_wall_speed` has one value for both nozzles, in the project and on an object or part.
 
 `seam_headroom` (Studio's `seam_embedded_headroom`, mm, 0 to 100) needs Studio 2.9.2 or newer. It is an object setting: use it in `[settings]`
 or `[object.settings]`. The builder refuses it on a part and in a height range. Without it, the preset value applies (10 for the P1S
@@ -637,7 +637,7 @@ A job with `patch` changes an existing Bambu Studio project and writes a new fil
 changed: `mesh`, `position`, `copies` and part `type` are refused. The Studio version comes from the file, so `studio`, `title`,
 `purge`, `allow_large` and `printer` are refused too. To change the printer, open the project in Bambu Studio, pick the printer there and save.
 
-The input must be saved by a supported Bambu Studio version (any build; a build other than the supported one gives a warning), with one nozzle,
+The input must be saved by a supported Bambu Studio version (any build; a build of 2.9.2 other than 62 and 65 gives a warning), with one nozzle,
 and must validate with 0 errors, except faults that a patch can repair: a slot number (R27), bed temperature 0 (R39), and on a plate
 the prime tower (R37), different layer heights (R40) or the load line (R41). The patch must repair the first two. One of the others that stays exactly as
 it was is a warning. A file saved by a newer 2.x Studio is accepted with a warning: it is patched with the

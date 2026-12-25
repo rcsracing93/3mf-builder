@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY
+from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, studio_root, MODEL_PART_ONLY, OBJECT_ONLY
 from .serialize import normalize
 from . import studio_detect
 from . import calibration
@@ -53,6 +53,18 @@ def _closest(word, words, n=4):
     return difflib.get_close_matches(str(word), sorted(words), n=n, cutoff=0.55)
 
 
+def unknown_key(key, allowed, own=""):
+    """The way out for a key that does not belong here: where a Studio setting goes, else the names that are near. own: the settings table of this place."""
+    with open(os.path.join(studio_root(), STUDIO_VERSIONS[-1], "options.json"), encoding="utf-8") as f:
+        kinds = {o["key"]: o["preset"] for o in json.load(f)["options"]}
+    for kind in ("print", "filament"):
+        kinds.update({a: kind for a in {**generated_aliases(kind), **ALIASES.get(kind, {})} if a not in kinds})
+    near = _closest(key, allowed)
+    if kinds.get(key) not in ("print", "filament"):
+        return " Closest: " + ", ".join(near) if near else own
+    return FILAMENT_SETTINGS.replace("below it", "below its [[filament]]") if kinds[key] == "filament" and own == UNDER_SETTINGS else own
+
+
 class Job:
     plate_default = False                                    # True: the job has no plate_type, and the builder took one
 
@@ -91,7 +103,7 @@ def _how_to_write(text, error):
     if re.search("[\u201c\u201d\u201e]", text.split("\n")[int(at.group(1)) - 1] if at else ""):
         return ". The line has curly quotes (\u201c \u201d), as a word processor makes them. Write straight ones: color = \"#C12E1F\""
     if error.startswith("Invalid value"):
-        return ". A text, a name or a color needs straight quotes, e.g. color = \"#C12E1F\"; a number, true and false have none"
+        return ". A text, a name or a color needs straight quotes, e.g. color = \"#C12E1F\"; a number (0.2, not .2), true and false have none"
     if error.startswith("Expected '='"):
         return ". A line is a name, = and a value. The name has no spaces, e.g. wall_loops = 4"
     return ""
@@ -99,6 +111,8 @@ def _how_to_write(text, error):
 
 UNDER_SETTINGS = " A Studio setting goes under a line [settings]"
 FILAMENT_SETTINGS = " A filament setting goes under a line [filament.settings] below it, a print setting under [settings]"
+OBJECT_SETTINGS = " A Studio setting for this object goes under a line [object.settings] below it"
+PART_SETTINGS = " A Studio setting for this part goes under a line [object.part.settings] below it"
 BACKSLASH = ". In a text with double quotes a backslash starts a code. Write a Windows path with / or in single quotes, e.g. 'C:\\parts\\cube.stl'"
 
 
@@ -611,8 +625,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         raise JobError(["The job file must hold a table of settings"])
     for k in raw:
         if k not in TOP_KEYS:
-            near = _closest(k, TOP_KEYS)
-            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
+            chk.err(k, "unknown job key." + unknown_key(k, TOP_KEYS, UNDER_SETTINGS))
 
     job = Job()
     job.path = os.path.abspath(path)
@@ -749,7 +762,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if k == "nozzle":
                 chk.err("%s.%s" % (w, k), "unknown key. " + NOZZLE_CHOICE)
             elif k not in FILAMENT_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else FILAMENT_SETTINGS))
+                chk.err("%s.%s" % (w, k), "unknown key." + unknown_key(k, FILAMENT_KEYS, FILAMENT_SETTINGS))
         preset = f.get("preset") or (spool["preset"] if spool else None)
         entry = {"preset": preset, "color": None, "settings": {}}
         if not preset:
@@ -829,7 +842,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if k in ("mesh", "filament", "units"):
                 chk.err("%s.%s" % (w, k), "belongs in an [[object.part]] table under this object")
             elif k not in OBJECT_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, OBJECT_KEYS))) if _closest(k, OBJECT_KEYS) else ""))
+                chk.err("%s.%s" % (w, k), "unknown key." + unknown_key(k, OBJECT_KEYS, OBJECT_SETTINGS))
         if any(c in str(o.get("name") or "") for c in BAD_NAME_CHARS):
             chk.err(w + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (o.get("name"), " ".join(BAD_NAME_CHARS)))
         _no_control(o.get("name"), w + ".name", chk)
@@ -867,7 +880,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 if k == "rotate":
                     chk.err("%s.%s" % (pw, k), "rotate is an object key: put it on the [[object]] (all parts of an object turn together)")
                 elif k not in PART_KEYS:
-                    chk.err("%s.%s" % (pw, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, PART_KEYS))) if _closest(k, PART_KEYS) else ""))
+                    chk.err("%s.%s" % (pw, k), "unknown key." + unknown_key(k, PART_KEYS, PART_SETTINGS))
             if any(c in str(p.get("name") or "") for c in BAD_NAME_CHARS):
                 chk.err(pw + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (p.get("name"), " ".join(BAD_NAME_CHARS)))
             _no_control(p.get("name"), pw + ".name", chk)
@@ -952,7 +965,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if nfil:
         for s in range(1, nfil + 1):
             if s not in used and job.objects:
-                chk.warn("[[filament]] #%d" % s, "no part uses this slot. It stays in the project (purge volume is still counted).")
+                chk.warn("[[filament]] #%d" % s, "no part uses this slot. It stays in the project, and nothing is printed or purged with it.")
 
     # ---- layer g-code ---------------------------------------------------------------------
     job.layer_gcode = []

@@ -21,7 +21,7 @@ pause); none of it is print-tested.
   that would sit on it is refused with a message that says which object to move. The tower size grows with the number of colors and the
   tower width setting; `prime_tower_width` in `settings` changes it. The tower's brim (`prime_tower_brim_width`) is kept free too: parts
   without a `position` move clear of it when there is room, else a warning says how far to move the part. The brim never stops a build.
-- A slot that no part uses stays in the project and its purge volume still counts. The builder warns.
+- A slot that no part uses stays in the project; nothing is printed or purged with it. The builder warns.
 
 ## Color penetration between parts (Studio 2.9.2 and newer)
 

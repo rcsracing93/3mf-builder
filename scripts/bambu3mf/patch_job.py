@@ -6,7 +6,7 @@ Patch mode never changes geometry: a mesh, a position or a copy count in the job
 """
 import os
 
-from .job import FILAMENT_SETTINGS, JobError, PLATE_KEY, UNDER_SETTINGS, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
+from .job import FILAMENT_SETTINGS, JobError, OBJECT_SETTINGS, PART_SETTINGS, PLATE_KEY, UNDER_SETTINGS, _Check, _no_control, _number, layer_value, read_raw, tables, tower_steps, unknown_key
 
 TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
@@ -17,8 +17,7 @@ FILAMENT_KEYS = {"slot", "preset", "color", "settings", "keep_changes", "remove"
 OBJECT_KEYS = {"name", "plate", "filament", "settings", "part"}
 PART_KEYS = {"name", "filament", "settings"}
 GEOMETRY_KEYS = {"mesh", "position", "copies", "instances", "units", "type", "rotate"}
-OWN_SETTINGS = {id(FILAMENT_KEYS): FILAMENT_SETTINGS, id(OBJECT_KEYS): " A Studio setting for this object goes under a line [object.settings] below it",
-                id(PART_KEYS): " A Studio setting for this part goes under a line [object.part.settings] below it"}
+OWN_SETTINGS = {id(FILAMENT_KEYS): FILAMENT_SETTINGS, id(OBJECT_KEYS): OBJECT_SETTINGS, id(PART_KEYS): PART_SETTINGS}
 PLATE_JOB_KEYS = {"id", "plate_type"}
 LAYER_KEYS = {"plate", "z", "temperature", "pause", "gcode"}
 TOWER_KEYS = {"shape", "start", "step", "step_height", "first_z", "steps", "plate"}
@@ -54,8 +53,7 @@ def _unknown(table, allowed, where, chk, geometry=True):
         if geometry and k in GEOMETRY_KEYS:
             chk.err("%s.%s" % (where, k), "patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).")
         else:
-            near = _closest(k, allowed)
-            chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else OWN_SETTINGS.get(id(allowed), UNDER_SETTINGS)))
+            chk.err("%s.%s" % (where, k), "unknown key." + unknown_key(k, allowed, OWN_SETTINGS.get(id(allowed), UNDER_SETTINGS)))
 
 
 def _in_the_file(path):
@@ -87,8 +85,7 @@ def load_patch_job(path):
         if k in NOT_IN_PATCH:
             chk.err(k, "not used in patch mode (%s). Remove it." % NOT_IN_PATCH[k])
         elif k not in TOP_KEYS:
-            near = _closest(k, TOP_KEYS)
-            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
+            chk.err(k, "unknown job key." + unknown_key(k, TOP_KEYS, UNDER_SETTINGS))
     job = PatchJob()
     job.path = os.path.abspath(path)
     pf = raw.get("patch")
@@ -260,7 +257,7 @@ def load_patch_job(path):
             continue
         for k in g:
             if k not in LAYER_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key." + UNDER_SETTINGS)
+                chk.err("%s.%s" % (w, k), "unknown key." + unknown_key(k, LAYER_KEYS, UNDER_SETTINGS))
         kinds = [k for k in ("temperature", "pause", "gcode") if k in g]
         if len(kinds) != 1:
             chk.err(w, "give exactly one of temperature, pause or gcode")

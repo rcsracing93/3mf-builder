@@ -50,7 +50,7 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 by the builder: 10 mm bands (up to 15) with the temperature cut into the front, a stepped overhang from 60 to 25 degrees from
 horizontal, a bridge that runs from 30 mm at the front to 15 mm at the back, and a stringing cone in a round hole. `rotate = 90`,
 `180` or `270` turns it so the numbers face the right, the back or the left. The builder turns off the scarf seam and
-"alternate extra wall" for the tower, and adds a 5 mm outer brim for warping materials (ASA, ABS, PC, PA, the CF and GF types). Your
+"alternate extra wall" for the tower, and adds a 5 mm outer brim for warping materials (ASA, ABS, PC, PA and most CF and GF types, not PLA-CF). Your
 `[settings]` win. The new geometry is validated and test-sliced, not print-tested. Details in [references/job-format.md](references/job-format.md).
 
 ### Calibrate a filament
@@ -193,7 +193,8 @@ The check also takes `--privacy` (personal-data scan) and `--json`. A name after
 
 A job without `plate_type` is built for the **Textured PEI** plate, and the summary says `Plate: Textured PEI (default)`. For another plate, write
 for example `plate_type = "Cool Plate"` in the job: the bed temperature depends on it. The names are `Cool Plate`, `Engineering Plate`, `High Temp Plate`
-(the smooth PEI plate), `Textured PEI Plate`, `Supertack Plate` and `3D Effect Plate`.
+(the smooth PEI plate), `Textured PEI Plate`, `Supertack Plate` and `3D Effect Plate`. Not every printer has every plate, and the builder does not check it: Bambu's presets for
+2.9.2 list no Cool Plate for the A1 mini, the P2S and the H2 printers, and no printer with the 3D Effect Plate.
 
 A job file is a plain text file with a name such as `sign.toml` (in Notepad, save it with the type "All files"). This one is a sign in two colors:
 
@@ -230,7 +231,7 @@ filament = 2
 - For supports, write `recipe = "support-tree"` at the top, above the first `[[filament]]`. For supports whose contact layers are of another material, write
   `recipe = "support-interface"` there, add a `[[filament]]` that no part uses, and give its number under `[settings]`: in the sign above it is the third,
   `support_interface_filament = 3`. Pairs that work are, for example, PLA with Bambu's Support for PLA or with PETG; the list is in [references/job-format.md](references/job-format.md), "Support recipes".
-- Build it: `python3 scripts/build_bambu_3mf.py sign.toml --out sign.3mf`. Then open `sign.3mf` in Bambu Studio and slice it.
+- Build it: `python3 scripts/build_bambu_3mf.py sign.toml --out sign.3mf` in the folder of this skill (give the full path when `sign.toml` is in another folder). Then open `sign.3mf` in Bambu Studio and slice it.
 
 Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.
 The validator rules are in [references/rules.md](references/rules.md).
@@ -254,8 +255,8 @@ z = 5              # mm from the plate, the top of a layer
 pause = true
 ```
 
-- Save it as plain text, for example `change.toml`, in the folder of the 3MF (in TextEdit on a Mac: Format, Make Plain Text, and no smart quotes). Then run
-  `python3 scripts/build_bambu_3mf.py change.toml`. The new file lands beside it; an older file with that name is replaced.
+- Save it as plain text, for example `change.toml`, in the folder of the 3MF (in TextEdit on a Mac: Format, Make Plain Text, and no smart quotes). Then run,
+  in the folder of this skill, `python3 scripts/build_bambu_3mf.py "/full/path/to/change.toml"`. The new file lands beside it; an older file with that name is replaced.
 - A line belongs to the line in brackets above it. `patch` and `output` come first. `[settings]` is there once, `[[filament]]` once for each slot that changes.
 - A slot is the number of the filament in Studio's list. To see the slots, colors and walls of a file, run a job with only the `patch` line. It also says so when a file cannot be patched.
 - Setting names are Studio's own, in small letters with `_`: "Wall loops" is `wall_loops`. For a wrong name the message gives the nearest ones.

@@ -117,14 +117,14 @@ class Ctx:
 def _compat_check(ctx, kind, name, label):
     """The new preset must exist (exact name), be selectable and made for the file's printer."""
     ps = ctx.ps
+    ps.printer = printer = ctx.bases[ctx.n + 1][2]          # the names that are near: those for this printer first
     try:
         cfg, meta = ps.resolve(kind, name)
     except ProfileError as e:
-        raise PatchRefused(["%s: %s Patch mode knows Bambu's presets only, not your own saved presets: name a Bambu preset and set your values in "
-                            "[settings] or [filament.settings]" % (label, e)])
+        raise PatchRefused(["%s: %s. Patch mode knows Bambu's presets only, not your own saved presets: name a Bambu preset and set your values in "
+                            "[settings] or [filament.settings]" % (label, str(e).rstrip("."))])
     if meta["instantiation"] != "true":
         raise PatchRefused(["%s: %r is a base template, not a selectable preset" % (label, name)])
-    printer = ctx.bases[ctx.n + 1][2]
     if printer is None:
         raise PatchRefused(["%s: the printer preset of this file is a user preset with no parent in inherits_group, so the new preset cannot be checked against it. Open the file in Studio and save it first." % label])
     cp = cfg.get("compatible_printers")
