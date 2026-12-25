@@ -420,19 +420,22 @@ def parse(checkout, tag):
         out.append(rec)
 
     hpp = strip_comments((root / "PrintConfig.hpp").read_text(encoding="utf-8", errors="replace"))
-    m = re.search(r"PRINT_CONFIG_CLASS_DEFINE\(\s*PrintRegionConfig\s*,", hpp)
-    region = []
-    if m:
+
+    def members(name):
+        """The options of one config class: Studio reads PrintObjectConfig per object, PrintRegionConfig per part and height range too."""
+        m = re.search(r"PRINT_CONFIG_CLASS_DEFINE\(\s*%s\s*," % name, hpp)
+        if not m:
+            return []
         st = hpp.index("(", m.start())
-        body = hpp[st:balanced(hpp, st)]
-        region = sorted(set(re.findall(r"\(\(\s*ConfigOption\w+\s*,\s*(\w+)\s*\)\)", body)))
+        return sorted(set(re.findall(r"\(\(\s*ConfigOption\w+\s*(?:<[^<>]*>)?\s*,\s*(\w+)\s*\)\)", hpp[st:balanced(hpp, st)])))
 
     return {
         "studio_tag": tag,
         "generated_from": ["src/libslic3r/PrintConfig.cpp", "src/libslic3r/Preset.cpp", "src/libslic3r/PresetBundle.cpp"],
         "license_note": "Derived from Bambu Studio source (AGPL-3.0). Distributed under AGPL-3.0.",
         "project_options": proj_opts,
-        "region_options": region,
+        "region_options": members("PrintRegionConfig"),
+        "object_options": members("PrintObjectConfig"),
         "variant_sets": {k: sorted(v) for k, v in variant_sets.items()},
         "preset_lists": {"print": sorted(print_opts), "filament": sorted(fil_opts), "printer": sorted(prn_opts)},
         "option_count": len(out),

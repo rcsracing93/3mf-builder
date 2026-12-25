@@ -10,6 +10,21 @@
 - A choice that the builder does not know, or a number outside its range, is a warning, not an error, when the file is from a Studio newer than the
   builder knows. So is a choice that comes from the presets of your own newer Studio. The warning names the setting, the value and the version, and patch mode keeps the
   value as it is. In a file of a supported Studio the same value stays an error, and so does an unknown setting name in a job.
+- The prime tower gets its size from the filaments that print on that plate, not from all slots of the job, as in Studio. On a plate that uses
+  fewer slots than the job has, the tower can stand in another place and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
+- An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
+
+### Added
+- A height range can set the infill and surface patterns, `ironing_type`, `fuzzy_skin` and the other choices that a part can have.
+- New warnings: a setting on an object or part that Studio reads only for the whole print (`enable_prime_tower`, `spiral_mode`, ...); on a printer with two
+  nozzles, a filament that prints wider than any single nozzle reaches.
+
+### Fixed
+- Printers with two nozzles: the file has purge volumes for both nozzles (only the first had them), and a setting such as `outer_wall_speed` on an
+  object, part or height range counts for both. If you made a multi-color file for an H2C, H2D or X2D with an older builder, build it again: the
+  validator names such a file.
+- 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (about half were refused).
+- The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
 
 ## 2.1.0 (2026-12-24)
 

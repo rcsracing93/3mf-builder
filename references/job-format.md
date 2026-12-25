@@ -248,7 +248,7 @@ Studio's "height range modifier" (Objects list > right click > Height range Modi
 | `min_z`, `max_z` | The band, in mm from the bottom of the object. `0 <= min_z < max_z`. |
 | `layer_height` | Layer height in the band, in mm. Required. Must be inside the nozzle's limits (`min_layer_height` / `max_layer_height` of the printer; 0.08-0.28 mm for a P1S 0.4 nozzle), or Studio drops every range of the object. |
 | `filament` | Optional filament slot for the band (a color band). Default: the object's own filament. |
-| `settings` | Optional `[object.height_range.settings]`: the settings a part can have (walls, infill density, speeds, ...). The builder also refuses the infill and surface patterns, `ironing_type` and `fuzzy_skin` there: its table does not know them for a range; set them on the object or on a modifier part. Settings that only an object can have (supports, seam, brim, ...) are refused. |
+| `settings` | Optional `[object.height_range.settings]`: the settings a part can have (walls, infill density and pattern, ironing, fuzzy skin, speeds, ...). Settings that only an object can have (supports, seam, brim, ...) are refused. |
 
 ```toml
 [[object.height_range]]          # fine layers for a chamfer at the bottom

@@ -311,8 +311,8 @@ def check_job(jobfile, sdir, version, work, rep, other=None, build_version=None,
         ext = parsed[k]["tower"]
         if ext and len({s for s, _a, _b in H.part_ranges(raw, root, read_mesh, k)} | sup) > 1:
             mcfg = job.profiles.resolve("machine", raw["printer"])[0]
-            boxes = [b for b in wipetower.tower_boxes(summ.config, len(summ.config["filament_colour"]), summ.max_height, package.bed_rect(mcfg), k,
-                                                      package.tower_plates(summ.objects, summ.config, nplates).get(k)) if b[4] == "file"]
+            used, grows, own = package.tower_plates(summ.objects, summ.config, nplates).get(k, (1, "", summ.config))
+            boxes = [b for b in wipetower.tower_boxes(own, used, summ.max_height, package.bed_rect(mcfg), k, grows) if b[4] == "file"]
             ok, d = t14_result(ext, wipetower.reach(summ.config, boxes[0], summ.max_height) if boxes else None, purgeline._offset(mcfg))
             rep.add(name, "T14", ok, "plate %d %s" % (k, d))
 

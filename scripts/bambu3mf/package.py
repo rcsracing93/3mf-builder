@@ -458,8 +458,9 @@ def _own_filament(p):
 
 
 def tower_plates(objs, cfg, nplates):
-    """{plate: "supports", "raft" or ""} for the plates that get a prime tower: more than one used filament (or smooth timelapse, wrapping
-    detection), as the validator's R37. The value says what makes the tower grow (wipetower.SUPPORT_EXTRA)."""
+    """{plate: (number of used filaments, "supports", "raft" or "", wipetower.plate_cfg())} for the plates that get a prime tower: more than one used filament (or smooth
+    timelapse, wrapping detection), as the validator's R37. Studio sizes the tower for that number; the text says what makes it grow
+    (wipetower.SUPPORT_EXTRA)."""
     out = {}
     for k in range(1, nplates + 1):
         obs = [ob for ob in objs if ob.src["plate"] == k]
@@ -472,7 +473,8 @@ def tower_plates(objs, cfg, nplates):
         by_object = cfg.get("print_sequence") == "by object" and sum(len(ob.inst) for ob in obs) != 1
         if wipetower.has_wipe_tower(cfg, used) and not by_object:
             sup = any(wipetower.support_on(dict(ob.src["settings"], raft_layers="0"), cfg) for ob in obs)
-            out[k] = "supports" if sup else "raft" if any(wipetower.support_on(ob.src["settings"], cfg) for ob in obs) else ""
+            out[k] = (max(len(used), 1), "supports" if sup else "raft" if any(wipetower.support_on(ob.src["settings"], cfg) for ob in obs) else "",
+                      wipetower.plate_cfg(cfg, [ob.src["settings"] for ob in obs]))
     return out
 
 
@@ -509,22 +511,22 @@ def _steps(boxes, keep):
                   key=lambda s: abs(s[0]) + abs(s[1]))
 
 
-def clear_tower(objs, cfg, n, heights, bed, towers, lines, combined, blocked):
+def clear_tower(objs, cfg, heights, bed, towers, lines, combined):
     """Moves a plate's automatic group, as one, by the smallest step that takes it clear of the prime tower and its brim. The group stays
-    where it is when no such place fits (_fits); tower_collisions then reports it. blocked: plates whose group undo_tower_shifts put
-    back (R41 explains those)."""
-    for k, grows in towers.items():
-        keep = [wipetower.reach(cfg, t, heights[k]) for t in wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)]
+    where it is when no such place fits (_fits); undo_tower_shifts or tower_collisions then reports it."""
+    for k, (n, grows, own) in towers.items():
+        keep = [wipetower.reach(cfg, t, heights[k]) for t in wipetower.tower_boxes(own, n, heights[k], bed, k, grows)]
         group = [(ob, slot) for ob in objs if ob.src["plate"] == k and ob.src["position"] is None for slot in ob.inst]
         fixed = [(ob, *ob.inst[0]) for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
         near = [b for ob, s in group for b in [_box(ob, *s, getattr(ob, "grow", 0.0))] if any(wipetower.hits(b, t) for t in keep)]
-        if not near or k in blocked:
+        if not near:
             continue
         skirt = (combined or {}).get(k, (0.0, None))[0]
         # next tries: an automatic brim may reach a line, a part may reach the area for the wrapping detection. R41 warns about both; that is
         # better than a stop on the tower
         corner = purgeline.excluded(cfg)
-        moves = _steps(near, keep + ([corner] if corner else []))
+        # shortcut: the first 12 positioned parts give steps too (the time grows with their square); upgrade when a full plate finds no place
+        moves = _steps(near, keep + ([corner] if corner else []) + [_box(ob, x, y, getattr(ob, "grow", 0.0)) for ob, x, y in fixed[:12]])
         both = sorted(((a[0], b[1], "") for a in moves if a[0] for b in moves if b[1]), key=lambda s: abs(s[0]) + abs(s[1]))
         step = next(((dx, dy) for tries in (moves, both) for auto, free in ((True, True), (False, True), (False, False)) for dx, dy, _to in tries
                      if _fits([(ob, s[0] + dx, s[1] + dy) for ob, s in group], fixed, keep, cfg, bed, lines, skirt, auto, free)), (0.0, 0.0))
@@ -533,14 +535,14 @@ def clear_tower(objs, cfg, n, heights, bed, towers, lines, combined, blocked):
             s[1] += step[1]
 
 
-def undo_tower_shifts(objs, cfg, n, heights, bed, shifted, towers):
+def undo_tower_shifts(objs, cfg, heights, bed, shifted, towers):
     """layout() moved some plates' automatic groups behind the load line. Where that move put a group on the prime tower (and the
     group where layout first centred it was clear of it), put the group back and return {plate: (text, ids)} for R41 to explain.
     A group that the move took off a positioned part stays where it is (R37 then reports the tower)."""
     blocked = {}
     for k, moved in sorted((k, m) for k, m in shifted.items() if k in towers):
         fixed = [ob for ob in objs if ob.src["plate"] == k and ob.src["position"] is not None]
-        for tb in wipetower.tower_boxes(cfg, n, heights[k], bed, k):      # the tower without its growth: clear_tower() moves the group off that
+        for tb in wipetower.tower_boxes(towers[k][2], towers[k][0], heights[k], bed, k):      # clear_tower() found no free place for the group
             x0, y0, x1, y1 = tb[:4]
 
             def hit(which, x0=x0, y0=y0, x1=x1, y1=y1):        # which: 1 = the moved y, 2 = the centred y
@@ -555,20 +557,20 @@ def undo_tower_shifts(objs, cfg, n, heights, bed, shifted, towers):
     return blocked
 
 
-def tower_collisions(objs, cfg, n, heights, bed, towers, lines, combined, errs, warns):
+def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, warns):
     """R37: on a plate that gets a prime tower (tower_plates), the tower must lie inside the printable area and clear of every object, at the
     position in the file and at the position Studio derives itself (it may recompute it on load). Its brim, and its growth with supports
     or a raft, give warnings. The bed test uses Studio's own size: in real slices (P1S, A1, A1 mini, P2S, H2S, H2D) the tower had that size, and
     the larger box that keeps parts away would stop jobs that print."""
-    for k, grows in towers.items():
-        boxes = wipetower.tower_boxes(cfg, n, heights[k], bed, k)
+    for k, (n, grows, own_cfg) in towers.items():
+        boxes = wipetower.tower_boxes(own_cfg, n, heights[k], bed, k)
         if not boxes:
             continue
         obs = [ob for ob in objs if ob.src["plate"] == k]
         placed = [(ob, x, y) for ob in obs for x, y in ob.inst]
         auto = sum(ob.src["position"] is None for ob, _x, _y in placed)
-        r = wipetower.reach(cfg, wipetower.tower_boxes(cfg, n, heights[k], bed, k, grows)[0], heights[k])     # the builder writes the position Studio derives
-        w0, d0 = wipetower.estimate_size(cfg, n, heights[k])
+        r = wipetower.reach(cfg, wipetower.tower_boxes(own_cfg, n, heights[k], bed, k, grows)[0], heights[k])     # the builder writes the position Studio derives
+        w0, d0 = wipetower.estimate_size(own_cfg, n, heights[k])
         own = [(x0, y0, x0 + w0, y0 + d0) for x0, y0, *_rest in boxes]
         out = wipetower.beyond(bed, wipetower.reach(cfg, own[0], heights[k]))
         if out > 1e-6:
@@ -605,6 +607,31 @@ def tower_collisions(objs, cfg, n, heights, bed, towers, lines, combined, errs, 
                         else ("Use fewer copies" if ob.src["copies"] > 1 else "Move it with position = [x, y]") + ", or put it on another plate"))
         # one message per problem is enough
     errs[:] = list(dict.fromkeys(errs))
+
+
+def out_of_reach(objs, cfg):
+    """Warnings for a filament that no single nozzle can print: a printer with two nozzles gives each its own area, and Studio puts a filament
+    on one nozzle for the whole plate (Studio 2.9.2, Print.cpp)."""
+    # shortcut: normal parts only, no supports, brims, painted colors or height ranges; upgrade when a user meets one of these at the edge
+    areas = [bed_rect({"printable_area": str(a).split(",")}) for a in cfg.get("extruder_printable_area") or []]
+    if len(areas) < 2:
+        return []
+    boxes = {}
+    for ob in objs:
+        for p in ob.parts:
+            if p.subtype == "normal_part":
+                lo, hi = p.mesh.bbox()
+                for x, y in ob.inst:
+                    b = tuple(c + s * (hi[i] - lo[i]) / 2.0 for s in (-1, 1) for i, c in enumerate((x + p.cobj[0], y + p.cobj[1])))
+                    boxes.setdefault((ob.src["plate"], p.filament), []).append(b)
+    out = []
+    for (k, f), every in sorted(boxes.items()):
+        b = tuple(fn(e[i] for e in every) for i, fn in enumerate((min, min, max, max)))
+        if all(wipetower.beyond(a, b) > 1e-6 for a in areas):
+            out.append("plate %d: filament %d prints from x %.0f to %.0f, and no nozzle of this printer can reach all of that (%s). Studio prints a filament with "
+                       "one nozzle per plate, so it may refuse to slice. Use a smaller part, move the parts closer together, or put them on two plates." % (
+                           k, f, b[0], b[2], ", ".join("nozzle %d: x %.0f to %.0f" % (i, a[0], a[2]) for i, a in enumerate(areas, 1))))
+    return out
 
 
 # ---- XML text -----------------------------------------------------------------------------------
@@ -667,7 +694,7 @@ def _meta(key, value, ind):
     return '%s<metadata key="%s" value="%s"/>\n' % (ind, key, escape(str(value), {'"': "&quot;"}))
 
 
-def model_settings(job, objs, nplates, by, n):
+def model_settings(job, objs, nplates, by, n, vp=1):
     out = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>\n']
     for ob in objs:
         normal = [p for p in ob.parts if p.subtype == "normal_part"]
@@ -676,7 +703,7 @@ def model_settings(job, objs, nplates, by, n):
         out.append(_meta("name", ob.name, "    "))
         out.append(_meta("extruder", ob_ext, "    "))
         for k in sorted(ob.src["settings"]):
-            out.append(_meta(k, _value(by, k, ob.src["settings"][k]), "    "))
+            out.append(_meta(k, _value(by, k, ob.src["settings"][k], vp), "    "))
         out.append('    <metadata face_count="%d"/>\n' % sum(p.mesh.n_triangles for p in ob.parts))
         for p in ob.parts:
             out.append('    <part id="%d" subtype="%s" uuid="%s">\n' % (p.id, p.subtype, fake_uuid(job.title, ob.index, p.pidx, p.name)))
@@ -691,7 +718,7 @@ def model_settings(job, objs, nplates, by, n):
             if _own_filament(p):
                 out.append(_meta("extruder", p.filament, "      "))
             for k in sorted(p.src["settings"]):
-                out.append(_meta(k, _value(by, k, p.src["settings"][k]), "      "))
+                out.append(_meta(k, _value(by, k, p.src["settings"][k], vp), "      "))
             out.append('      <mesh_stat face_count="%d" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n' % p.mesh.n_triangles)
             out.append("    </part>\n")
         out.append("  </object>\n")
@@ -719,14 +746,14 @@ def model_settings(job, objs, nplates, by, n):
     return "".join(out)
 
 
-def height_ranges_xml(objs, by):
+def height_ranges_xml(objs, by, vp=1):
     """Metadata/layer_config_ranges.xml. The object id there is the object's 1-based place in the model (build order), which is the
     job order here: the build items are written sorted by object (see build), and Studio makes its model objects in that order."""
     by_obj = {}
     for ob in objs:
         for r in ob.src.get("height_ranges") or []:
             opts = [("layer_height", rangesmod._g(r["layer_height"])), ("extruder", str(r.get("filament", 0)))]
-            opts += [(k, _value(by, k, r["settings"][k])) for k in sorted(r["settings"])]
+            opts += [(k, _value(by, k, r["settings"][k], vp)) for k in sorted(r["settings"])]
             by_obj.setdefault(ob.index, []).append((r["min_z"], r["max_z"], opts))
     return rangesmod.to_xml(by_obj)
 
@@ -764,9 +791,13 @@ def _check_support_output(path, job, rep=None):
     return warns
 
 
-def _value(by, key, v):
+def _value(by, key, v, vp=1):
+    """The text of a setting on an object, part or height range. vp: the entries that a per-nozzle setting needs on a printer with more than one
+    nozzle; Studio keeps the print's value for a nozzle that has no entry here (Studio 2.9.2, PrintObject.cpp)."""
     nv = normalize(by[key], v)
     if isinstance(nv, list):
+        if by[key].get("variant") == "print" and len(nv) == 1:
+            return ",".join([str(nv[0])] * vp)
         return ";".join(str(x) for x in nv)
     return nv
 
@@ -903,17 +934,22 @@ def build(job, out_path=None):
     warns.extend(orient.check(job, objs, cfg))               # O7, O8: turned objects only, warnings only
     job.orient_lines = [h for h in [orient.hint(job, objs, cfg)] if h]
     towers = tower_plates(objs, cfg, nplates)
+    for k, (used, _grows, own) in towers.items():           # build_config() does not know the plates' filaments: it sized for all slots
+        for key, v in zip(("wipe_tower_x", "wipe_tower_y"), wipetower.position(own, used, plate_heights[k], bed)):
+            cfg[key][k - 1] = "%g" % v
+    clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
     undone = {}
     if notes["shifted"]:
         # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)
-        undone = undo_tower_shifts(objs, cfg, n, plate_heights, bed, notes["shifted"], towers)
+        undone = undo_tower_shifts(objs, cfg, plate_heights, bed, notes["shifted"], towers)
         if undone:
             load_line_collisions(objs, lines, errs, None, combined, undone, pname, bed, job.turnable, purgeline.excluded(mcfg))
-    clear_tower(objs, cfg, n, plate_heights, bed, towers, lines, combined, undone)
     late = []                                               # the auto_brim warnings are about the final places
     load_line_collisions(objs, lines, [], late, combined, undone, pname)
     warns[before_lint:before_lint] = late
-    tower_collisions(objs, cfg, n, plate_heights, bed, towers, lines, combined, errs, warns)
+    tower_collisions(objs, cfg, plate_heights, bed, towers, lines, combined, errs, warns)
+    warns.extend(out_of_reach(objs, cfg))
+    each = res.vp if len(cfgmod.nozzle_types(cfg)) > 1 else 1   # entries of a per-nozzle setting on an object
     corner = purgeline.excluded(cfg)
     for ob in objs:
         over = max(max(bed[0] - b[0], bed[1] - b[1], b[2] - bed[2], b[3] - bed[3]) for x, y in ob.inst for b in [_box(ob, x, y, getattr(ob, "grow", 0.0))])
@@ -975,10 +1011,10 @@ def build(job, out_path=None):
         for ob in objs:
             w.stream("3D/Objects/object_%d.model" % ob.index, mesh_stream(ob))
         w.text("Metadata/project_settings.config", cfgmod.dumps(cfg))
-        w.text("Metadata/model_settings.config", model_settings(job, objs, nplates, ps.options, n))
+        w.text("Metadata/model_settings.config", model_settings(job, objs, nplates, ps.options, n, each))
         if xml_gc:
             w.text("Metadata/custom_gcode_per_layer.xml", xml_gc)
-        xml_ranges = height_ranges_xml(objs, ps.options)
+        xml_ranges = height_ranges_xml(objs, ps.options, each)
         if xml_ranges:
             w.text(rangesmod.FILE, xml_ranges)
         w.text("Metadata/slice_info.config", '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n'

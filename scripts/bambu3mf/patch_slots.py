@@ -91,7 +91,7 @@ def extend_config(src, ps, specs, plate_type=None):
         vp = len(cfg.get("printer_extruder_variant") or [0]) or 1
         vf = len(one["filament_self_index"])
         if vf != vp:
-            raise PatchRefused(["slot %d: preset %r has %d extruder variant(s), the printer has %d. Pick a preset made for this printer." % (n + 1, sp["preset"], vf, vp)])
+            raise PatchRefused(["slot %d: preset %r has %d extruder variant(s), the printer has %d. Patch mode cannot use this preset here: pick another one, or change the filament in Studio." % (n + 1, sp["preset"], vf, vp)])
         lay = Layout(cfg, n)
         skipped = []
         for k, kind in slot_keys(cfg, by).items():

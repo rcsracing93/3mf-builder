@@ -8,8 +8,8 @@ the builder refused every such job ("has 3 extruder variants, the printer has 7"
     H3C 0.4 keep one block each (the load simulation S1 reads each filament's own block);
 (b) the same job on the P1S, X1 Carbon and A1 still builds with no validator error (strict); that their files are byte-identical to
     1.5.2 is carried by compare_release (every example, 54 pairs), not by this test;
-(c) a filament variant the printer does not have is refused, naming the variant (and the H2D TPU 95A on the H2D 0.8: 1.5.2 built it
-    and its validator rejected the file);
+(c) a filament that also lists a variant the printer does not have builds, with no validator error (2.2.0: Studio looks its own variant up by
+    name; refused before), as the H2D TPU 95A on the H2D 0.8;
 (R6) the R6 message names each filament's own variant count.
 Every vendored default_nozzle_volume_type is "Standard", so (a) cannot tell per-nozzle values from one value repeated.
 Run: python3 -I tests/test_h2_pla.py"""
@@ -113,7 +113,7 @@ check("(a) H3C 0.4, two PLA filaments, filament 2 flow ratio 0.95: builds, self 
       e == "" and cfg.get("filament_self_index") == ["1", "1", "2", "2"] and len(fr) == 4 and fr[2:] == ["0.95", "0.95"] and "0.95" not in fr[:2]
       and not rep.problems, e or (cfg.get("filament_self_index"), fr, ["%s %s" % (f.rule, f.msg[:120]) for f in rep.problems[:3]]))
 
-# (c) a filament variant the printer does not have: still refused, naming it (the validator's system_config calls build_config the same way)
+# (c) a filament that also lists a variant the printer does not have
 p, ps, fil = job_file("2.9.2", "Bambu Lab P3C 0.4 nozzle")
 job = load_job(p)
 real = job.profiles.resolve
@@ -129,19 +129,17 @@ def resolve(kind, name):
 
 job.profiles.resolve = resolve
 e, cfg, out = build(job)
-check("(c) P3C 0.4 with a filament that lists 'Direct Drive E3D High Flow': refused, naming that variant and the filament",
-      cfg is None and "Direct Drive E3D High Flow" in e and fil in e, e)
+check("(c) P3C 0.4 with a filament that also lists 'Direct Drive E3D High Flow': builds, no R7",
+      e == "" and not [f for f in validate(out).errors if f.rule == "R7"], e)
 
-# (c) the H2D TPU presets that list variants the H2D 0.8 does not have (TPU High Flow, E3D High Flow) stop at build time
-# (1.5.2 built the file and its validator rejected it with R7; PRE-1.5.3 finding 2)
+# (c) the H2D TPU presets list variants the H2D 0.8 does not have (TPU High Flow, E3D High Flow)
 p, ps, _fil = job_file("2.9.2", "Bambu Lab H2D 0.8 nozzle")
 with open(p) as fh:
     t = fh.read()
 with open(p, "w") as fh:
     fh.write(t.replace('preset = "%s"' % _fil, 'preset = "Bambu TPU 95A @BBL H2D"'))
 e, cfg, out = build(load_job(p))
-check("(c) H2D 0.8 with Bambu TPU 95A @BBL H2D: refused at build time, naming the variants the printer does not have",
-      cfg is None and "Direct Drive TPU High Flow" in e and "Bambu TPU 95A @BBL H2D" in e, e)
+check("(c) H2D 0.8 with Bambu TPU 95A @BBL H2D: builds with no validator error", e == "" and not validate(out).errors, e)
 
 # R6 names each filament's own variant count (PRE-1.5.3 finding 11): an H3C 0.4 file (one nozzle; the two-nozzle printers skip R6)
 # with a 3-entry filament_flow_ratio (the filament has 2 variants, the printer 3)

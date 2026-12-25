@@ -246,12 +246,13 @@ for colors, purge cost, the prime tower and the pause.
     2.9.2 is not found. Way around: `--profiles <skill folder>/studio/2.9.2.62/profiles.zip`.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
-- Printers with more than one nozzle (H2D) build and validate, with fewer real-slicer tests than single-nozzle printers.
+- Printers with more than one nozzle (H2C, H2D, X2D) build and validate, with fewer real-slicer tests than single-nozzle printers. Studio chooses the
+  nozzle for each filament when it slices. The builder warns when one filament prints wider than any single nozzle reaches.
 - Multi-color jobs: the builder keeps the prime tower and its brim (3 mm in many presets; up to 8 mm on a tall print where the preset says automatic) free, and 3.5 mm more with supports, as measured on the P1S.
   Studio 2.9.1 can make that tower 4 mm larger still when the supports use a second filament: leave more room there, or use Studio 2.9.2.
 - Not supported yet:
   - patch mode for printers with more than one nozzle;
-  - per-nozzle (per-extruder variant) overrides of print settings;
+  - another value of a print setting for each nozzle (one value counts for every nozzle);
   - a `filament_dev_*` setting on a slot in patch mode (it stops with "every difference is one the job asked for"): leave it out of the patch.
 - Patch mode does not change the printer. Do that in Bambu Studio.
 - Patch mode needs a project saved by Studio 2.9.2 or newer. A project of an older Studio (2.8.2 or newer) works in full when your installed Studio

@@ -146,11 +146,8 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     for i, (fc, _m) in enumerate(fres):
         vf.append(len(fc.get("filament_extruder_variant", [])) or vp)
         fv = _listify(fc.get("filament_extruder_variant") or [])
-        stray = [v for v in fv if v not in pv]
-        if stray:
-            raise ConfigError("filament %d (%s) has the extruder variant %s, which the printer does not have. The builder cannot use this preset on this printer yet, also when Studio offers it. Pick another filament made for this printer, or build with that one and change the filament in Studio." % (
-                i + 1, job.filaments[i]["preset"], ", ".join(stray)))
-        if len(fv) == len(pv) and fv != pv:                      # as many as the printer: in its order (R7, Fable 1.5.3 item 3)
+        # a preset can also list nozzle kinds that this printer does not have (0.8 mm nozzles): Studio looks its own up by name (PrintConfig.cpp)
+        if fv != pv and sorted(fv) == sorted(pv):                # the printer's own: in its order (R7, Fable 1.5.3 item 3)
             raise ConfigError("filament %d (%s) lists the extruder variants %s; the printer lists them as %s. Pick a filament made for this printer." % (
                 i + 1, job.filaments[i]["preset"], ", ".join(fv), ", ".join(pv)))
 
@@ -255,9 +252,12 @@ def build_config(job, plates=1, max_height=0.0, wipe_xy=None, flush=None):
     cfg["filament_nozzle_map"] = ["0"] * n          # fresh Studio 2.8.2 save (4-color fixture): 0, not 1
     cfg["filament_colour_type"] = ["0"] * n
     cfg["filament_volume_map"] = ["0"] * n
-    # purge volumes (one matrix per nozzle; stage A printers have one)
+    # purge volumes: one matrix and one multiplier per nozzle
     if flush is None:
         flush = _flush(job, cfg, by, fres)
+    for k in ("flush_multiplier", "flush_multiplier_fast"):
+        if cfg.get(k):
+            cfg[k] = _fit(cfg[k], len(stats))
     cfg["flush_volumes_matrix"] = flush["matrix"]
     cfg["flush_volumes_vector"] = flush["vector"]
     # wipe tower position
@@ -332,13 +332,19 @@ def _flush(job, cfg, by, fres):
     from .profiles import studio_root
     n = len(job.filaments)
     mode = getattr(job, "purge", "auto")
+    act = active_variants(cfg)
     if n == 1:
-        return {"matrix": ["0"], "vector": ["140", "140"]}
+        return {"matrix": ["0"] * len(act), "vector": ["140", "140"]}
     tables = fl.Tables(os.path.join(studio_root(), job.studio, "flush"))
-    # filament_is_support and the retraction keys are per filament; pass the slices the matrix code reads
-    view = dict(cfg)
-    ds = int(cfg.get("nozzle_flush_dataset", ["0"])[0]) if cfg.get("nozzle_flush_dataset") else 0
-    res = fl.build_matrix(view, tables, mode="auto" if mode == "manual" else mode, nozzle_flush_dataset=ds)
+    # Studio 2.9.2, BambuStudio.cpp: a block of n x n per nozzle, nozzle 1 first, each with the data set of that nozzle's own variant
+    slots = list(zip(_listify(cfg.get("printer_extruder_id") or []), _listify(cfg.get("printer_extruder_variant") or [])))
+    sets = _listify(cfg.get("nozzle_flush_dataset") or ["0"])
+    res = {"matrix": []}
+    for e, variant in enumerate(act):
+        at = slots.index((str(e + 1), variant)) if (str(e + 1), variant) in slots else 0
+        one = fl.build_matrix(cfg, tables, mode="auto" if mode == "manual" else mode, nozzle_flush_dataset=int(sets[at if at < len(sets) else 0]))
+        res["matrix"] += one["matrix"]
+        res["vector"] = one["vector"]
     if mode == "manual":
         fl.apply_manual(res, getattr(job, "purge_manual", None) or {}, n)
     return res

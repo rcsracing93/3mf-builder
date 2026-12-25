@@ -14,7 +14,7 @@ from .job import PLATE_KEY, _Check, _no_control, _settings_table
 from .package import _value, check_output, gs, replace_output
 from .patch_job import PatchRefused
 from .patch_read import dump_config, open_source
-from .profiles import MODEL_PART_ONLY, OBJECT_ONLY, ProfileSet, per_object
+from .profiles import MODEL_PART_ONLY, OBJECT_ONLY, ProfileSet
 
 SLICED_NOTE = ("The input was sliced. Its G-code (%d plate(s)), the G-code checksums, the plate entries of slice_info.config and the G-code links in "
                "model_settings.config are removed, so the output is an unsliced project. Slice it again in Studio.")
@@ -159,6 +159,7 @@ def build_request(job, src, ps):
         for k in patch_cfg.SLOT_RANGE_KEYS:
             if k in ost and not 0 <= int(ost[k]) <= n:
                 chk.err(w + ".settings.%s" % k, "filament slots are 0 (auto) to %d" % n)
+        warns.extend("%s.settings: %s." % (w, text) for text in ps.misplaced(ost, False))
         fil = ent["filament"]
         if fil is not None and not 1 <= fil <= n:
             chk.err(w + ".filament", "slot %d does not exist; the file has %d slot(s)" % (fil, n))
@@ -196,8 +197,8 @@ def build_request(job, src, ps):
                         chk.err(kw, "%s is an object setting: Studio reads it per object, not per part. Set it in [object.settings] or [settings]" % k)
                     elif k in MODEL_PART_ONLY and p["subtype"] != "normal_part":
                         chk.err(kw, "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, p["subtype"]))
-                    elif per_object([k]):
-                        warns.append("%s: Studio reads %s per object, not per part, so it changes nothing here. Set it in [object.settings] or [settings]." % (kw, k))
+                    else:
+                        warns.extend("%s: %s." % (kw, text) for text in ps.misplaced([k], True))
                     add(("part", o["id"], p["id"]), k, _value(by, k, pst[k]))
                 if pe["filament"] is not None:
                     if not 1 <= pe["filament"] <= n:

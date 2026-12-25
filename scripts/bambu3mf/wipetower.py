@@ -198,6 +198,14 @@ def support_on(meta, cfg):
     return _on(get("enable_support")) or float(get("raft_layers")) > 0 or float(get("enforce_support_layers")) > 0
 
 
+def plate_cfg(cfg, metas):
+    """cfg with the layer height that sizes the tower of one plate: the objects' own one (metas: their settings), else the project's
+    (Studio 2.9.2, Print.cpp wipe_tower_data). On a plate with a tower all objects have the same one (R40)."""
+    # shortcut: a thinner height range is not counted, as in Studio's own estimate; upgrade when a real slice shows a larger tower
+    own = [float(m.get("layer_height", cfg["layer_height"])) for m in metas]
+    return dict(cfg, layer_height="%g" % min(own)) if own else cfg
+
+
 def _int(v, default=0):
     try:
         return int(float(v))

@@ -102,6 +102,10 @@ try:
     fails_with(HEAD % ("", obj("A", "[[object.height_range]]\nmin_z = 0\nmax_z = 2\n")), "needs layer_height", "missing layer_height refused")
     fails_with(HEAD % ("", obj("A", rng(0, 2, 0.12, "[object.height_range.settings]\nenable_support = 1\n"))), "cannot be set in a height range",
                "object-only setting in a range refused")
+    sc = build(HEAD % ("", obj("A", rng(0, 2, 0.12, '[object.height_range.settings]\nsparse_infill_pattern = "gyroid"\nironing_type = "top"\nfuzzy_skin = "external"\n'))), "choices")
+    gc, _ = ranges.parse(zipfile.ZipFile(sc.path).read(ranges.FILE).decode())
+    check("patterns, ironing and fuzzy skin in a range (2.2.0)", gc[1][0][2].get("sparse_infill_pattern") == "gyroid" and {"ironing_type", "fuzzy_skin"} <= set(gc[1][0][2]), gc)
+    check("... and the validator finds nothing (2.1.0: a false R40)", not validate.validate(sc.path).findings, [str(f) for f in validate.validate(sc.path).findings])
     fails_with(HEAD % ("", obj("A", rng(0, 2, 0.12, "[object.height_range.settings]\nlayer_height = 0.1\n"))), "on the range itself",
                "layer_height inside settings refused")
     fails_with(HEAD % ("", obj("A", rng(0, 2, 0.12, "bogus = 1\n"))), "unknown key", "unknown range key refused")

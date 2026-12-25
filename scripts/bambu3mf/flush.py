@@ -330,7 +330,8 @@ def parse_manual(table, n, version):
 
 
 def apply_manual(flush, manual, n):
-    """Write the manual values into the flat matrix (row = from slot, column = to slot)."""
+    """Write the manual values into the flat matrix (row = from slot, column = to slot), for every nozzle's block."""
     for (i, j), v in manual.items():
-        flush["matrix"][i * n + j] = "%d" % v if float(v) == int(v) else "%g" % v
+        for at in range(i * n + j, len(flush["matrix"]), n * n):
+            flush["matrix"][at] = "%d" % v if float(v) == int(v) else "%g" % v
     return flush

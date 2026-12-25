@@ -53,10 +53,10 @@ def write(name, text):
 GOOD = package.build(load_job(write("good.toml", JOB))).path
 
 
-def saved_by(version, name, cfg_edit=None, ms=(), rg=()):
-    """GOOD as Studio `version` would have saved it, with changed values."""
+def saved_by(version, name, cfg_edit=None, ms=(), rg=(), src=GOOD):
+    """GOOD (or src) as Studio `version` would have saved it, with changed values."""
     out = os.path.join(tmp, name)
-    with zipfile.ZipFile(GOOD) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+    with zipfile.ZipFile(src) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
         for i in z.infolist():
             d = z.read(i.filename)
             if i.filename == PS:
@@ -124,6 +124,15 @@ check("newer Studio, 40 unknown settings: the new value is still named", found(p
 p = saved_by(NEWER, "nozzle.3mf", {"nozzle_volume_type": ["Zz Flow"]})
 check("newer Studio, a new kind of nozzle: a warning", not validate.validate(p).errors, [str(x) for x in validate.validate(p).errors])
 check("supported Studio, the same: an error", validate.validate(saved_by(SAME, "nozzle2.3mf", {"nozzle_volume_type": ["Zz Flow"]})).errors)
+SLOT2 = '[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#FFFFFF"\n'
+TWO = package.build(load_job(write("two.toml", JOB.replace("[[object]]", SLOT2 + "[[object]]", 1))), os.path.join(tmp, "two.3mf")).path
+STD, HF = "Direct Drive Standard", "Direct Drive High Flow"
+p = saved_by(NEWER, "nozzle3.3mf", {"nozzle_volume_type": ["Zz Flow"], "filament_extruder_variant": [STD, HF, HF, STD]}, src=TWO)
+check("... and a fault of a later filament is still named", [x for x in validate.validate(p).errors if x.rule == "R7" and "filament 2" in x.msg], [str(x) for x in validate.validate(p).findings][:4])
+H2D = JOB.replace("P1S 0.4 nozzle\"\nprocess = \"0.20mm Standard @BBL X1C", "H2D 0.4 nozzle\"\nprocess = \"0.20mm Standard @BBL H2D").replace("@BBL P1S 0.4 nozzle", "@BBL H2D")
+H2D = package.build(load_job(write("h2d.toml", H2D)), os.path.join(tmp, "h2d.3mf")).path
+p = saved_by(NEWER, "nozzle4.3mf", {"extruder_type": ["Bowden", "zz_new"]}, src=H2D)
+check("a new kind on nozzle 2 does not hide a fault on nozzle 1", [x for x in validate.validate(p).errors if x.rule == "R7"], [str(x) for x in validate.validate(p).findings][:4])
 
 # ---- the plate's own type from a newer Studio: its bed temperature is not known, so the project's plate must not be blamed
 p = saved_by(NEWER, "own.3mf", {"textured_plate_temp": ["0"]}, ms=[(b'<metadata key="plater_name" value=""/>', b'<metadata key="plater_name" value=""/>\n    <metadata key="bed_type" value="Zz Plate"/>')])

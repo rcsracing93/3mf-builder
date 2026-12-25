@@ -245,7 +245,7 @@ def check(cfg, rep, ps, nplates):
     # keeps its own sizes (Studio wrote and sliced them), so those rules are skipped with one note
     multi = len(_lst(cfg.get("nozzle_diameter", ["0.4"]))) > 1
     if multi:
-        rep.warn("R16", where, "multi-nozzle printer, table rules skipped (list sizes R5 R6 R8 R14 R35, difference to the system presets R3 R38, load simulation S1)")
+        rep.warn("R16", where, "multi-nozzle printer, table rules skipped (list sizes R5 R6 R8 R35, difference to the system presets R3 R38, load simulation S1)")
         rep.tables_applied = False
     # ---- R15 header
     if cfg.get("name") != "project_settings":
@@ -288,17 +288,18 @@ def check(cfg, rep, ps, nplates):
         act = cfgmod.active_variants(cfg) if "extruder_type" in cfg else None   # a file without it: not checked
         for i in range(n):
             blk = fev[sum(counts[:i]):sum(counts[:i + 1])]
-            if any(v not in pv for v in blk) or (len(blk) == vp and blk != pv):
-                rep.err("R7", where, "filament %d: its variants %s are not the printer's %s (in the printer's order when as many)" % (i + 1, blk, pv))
+            if blk != pv and sorted(blk) == sorted(pv):             # a preset can also list nozzle kinds the printer does not have (0.8 mm nozzles)
+                rep.err("R7", where, "filament %d: its variants %s are not in the printer's order %s" % (i + 1, blk, pv))
                 break
             fm = _lst(cfg.get("filament_map", []))
             z = int(fm[i]) if i < len(fm) and _digits(fm[i]) and 1 <= int(fm[i]) <= len(act or []) else 1   # a bad entry: R36
             if act and act[z - 1] not in blk:                      # the nozzle filament_map names (Fable 1.5.3-p7 a)
                 # shortcut: a filament on nozzle 2 or later is only a warning (no real Studio file with one there is checked), make it an error once such a save is in tests/ (REVIEW-P0 Q2)
-                new = rep.newer and any(check_value(by[x], y) for x in ("extruder_type", "nozzle_volume_type") for y in _lst(cfg.get(x, [])))
+                et = _lst(cfg["extruder_type"]) or ["Direct Drive"]
+                new = rep.newer and (check_value(by["extruder_type"], et[z - 1] if z <= len(et) else et[0]) or check_value(by["nozzle_volume_type"], cfgmod.nozzle_types(cfg)[z - 1]))
                 (rep.err if z == 1 and not new else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
                     i + 1, z, blk, act[z - 1], "; a new kind of nozzle, and the file is from a newer Studio" if new else "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
-                if z == 1:
+                if z == 1 and not new:
                     break
     # ---- R16 / R5 / R6 / R8 / R35 per key
     bad_report = {True: 0, False: 0}                         # warnings, errors: each has its own limit, so warnings never hide an error
@@ -442,7 +443,10 @@ def check(cfg, rep, ps, nplates):
     nozzles = len(_lst(cfg.get("nozzle_diameter", ["0.4"]))) or 1
     m = cfg.get("flush_volumes_matrix", [])
     if multi:
-        pass
+        for k, need in (("flush_volumes_matrix", nozzles * n * n), ("flush_multiplier", nozzles)):
+            if n > 1 and k in cfg and len(cfg[k]) != need:
+                rep.warn("R14", where, "%s has %d entries, needs %d (each of the %d nozzles has its own). The purge amounts of the other nozzle can be wrong: "
+                         "build the file again, or let Studio calculate the flushing volumes again" % (k, len(cfg[k]), need, nozzles))
     elif len(m) != nozzles * n * n:
         rep.err("R14", where, "flush_volumes_matrix has %d entries, needs nozzles x n x n = %d" % (len(m), nozzles * n * n))
     else:

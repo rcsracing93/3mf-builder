@@ -29,15 +29,6 @@ MODEL_PART_ONLY = {"cross_part_color_penetration"}
 OBJECT_ONLY = {"seam_embedded_headroom"}
 
 
-
-def per_object(keys):
-    """Those of the keys that Studio reads per object and never per part (PrintObjectConfig): a part may carry them, they do nothing there."""
-    # shortcut: only the groups that are certain. region_options cannot tell: that table lacks the pattern, ironing and fuzzy skin choices; upgrade
-    #   with a new table from tools that read ConfigOptionEnum<...> too
-    return sorted(k for k in keys if k in ("layer_height", "enable_support", "seam_position")
-                  or k.startswith(("support_", "tree_support_", "brim_", "raft_")))
-
-
 META_KEYS = {"type", "name", "inherits", "include", "from", "instantiation", "setting_id",
              "filament_id", "description", "version", "alias", "renamed_from"}
 
@@ -160,6 +151,7 @@ class ProfileSet:
         self.options = {o["key"]: o for o in opts["options"]}
         self.project_options = set(opts["project_options"])
         self.region_options = set(opts.get("region_options") or [])   # PrintRegionConfig: what a part or a height range may set
+        self.object_options = set(opts.get("object_options") or [])   # PrintObjectConfig: what an object may set and a part may not
         self.range_options = self.region_options - RANGE_EXCLUDED      # a height range: PrintRegionConfig less the excluded keys
         self.tag_version = opts["studio_tag"].lstrip("v")
         self.defaults = {o["key"]: o["default"] for o in opts["options"]}
@@ -174,6 +166,14 @@ class ProfileSet:
         self.user_enabled = False        # off unless the builder turns it on: the validator never reads the Studio data folder
         self.user_override = None
         self.printer = None              # the job's printer, once it is known to exist: suggest() names its presets first
+
+    def misplaced(self, keys, part):
+        """Texts for the settings that an object (part False) or a part may carry and that Studio does not read there."""
+        whole = sorted(k for k in keys if k not in self.region_options and k not in self.object_options)
+        alone = sorted(k for k in keys if part and k in self.object_options and k not in OBJECT_ONLY)      # OBJECT_ONLY is an error of its own
+        return ["Studio reads %s %s, so it changes nothing here. Set it in %s[settings]" % (", ".join(ks), how, at) for ks, how, at in (
+            (whole, "for the whole print, not per %s" % ("part" if part else "object"), ""),
+            (alone, "per object, not per part", "[object.settings] or ")) if ks]
 
     def source_line(self):
         return "Profiles %s from %s" % (self.source.version, self.source.label)

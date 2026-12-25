@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY, per_object
+from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, MODEL_PART_ONLY, OBJECT_ONLY
 from .serialize import normalize
 from . import studio_detect
 from . import calibration
@@ -315,7 +315,8 @@ def _default_plate(job, ps, used, chk):
         keys = {p: [k for k in (PLATE_KEY[p], PLATE_KEY[p] + "_initial_layer") if own.get(k, "0") != "0"] for p in PLATE_KEY}
         other = [p for p in PLATE_KEY if keys[p]]
         if other and job.plate_type not in other:
-            say = next((p for p in other if p in fits), None)
+            # a plate_type in the job is checked for every slot, also one that does not print
+            say = next((p for p in other if p in fits and not any("meta" in x and _cold(ps, x, p) for x in job.filaments)), None)
             chk.warn("[[filament]] #%d" % i, "%s is set, but the job names no plate and is built for the %s, so that temperature is not used. %s" % (
                 " and ".join(k for p in other for k in keys[p]), job.plate_type, "Set plate_type = \"%s\" if you print on that plate" % say if say else
                 "Set %s for the plate you print on, and name that plate with plate_type" % PLATE_KEY[job.plate_type]))
@@ -822,6 +823,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         ent["rotate_given"] = "rotate" in o
         ent["settings"] = _settings_table(o.get("settings", {}), ("print",), by, ver, w + ".settings", chk,
                                           "[object.settings] (process settings only)")
+        for text in ps.misplaced(ent["settings"], False):
+            chk.warn(w + ".settings", text)
         ent["height_ranges"] = _height_ranges(o.get("height_range"), by, ver, w, chk, ps, nfil)
         parts = o.get("part")
         if not parts or not isinstance(parts, list):
@@ -865,9 +868,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             for k in sorted(OBJECT_ONLY & set(pe["settings"])):
                 chk.err("%s.settings.%s" % (pw, k), "%s is an object setting: Studio reads it per object, not per part. Set it in [object.settings] or [settings]" % k)
                 pe["settings"].pop(k)
-            alone = per_object(pe["settings"])
-            if alone:
-                chk.warn(pw + ".settings", "Studio reads %s per object, not per part, so it changes nothing here. Set it in [object.settings] or [settings]" % ", ".join(alone))
+            for text in ps.misplaced(pe["settings"], True):
+                chk.warn(pw + ".settings", text)
             if pe["type"] != "normal_part":
                 for k in sorted(MODEL_PART_ONLY & set(pe["settings"])):
                     chk.err("%s.settings.%s" % (pw, k), "%s applies to a normal part only, not to a %s (Studio hides it for modifiers)" % (k, pe["type"]))
@@ -895,6 +897,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         used.update(r["filament"] for r in ranges)
         stables += [("[[object]] #%d.settings" % i, o["settings"])] + [("[[object]] #%d height_range #%d.settings" % (i, j), r["settings"]) for j, r in enumerate(ranges, 1)]
         stables += [("[[object]] #%d part #%d.settings" % (i, j), p["settings"]) for j, p in enumerate(o["parts"], 1)]
+    idle = {"[[object]] #%d part #%d.settings" % (i, j) for i, o in enumerate(job.objects, 1) for j, p in enumerate(o["parts"], 1) if p["type"] not in ("normal_part", "modifier_part")}
     supports = any(p["type"] == "support_enforcer" for o in job.objects for p in o["parts"]) or any(
         str(t.get(k)).strip().lower() not in ("none", "", "0", "0.0", "false")
         for t in [dict(pcfg, **job.settings)] + [t for w, t in stables if w.startswith("[[object]]")] for k in ("enable_support", "raft_layers", "enforce_support_layers"))
@@ -907,7 +910,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         for k in SLOT_KEYS:
             if k in t:
                 used.add(int(float(t[k])))
-                if supports or not k.startswith("support_"):
+                if where not in idle and (supports or not k.startswith("support_")):
                     prints.add(int(float(t[k])))
                 if nfil and int(float(t[k])) > nfil:
                     sup = k.startswith("support_")

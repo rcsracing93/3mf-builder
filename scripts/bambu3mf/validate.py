@@ -665,10 +665,11 @@ def check_wipe_tower(pkg, rep, cfg):
         pkg._tower_plates.add(k)
         max_h = max([z1 for _b, z1 in items], default=0.0)
         try:
-            src, raw, box = wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k)
+            own = wipetower.plate_cfg(cfg, [ob["meta"] for ob in objs_on.get(k, [])])
+            src, raw, box = wipetower.tower_at(own, max(len(used), 1), max(max_h, 1.0), bed, k)
             support = any(wipetower.support_on(ob["meta"], cfg) for ob in objs_on.get(k, []))
-            wide = wipetower.reach(cfg, wipetower.tower_at(cfg, max(len(used), 1), max(max_h, 1.0), bed, k, support)[2], max_h)
-            w0, d0 = wipetower.estimate_size(cfg, max(len(used), 1), max(max_h, 1.0))
+            wide = wipetower.reach(cfg, wipetower.tower_at(own, max(len(used), 1), max(max_h, 1.0), bed, k, support)[2], max_h)
+            w0, d0 = wipetower.estimate_size(own, max(len(used), 1), max(max_h, 1.0))
         except (KeyError, ValueError, TypeError, ZeroDivisionError) as e:
             rep.err("R37", "Metadata/project_settings.config", "cannot size the prime tower from the settings (%s: %s)" % (type(e).__name__, e))
             return

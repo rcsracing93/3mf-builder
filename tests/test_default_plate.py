@@ -85,6 +85,11 @@ for what, top in (("a support filament with supports off", "[settings]\nsupport_
     neg = '[[object.part]]\ntype = "negative_part"\nmesh = %s\nfilament = 2\n' % json.dumps(CUBE) if not top else ""
     cfg, w, con, md, errs, e = build((PETG, ""), (PLA, ZERO), top=top, more=neg)
     check("%s does not choose the plate" % what, cfg.get("curr_bed_type") == TEX and not about(w), e or (cfg.get("curr_bed_type"), w))
+cfg, w, con, md, errs, e = build((PLA, "cool_plate_temp = 45"), (PETG, ""))
+check("a temperature for the Cool Plate, and a slot with PETG that does not print: the advice is not a plate that stops the job", len(about(w)) == 1 and '"Cool Plate"' not in about(w)[0], e or w)
+neg = '[[object.part]]\ntype = "negative_part"\nmesh = %s\n[object.part.settings]\nwall_filament = 2\n' % json.dumps(CUBE)
+cfg, w, con, md, errs, e = build((PETG, ""), (PLA, ZERO), more=neg)
+check("a slot in the settings of a negative part does not choose the plate", cfg.get("curr_bed_type") == TEX and not about(w), e or (cfg.get("curr_bed_type"), w))
 was = profiles.ProfileSet.missing_plates
 profiles.ProfileSet.missing_plates = lambda self, printer: None
 cfg, w, con, md, errs, e = build((PLA, ZERO))

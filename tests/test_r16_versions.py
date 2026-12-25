@@ -116,7 +116,8 @@ def two(c):
 r = validate.validate(variant("multi", two))
 notes = [f for f in r.findings if "multi-nozzle printer, table rules skipped" in f.msg]
 check("two nozzles: exactly one warning 'multi-nozzle printer, table rules skipped'", len(notes) == 1 and notes[0].level == "warning", show(r))
-check("two nozzles: no R5 / R6 / R8 / R14 / R35 / R3 / R38 / S1 finding", not [f for f in r.findings if f.rule in ("R5", "R6", "R8", "R14", "R35", "R3", "R38", "S1")], show(r))
+check("two nozzles: no R5 / R6 / R8 / R35 / R3 / R38 / S1 finding", not [f for f in r.findings if f.rule in ("R5", "R6", "R8", "R35", "R3", "R38", "S1")], show(r))
+check("two nozzles, one purge matrix: R14 warnings, no error (2.2.0)", {f.level for f in r.findings if f.rule == "R14"} == {"warning"}, show(r))
 check("two nozzles: tables_applied is false", not r.tables_applied)
 check("two nozzles: R36 still runs (extruder_type needs one entry per nozzle)", any(f.rule == "R36" for f in validate.validate(variant("multi3", lambda c: (two(c), c.__setitem__("extruder_type", ["0"])))).findings))
 r1 = validate.validate(GOOD)

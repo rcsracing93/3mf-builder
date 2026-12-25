@@ -10,7 +10,7 @@ TOWER_NEXT = ("Pick the best band. In Studio set Nozzle temperature on the filam
 
 def purge_table(cfg, n):
     m = [float(v) for v in cfg.get("flush_volumes_matrix", [])]
-    if n < 2 or len(m) != n * n:
+    if n < 2 or not m or len(m) % (n * n):                   # two nozzles: a block each, nozzle 1's is shown
         return None
     mult = float((cfg.get("flush_multiplier") or ["1"])[0])
     dens = [float(d) for d in cfg.get("filament_density", ["1.24"] * n)]
