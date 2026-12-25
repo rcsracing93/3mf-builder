@@ -22,7 +22,7 @@ try:
 except ImportError:                      # Python 3.8-3.10: vendored tomli 2.0.1 (MIT, scripts/bambu3mf/_vendor/tomli)
     from ._vendor import tomli as tomllib
 
-STUDIO_ALIASES = {"2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62"}
+STUDIO_ALIASES = {"2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62", **versions.SAME_TABLES}
 OTHER_PIN = "studio = \"%s\": this release has the option table of Studio %s only, so the file is built for that version"
 TOP_KEYS = {"studio", "output", "title", "printer", "process", "plate_type", "settings", "recipe", "filament", "object",
             "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material"}

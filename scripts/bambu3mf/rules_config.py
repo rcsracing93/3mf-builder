@@ -45,7 +45,7 @@ def load_profiles(cfg, app, rep):
         if tag is None:
             rep.warn("R16", "project_settings version", "Studio version %r is not supported (supported: %s); the table rules were skipped" % (cfg.get("version"), ", ".join(STUDIO_VERSIONS)))
             return None
-        build_other, v = v, tag
+        build_other, v = v if kind != "exact" else None, tag
     try:
         ps = ProfileSet(v)
     except ProfileError as e:
@@ -63,7 +63,7 @@ def load_profiles(cfg, app, rep):
     elif build_other:
         rep.warn("R16", "project_settings version", "Studio build %s is not a supported build (supported: %s); the tables of %s are applied (the system presets of the other build can differ, and Studio resets unlisted values to its own), so a key that build does not know is a warning, not an error (%s)" % (
             build_other, ", ".join(STUDIO_VERSIONS), ps.tag_version, LOAD_EXTERNAL_PRESET))
-    stamp = str(cfg.get("version")) if build_other else ps.tag_version
+    stamp = ps.tag_version if version_key(cfg["version"]) in STUDIO_VERSIONS else str(cfg["version"])
     if app and app != "BambuStudio-" + stamp:
         rep.err("R15", "project_settings version", "Application is %s but project_settings says version %s" % (app, cfg.get("version")))
     return ps

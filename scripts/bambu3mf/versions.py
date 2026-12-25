@@ -24,6 +24,8 @@ IGNORES = " Studio {installed} ignores: {names}."
 NEW_IN_292 = {"cross_part_color_penetration", "effect_plate_temp", "effect_plate_temp_initial_layer", "filament_dev_value_count",
               "process_nozzle_diameter_mode", "project_support_bottom_z_distance", "project_support_top_z_distance", "seam_embedded_headroom"}
 OLDEST_FILE = (2, 8, 2)
+# Builds whose option table and Bambu presets were compared with a bundled version and are the same: supported, with that version's tables
+SAME_TABLES = {"2.9.2.65": "2.9.2.62"}
 UNREADABLE = "Could not read the installed Studio version ({text}). Built for Studio {built}."
 
 # Limits that were wider before 2.9.2 (from the option tables of 2.8.2 and 2.9.1): a value inside them is right in an older file.
@@ -105,8 +107,9 @@ def choose(requested, detected, supported, strict=False):
     if not detected:
         return Choice(newest, note="No Bambu Studio found on this computer; building for the newest supported version (%s)." % newest,
                       mode="none")
-    if detected in supported:
-        return Choice(detected)
+    same = SAME_TABLES.get(detected, detected)
+    if same in supported:
+        return Choice(same)
     d = vtuple(detected)
     if strict:
         raise _strict_stop(detected, supported)
@@ -126,8 +129,9 @@ def file_choice(file_version, supported):
     Returns (tag, kind) with kind exact | build (same x.y.z, other build) | newer (newer 2.x) | older (2.8.2 or later) | None when no
     tables apply. 2.8.2 is the oldest file format this builder was checked against (tests/data)."""
     supported = tuple(supported)
-    if file_version in supported:
-        return file_version, "exact"
+    same = SAME_TABLES.get(file_version, file_version)
+    if same in supported:
+        return same, "exact"
     v = vtuple(file_version)
     if v is None:
         return None, None

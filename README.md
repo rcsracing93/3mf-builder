@@ -87,7 +87,7 @@ Built for Bambu Studio **2.9.2**. Not made by or affiliated with Bambu Lab.
 | Your Studio | Build | Check a file it saved | Patch a file it saved | Real-slicer tests |
 |---|---|---|---|---|
 | 2.8.2, 2.9.1 | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (what only the version explains is a warning) | yes, when that same version is the installed Studio; else single settings only (partial support, see Limits) | 2.9.1.70: Linux CI slices the 2.9.2 files |
-| 2.9.2 | yes | yes | yes | 2.9.2.62: Linux CI |
+| 2.9.2 (builds 62 and 65; another build of 2.9.2 gives a warning) | yes | yes | yes | 2.9.2.62: Linux CI |
 | newer 2.x | yes, for 2.9.2, with a warning | yes, with the 2.9.2 rules (unknown settings and new values are warnings) | yes, with a warning | - |
 | newer major (3.x) | yes, for 2.9.2, with a stronger warning and an automatic slice check | tables skipped, with a warning | no | - |
 

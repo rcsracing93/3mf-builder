@@ -15,6 +15,7 @@
 - An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
 
 ### Added
+- Bambu Studio 2.9.2.65 is a supported build: its settings and Bambu presets are the same as those of 2.9.2.62. No version warning, also with `strict_version`.
 - A height range can set the infill and surface patterns, `ironing_type`, `fuzzy_skin` and the other choices that a part can have.
 - New warnings: a setting on an object or part that Studio reads only for the whole print (`enable_prime_tower`, `spiral_mode`, ...); on a printer with two
   nozzles, a filament that prints wider than any single nozzle reaches; a pause, temperature change or G-code at a height on a plate that prints by object
