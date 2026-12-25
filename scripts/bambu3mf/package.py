@@ -654,9 +654,19 @@ def out_of_reach(objs, cfg):
     for (k, f), every in sorted(boxes.items()):
         b = tuple(fn(e[i] for e in every) for i, fn in enumerate((min, min, max, max)))
         if all(wipetower.beyond(a, b) > 1e-6 for a in areas):
+            fix = "Use a smaller part, move the parts closer together, or put them on two plates"
+            on = [ob for ob in objs if ob.src["plate"] == k]
+            if len(on) == 1 and len(on[0].inst) == 1:       # nothing to move it closer to: a place at one side of the plate, or a smaller part
+                x, y = on[0].inst[0]
+                fix = "Use a part that is at most %.0f mm wide" % max(a[2] - a[0] for a in areas)
+                for a in areas:
+                    dx, dy = (max(a[i] - b[i], 0.0) + min(a[i + 2] - b[i + 2], 0.0) for i in (0, 1))
+                    if wipetower.beyond(a, (b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy)) <= 1e-6:
+                        fix = "Put it at one side of the plate: position = [%s, %s]" % (rangesmod._g(round(x + dx, 2)), rangesmod._g(round(y + dy, 2)))
+                        break
             out.append("plate %d: filament %d prints from x %.0f to %.0f, and no nozzle of this printer can reach all of that (%s). Studio prints a filament with "
-                       "one nozzle per plate, so it may refuse to slice. Use a smaller part, move the parts closer together, or put them on two plates." % (
-                           k, f, b[0], b[2], ", ".join("nozzle %d: x %.0f to %.0f" % (i, a[0], a[2]) for i, a in enumerate(areas, 1))))
+                       "one nozzle per plate, so it may refuse to slice. %s." % (
+                           k, f, b[0], b[2], ", ".join("nozzle %d: x %.0f to %.0f" % (i, a[0], a[2]) for i, a in enumerate(areas, 1)), fix))
     return out
 
 

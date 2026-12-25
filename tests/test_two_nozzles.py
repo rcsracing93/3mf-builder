@@ -124,6 +124,22 @@ check("... two filaments: no warning", s and not [x for x in s.warnings if "nozz
 job, s, why = build(H2D, obj("L", 1, bar(300)), colors=("#FF0000",))
 check("... 300 mm: no warning", s and not [x for x in s.warnings if "nozzle" in x and "reach" in x], why or s.warnings)
 
+# ---- what an H2D owner reads (W8)
+job, s, why = build(H2D, obj("L", 1, bar(340)), colors=("#FF0000",))
+check("a part wider than each nozzle reaches: the largest width is named", s and any("at most 325 mm wide" in x for x in s.warnings), why or s.warnings)
+job, s, why = build(H2D, obj("L", 1, bar(325)), colors=("#FF0000",))
+spot = re.search(r"position = \[[^\]]*\]", " ".join(s.warnings)) if s else None
+check("a part of 325 mm: the warning names a position", spot, why or s.warnings)
+job, s, why = build(H2D, obj("L", 1, bar(325), more=(spot.group(0) if spot else "") + "\n"), colors=("#FF0000",))
+check("... and with that position there is no such warning", spot and s and not [x for x in s.warnings if "reach all of that" in x], why or s.warnings)
+job, s, why = build(H2D, obj("A", 1), colors=("#FF0000",), fil=P1S[2])
+check("a P1S filament on an H2D: the same filament for the H2D comes first", "nearest presets for this printer: %s;" % H2D[2] in why, why)
+job, s, why = build(H2D, '[[object]]\nmesh = "%s"\n' % CUBE, colors=("#FF0000",))
+check("mesh on the object: the message says where it belongs", "[[object]] #1.mesh: belongs in an [[object.part]] table" in why, why)
+for name, extra in (("nozzle", 'nozzle = "left"\n'), ("filament_map", "[filament.settings]\nfilament_map = 1\n")):
+    job, s, why = build(H2D, extra + obj("A", 1), colors=("#FF0000",))
+    check("%s in a job: the message says that Studio chooses the nozzle" % name, "Studio does that when it slices" in why, why)
+
 # ---- settings on the wrong level
 job, s, why = build(P1S, obj("A", 1, more="[object.settings]\nenable_prime_tower = false\nspiral_mode = true\nwall_loops = 4\nseam_position = \"back\"\n",
                             part="[object.part.settings]\nseam_position = \"back\"\ntravel_speed = 200\nwall_loops = 3\n"), colors=("#FF0000",))

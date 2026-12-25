@@ -222,6 +222,9 @@ filament = 2
 - One mesh file per color, exported from the same drawing: the builder keeps the parts of one object where they are to each other. Letters that must stand on a
   3 mm base start at 3 mm in the drawing; at 0 they end up inside the base.
 - A mesh name starts at the folder of the job file. On Windows write `C:/parts/base.stl`, or use single quotes: `'C:\parts\base.stl'`.
+- For another printer change the three names. For an H2D they are `Bambu Lab H2D 0.4 nozzle`, `0.20mm Standard @BBL H2D` and `Bambu PLA Basic @BBL H2D`; `--list`
+  shows the names for yours.
+- Build it: `python3 scripts/build_bambu_3mf.py sign.toml --out sign.3mf`. Then open `sign.3mf` in Bambu Studio and slice it.
 
 Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.
 The validator rules are in [references/rules.md](references/rules.md).
@@ -230,7 +233,7 @@ The validator rules are in [references/rules.md](references/rules.md).
 
 A job with `patch = "file.3mf"` changes a project that Studio saved and writes a new file: another process or filament preset, a new
 colour, a setting (project, object or part), the plate type, a pause or a temperature change. The geometry is never touched and every
-other entry is copied byte for byte. The result is checked after writing. It can also add a filament slot, remove the last one if nothing uses it, and patch a sliced file (its G-code is dropped). The designer's credit stays; local ids and paths are removed. It does not change the printer: do that in Bambu Studio. See "Patch mode" in [references/job-format.md](references/job-format.md).
+other entry is copied byte for byte. The result is checked after writing. It can also add a filament slot, remove the last one if nothing uses it, and patch a sliced file (its G-code is dropped). The designer's credit stays; local ids and paths are removed. It does not change the printer: do that in Bambu Studio. A file for a printer with two nozzles (H2D and the like) cannot be patched. See "Patch mode" in [references/job-format.md](references/job-format.md).
 
 ```toml
 patch = "bracket.3mf"
@@ -263,7 +266,7 @@ for colors, purge cost, the prime tower and the pause.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2C, H2D, X2D) build and validate, with fewer real-slicer tests than single-nozzle printers. Studio chooses the
-  nozzle for each filament when it slices. The builder warns when the parts of one filament reach wider than any single nozzle (it does not count supports, painted colors or `wall_filament` and the like).
+  nozzle for each filament when it slices; a job cannot. The builder (not the validator) warns when the parts of one filament reach wider than any single nozzle (it does not count supports, painted colors or `wall_filament` and the like).
 - Multi-color jobs: the builder keeps the prime tower and its brim (3 mm in many presets; up to 8 mm on a tall print where the preset says automatic) free, and 3.5 mm more with supports, as measured on the P1S.
   Studio 2.9.1 can make that tower 4 mm larger still when the supports use a second filament: leave more room there, or use Studio 2.9.2.
 - Not supported yet:

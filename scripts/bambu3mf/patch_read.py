@@ -127,7 +127,7 @@ def open_source(path):
         s.warnings.append("The file was saved by Studio build %s; the tables of build %s are used. Studio may treat a setting that the other build does not know differently." % (s.build, s.tag))
     nz = cfg.get("nozzle_diameter")
     if not isinstance(nz, list) or len(nz) != 1:
-        raise PatchRefused(["The printer in this file has %s nozzles. Patch mode works on single-nozzle printers only (X2D and H2D files are refused)." % (len(nz) if isinstance(nz, list) else "an unknown number of")])
+        raise PatchRefused(["The printer in this file has %s nozzles. Patch mode works on single-nozzle printers only (X2D and H2D files are refused). Make the change in Bambu Studio, or build the project again from its job file." % (len(nz) if isinstance(nz, list) else "an unknown number of")])
     fc = cfg.get("filament_colour")
     if not isinstance(fc, list) or not fc:
         raise PatchRefused(["project_settings.config has no filament_colour list. %s" % OPEN_IT])

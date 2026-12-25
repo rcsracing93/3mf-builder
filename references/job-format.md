@@ -645,7 +645,7 @@ A file saved by an older Studio (2.8.2 or newer) is accepted when the presets in
 its data folder, or on a Mac also the app. The lists of changed settings are made with those presets, and a setting, value or plate type that
 the older version does not have is refused by name. Without those presets a 2.8.2 or 2.9.1 file has partial support: only settings that both
 versions have, with a value that both allow, and the plate type can change. The changed setting is added to the file's own
-`different_settings_to_system` (it stays there also when the value is the preset's own); a file without that list is refused. Orca Slicer, PrusaSlicer, other older files and X2D / H2D files are refused with "open and save it in Bambu Studio 2.9.2 first". A sliced file (it holds G-code) is accepted: the G-code and
+`different_settings_to_system` (it stays there also when the value is the preset's own); a file without that list is refused. Files of Orca Slicer, PrusaSlicer and other older versions are refused, with the advice to save them in Bambu Studio 2.9.2 first. A file for a printer with more than one nozzle (H2C, H2D, X2D) is refused too: make the change in Bambu Studio, or build it again from its job file. A sliced file (it holds G-code) is accepted: the G-code and
 everything that belongs to it is dropped and a warning says so (see "Sliced input" below).
 A project that already holds user presets (a slot with a name that is not a system preset) is accepted.
 

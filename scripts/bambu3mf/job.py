@@ -89,7 +89,7 @@ def coerce(option, value, where, chk):
     t = option["type"]
     key = option["key"]
     if isinstance(value, (list, dict)):
-        chk.err(where, "%s takes one value, not a list. The builder expands it to every extruder variant." % key)
+        chk.err(where, "%s takes one value, not a list. It counts for every nozzle." % key)
         return None
     if isinstance(value, bool):
         s = "1" if value else "0"
@@ -165,7 +165,8 @@ FILAMENT_ALIASES = {"nozzle_temp": "nozzle_temperature", "nozzle_temp_first_laye
 PLATE_KEY = {"Cool Plate": "cool_plate_temp", "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
              "Textured PEI Plate": "textured_plate_temp", "Supertack Plate": "supertack_plate_temp",
              "3D Effect Plate": "effect_plate_temp"}                  # Studio 2.9.2 and newer (curr_bed_type enum)
-DEFAULT_PLATE = "Textured PEI Plate"                          # a job without plate_type; it comes with every printer of 2.9.2 (default_bed_type)
+NOZZLE_CHOICE = "A job cannot choose the nozzle for a filament: Studio does that when it slices, and you can change it in Studio"
+DEFAULT_PLATE = "Textured PEI Plate"                         # a job without plate_type; it comes with every printer of 2.9.2 (default_bed_type)
 PLATE_BED_ALIASES = ("bed_temp", "bed_temp_first_layer")      # resolved from the job's plate_type, see _settings_table
 ALIASES = {"print": PRINT_ALIASES, "filament": FILAMENT_ALIASES}
 _GENERATED = None
@@ -270,7 +271,7 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
             continue                                  # reported above
         opt = by.get(key)
         if key in RESERVED:
-            chk.err(w, "%s is set by the builder (from presets, colors and the build). Remove it." % key)
+            chk.err(w, "%s is set by the builder (from presets, colors and the build). Remove it.%s" % (key, " " + NOZZLE_CHOICE if key in ("filament_map", "filament_nozzle_map") else ""))
             continue
         if opt is None:
             near = _closest(key, by.keys())
@@ -721,7 +722,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             chk.err(w, "must be a table"); continue
         spool = _ledger.pick(led, f, w, chk)
         for k in f:
-            if k not in FILAMENT_KEYS:
+            if k == "nozzle":
+                chk.err("%s.%s" % (w, k), "unknown key. " + NOZZLE_CHOICE)
+            elif k not in FILAMENT_KEYS:
                 chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else ""))
         preset = f.get("preset") or (spool["preset"] if spool else None)
         entry = {"preset": preset, "color": None, "settings": {}}
@@ -734,7 +737,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                     chk.err(w + ".preset", "%r is a base template, not a selectable preset" % preset)
                 cp = fcfg.get("compatible_printers")
                 if cp and printer_ok and job.printer not in cp:
-                    chk.err(w + ".preset", "%r is not made for %r. Presets for this printer: %s.%s" % (
+                    chk.err(w + ".preset", "%r is not made for %r. The nearest presets for this printer: %s (all of them: --list filament).%s" % (
                         preset, job.printer, "; ".join(ps.compatible("filament", job.printer, like=preset)[:8]) or "none found",
                         ps.user_compat_note("filament", preset, job.printer)))
                 entry["meta"] = meta
@@ -799,7 +802,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         if not isinstance(o, dict):
             chk.err(w, "must be a table"); continue
         for k in o:
-            if k not in OBJECT_KEYS:
+            if k in ("mesh", "filament"):
+                chk.err("%s.%s" % (w, k), "belongs in an [[object.part]] table under this object")
+            elif k not in OBJECT_KEYS:
                 chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, OBJECT_KEYS))) if _closest(k, OBJECT_KEYS) else ""))
         if any(c in str(o.get("name") or "") for c in BAD_NAME_CHARS):
             chk.err(w + ".name", "%r contains one of %s, which Studio drops. Use letters, digits, spaces, - or _" % (o.get("name"), " ".join(BAD_NAME_CHARS)))

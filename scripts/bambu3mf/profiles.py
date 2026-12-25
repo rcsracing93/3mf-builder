@@ -229,9 +229,14 @@ class ProfileSet:
             if cp and printer in cp:
                 out.append(n)
         if like:
-            near = difflib.get_close_matches(like, out, n=8, cutoff=0.4)
-            return near or out
+            ranked = sorted(((self._near(like, x), x) for x in out), reverse=True)
+            return [x for (material, _whole), x in ranked if material >= 0.4][:8] or out
         return out
+
+    @staticmethod
+    def _near(name, x):
+        """How near two preset names are: the material first ("Bambu PLA Basic" of "... @BBL H2D"), then the whole name."""
+        return difflib.SequenceMatcher(None, name.split(" @")[0], x.split(" @")[0]).ratio(), difflib.SequenceMatcher(None, name, x).ratio()
 
     def user_compat_note(self, kind, name, printer):
         """Extra text for a "not made for" error on a user preset: Studio judges a user preset by its parent's list
@@ -273,9 +278,7 @@ class ProfileSet:
                 name += " nozzle" if re.search(r"\d\.\d$", name) else " 0.4 nozzle"
             same += [x for x in names if self._squash(x) == self._squash(name) and x not in same]
         elif self.printer:
-            def near(x):                                        # the material first, then the whole name
-                return (difflib.SequenceMatcher(None, name.split(" @")[0], x.split(" @")[0]).ratio(), difflib.SequenceMatcher(None, name, x).ratio())
-            made = sorted(((near(x), x) for x in self.compatible(kind, self.printer) if x not in same), reverse=True)
+            made = sorted(((self._near(name, x), x) for x in self.compatible(kind, self.printer) if x not in same), reverse=True)
             same += [x for (material, _whole), x in made[:n] if material >= 0.6]
         rest = difflib.get_close_matches(name, [x for x in names if x not in same], n=n, cutoff=0.5)
         return (same + rest)[:n]

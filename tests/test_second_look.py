@@ -436,11 +436,11 @@ def texts(body):
 
 TWOCOL = fil(A, B) + obj(CUBE) + obj(CUBE, 2)
 t, _m = texts(head(*P1S) + TWOCOL)
-check("summary: two colors on plate 1 have a tower", "Wipe tower: x" in t and "(plate 1)" in t, t)
+check("summary: two colors on plate 1 have a tower", "Prime tower: x" in t and "(plate 1)" in t, t)
 for name, sets, objs in (("enable_prime_tower = false", "enable_prime_tower = false\n", TWOCOL), ("by object", BYOBJ, TWOCOL),
                          ("one color on each plate", "", fil(A, B) + obj(CUBE) + obj(CUBE, 2, more="plate = 2"))):
     t, _m = texts(head(*P1S, sets) + objs)
-    check("... %s: no tower is named" % name, "Wipe tower: x" not in t, t)
+    check("... %s: no tower is named" % name, "Prime tower: x" not in t, t)
 t, _m = texts(head(*P1S) + fil(A, B) + obj(CUBE) + obj(CUBE, more="plate = 2") + obj(CUBE, 2, more="plate = 2"))
 check("... only plate 2 has one: it is named", "(plate 2)" in t and "(plate 1)" not in t, t)
 

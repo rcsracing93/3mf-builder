@@ -245,7 +245,7 @@ def check(cfg, rep, ps, nplates):
     # keeps its own sizes (Studio wrote and sliced them), so those rules are skipped with one note
     multi = len(_lst(cfg.get("nozzle_diameter", ["0.4"]))) > 1
     if multi:
-        rep.warn("R16", where, "multi-nozzle printer, table rules skipped (list sizes R5 R6 R8 R35, difference to the system presets R3 R38, load simulation S1)")
+        rep.warn("R16", where, "multi-nozzle printer, table rules skipped: this tool does not make these checks for a printer with more than one nozzle; it is not a fault in the file (list sizes R5 R6 R8 R35, difference to the system presets R3 R38, load simulation S1)")
         rep.tables_applied = False
     # ---- R15 header
     if cfg.get("name") != "project_settings":

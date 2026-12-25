@@ -94,12 +94,12 @@ def format_summary(job, s):
     t = purge_table(cfg, n)
     if t:
         L.append("")
-        L.append("Purge per color change, grams (from filament in the row to filament in the column; approximate)")
+        L.append("Purge per color change, grams (from filament in the row to filament in the column; approximate%s)" % ("; when both print with the same nozzle" if len(cfg.get("nozzle_diameter") or []) > 1 else ""))
         head = "      " + "".join("%8d" % (j + 1) for j in range(n))
         L.append(head)
         for i in range(n):
             L.append("  %3d " % (i + 1) + "".join(("%8s" % ("-" if i == j else "%.2f" % t[i][j])) for j in range(n)))
-        L += ["  Wipe tower: x %s, y %s (plate %d)" % (cfg["wipe_tower_x"][k - 1], cfg["wipe_tower_y"][k - 1], k) for k in s.towers]
+        L += ["  Prime tower: x %s, y %s (plate %d)" % (cfg["wipe_tower_x"][k - 1], cfg["wipe_tower_y"][k - 1], k) for k in s.towers]
         mx = max(t[i][j] for i in range(n) for j in range(n) if i != j)
         L.append("  Largest single purge %.2f g. Mode: %s" % (mx, job.purge))
     if getattr(job, "support_lines", None):
