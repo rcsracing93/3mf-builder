@@ -420,7 +420,7 @@ def head_edit(src, name, f):
     return rewrite(src, os.path.join(tmp, name + ".3mf"), lambda n, d: f(d) if n == M3 else d)
 ok_body = '[settings]\nwall_loops = 3\n'
 cases = [
-    ("slot beyond n + 1", BASE, '[[filament]]\nslot = 9\ncolor = "#000000"\n', "a new slot must be the next number"),
+    ("slot beyond n + 1", BASE, '[[filament]]\nslot = 9\ncolor = "#000000"\n', "slot 9 does not exist"),
     ("printer change", BASE, 'printer = "Bambu Lab X1 Carbon 0.4 nozzle"\n' + ok_body, "the file keeps its printer"),
     ("mesh in an object", BASE, '[[object]]\nname = "Cube"\nmesh = "x.stl"\n', "never changes geometry"),
     ("position of an object", BASE, '[[object]]\nname = "Cube"\nposition = [10, 10]\n', "never changes geometry"),

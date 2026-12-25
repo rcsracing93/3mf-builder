@@ -75,6 +75,32 @@ with open(os.path.join(tmp, "base.toml"), "w") as f:
     f.write(job)
 BASE = package.build(load_job(os.path.join(tmp, "base.toml")), os.path.join(tmp, "base.3mf")).path
 
+# ---- somebody who has never seen a job file (2.2.0, W12)
+for name, body, want in (
+        ("only the patch line: the slots, colors and walls of the file", "", ("wall_loops 2", "2 #FFFFFF " + MATTE, "4 #0A2989", "P1S")),
+        ("no quotes round a color", "[[filament]]\nslot = 2\ncolor = #1E6FD9\n", ("straight quotes",)),
+        ("a word without quotes", "[[filament]]\nslot = 2\ncolor = red\n", ("straight quotes",)),
+        ("curly quotes", "[[filament]]\nslot = 2\ncolor = \u201c#1E6FD9\u201d\n", ("curly quotes",)),
+        ("a setting name with a space", "[settings]\nWall loops = 4\n", ("no spaces", "wall_loops")),
+        ("a setting under [[filament]]", "[[filament]]\nslot = 2\ncolor = \"#1E6FD9\"\nwall_loops = 4\n", ("goes under a line [settings]",)),
+        ("a setting at the top", "wall_loops = 4\n", ("goes under a line [settings]",)),
+        ("a slot that does not exist", "[[filament]]\nslot = 9\ncolor = \"#1E6FD9\"\n", ("slot 9 does not exist: the file has 4 slot(s)",)),
+        ("a pause above the model", "[[layer_gcode]]\nz = 49.96\npause = true\n", ("above the top of the model", "Give a z that is lower"))):
+    r, why = run(BASE, body)
+    check("%s: %s" % (name, " and ".join(want)), r is None and all(x in why for x in want) and "RAW" not in why and "0 errors" not in why, why)
+fake = os.path.join(tmp, "fake.3mf")
+shutil.copyfile(CUBE, fake)
+r, why = run(fake, "[settings]\nwall_loops = 4\n")
+check("an STL with another name: not a 3MF project", r is None and "fake.3mf is not a 3MF project" in why, why)
+for data, want in ((open(BASE, "rb").read(), "Give the job file"), (b"{\\rtf1\\ansi patch = 1}", "Make Plain Text")):
+    with open(os.path.join(tmp, "x.toml"), "wb") as f:
+        f.write(data)
+    try:
+        why = str(load_job(os.path.join(tmp, "x.toml")))
+    except JobError as e:
+        why = " | ".join(e.problems)
+    check("a file that is no job: " + want, want in why, why)
+
 # ---- 1 reset_to_preset and a preset made from scratch -----------------------------------------------------------------------
 def scratch(c):
     c["filament_settings_id"][2], c["filament_type"][2] = "My Scratch PETG", "PETG"

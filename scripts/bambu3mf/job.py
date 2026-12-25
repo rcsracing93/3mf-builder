@@ -72,15 +72,31 @@ class _Check:
 def read_raw(path):
     with open(path, "rb") as f:
         data = f.read()
+    if data[:4] == b"PK\x03\x04":
+        raise ValueError("it is a 3MF or another ZIP file, not a job. Give the job file, the text file that ends in .toml")
     text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig").replace("\r\n", "\n")      # as Notepad saves it
     if path.lower().endswith(".json"):
         return json.loads(text)
     try:
         return tomllib.loads(text)
     except ValueError as e:
-        raise ValueError("%s%s" % (e, BACKSLASH if re.search(r'"[A-Za-z]:\\(?!\\)|"\\\\(?!\\)', text) or re.match(r"Unescaped '\\|Invalid hex", str(e)) else ""))
+        raise ValueError("%s%s" % (e, BACKSLASH if re.search(r'"[A-Za-z]:\\(?!\\)|"\\\\(?!\\)', text) or re.match(r"Unescaped '\\|Invalid hex", str(e)) else _how_to_write(text, str(e))))
 
 
+def _how_to_write(text, error):
+    """What to change in a job file that is not TOML, for the mistakes of somebody who writes one for the first time."""
+    if text.startswith("{\\rtf"):
+        return ". This is a rich text file. Save it as plain text (in TextEdit: Format, Make Plain Text)"
+    if re.search("[\u201c\u201d\u201e]", text):
+        return ". The file has curly quotes (\u201c \u201d), as a word processor makes them. Write straight ones: color = \"#C12E1F\""
+    if error.startswith("Invalid value"):
+        return ". A text, a name or a color needs straight quotes, e.g. color = \"#C12E1F\"; a number, true and false have none"
+    if error.startswith("Expected '='"):
+        return ". A line is a name, = and a value. The name has no spaces, e.g. wall_loops = 4"
+    return ""
+
+
+UNDER_SETTINGS = " A Studio setting goes under a line [settings]"
 BACKSLASH = ". In a text with double quotes a backslash starts a code. Write a Windows path with / or in single quotes, e.g. 'C:\\parts\\cube.stl'"
 
 
@@ -591,7 +607,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     for k in raw:
         if k not in TOP_KEYS:
             near = _closest(k, TOP_KEYS)
-            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else ""))
+            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
 
     job = Job()
     job.path = os.path.abspath(path)
@@ -728,7 +744,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             if k == "nozzle":
                 chk.err("%s.%s" % (w, k), "unknown key. " + NOZZLE_CHOICE)
             elif k not in FILAMENT_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else ""))
+                chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, FILAMENT_KEYS))) if _closest(k, FILAMENT_KEYS) else UNDER_SETTINGS))
         preset = f.get("preset") or (spool["preset"] if spool else None)
         entry = {"preset": preset, "color": None, "settings": {}}
         if not preset:

@@ -40,6 +40,8 @@
   export, and a part that fits the bed only when it is turned gets the `rotate` line.
 - Supports of another material: the refusal names the setting that causes it and the materials that do work, the hint names every line to write, and the
   summary says which slot prints the layers that touch the part. On a printer with two nozzles it also says that Studio chooses the nozzles.
+- Patch mode for somebody who has never written a job file: the README has the whole way, a job with only the `patch` line names the printer, slots and colors
+  of the file, and missing or curly quotes, a setting in the wrong place, a slot that does not exist and a pause above the model say what to write.
 - Clear messages: which plate name is the smooth PEI plate; of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
 - `--help` of `validate_bambu_3mf.py` and `sanitize_3mf.py` ends with exit code 0. A name with three backticks no longer cuts off the block in the summary.
 

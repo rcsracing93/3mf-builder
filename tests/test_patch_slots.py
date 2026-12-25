@@ -212,7 +212,7 @@ BASE = B["split 2.9.2"]
 for label, body, want in (
         ("a new slot without a preset", '[[filament]]\nslot = 5\ncolor = "#000000"\n', "give both preset and color"),
         ("a new slot without a colour", '[[filament]]\nslot = 5\npreset = "%s"\n' % PETG, "give both preset and color"),
-        ("a gap (slot 6 with 4 slots)", '[[filament]]\nslot = 6\npreset = "%s"\ncolor = "#000000"\n' % PETG, "must be the next number (5)"),
+        ("a gap (slot 6 with 4 slots)", '[[filament]]\nslot = 6\npreset = "%s"\ncolor = "#000000"\n' % PETG, "must be the next number, 5"),
         ("a preset made for another printer", '[[filament]]\nslot = 5\npreset = "Bambu PETG HF @BBL A1"\ncolor = "#000000"\n', "not made for"),
         ("an unknown preset", '[[filament]]\nslot = 5\npreset = "Bambu PETG HF @BBL P1S"\ncolor = "#000000"\n', "Closest"),
         ("add and remove in one job", ADD5 + '[[filament]]\nslot = 4\nremove = true\n', "not both"),

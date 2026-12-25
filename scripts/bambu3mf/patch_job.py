@@ -6,7 +6,7 @@ Patch mode never changes geometry: a mesh, a position or a copy count in the job
 """
 import os
 
-from .job import JobError, PLATE_KEY, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
+from .job import JobError, PLATE_KEY, UNDER_SETTINGS, _Check, _closest, _no_control, _number, layer_value, read_raw, tables, tower_steps
 
 TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
@@ -53,7 +53,21 @@ def _unknown(table, allowed, where, chk, geometry=True):
             chk.err("%s.%s" % (where, k), "patch mode never changes geometry. Remove it (mesh, position, rotate, copies and part type are fixed by the file).")
         else:
             near = _closest(k, allowed)
-            chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else ""))
+            chk.err("%s.%s" % (where, k), "unknown key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
+
+
+def _in_the_file(path):
+    """The slots of the 3MF in words, for somebody who does not know what is in it; "" when it cannot be read."""
+    from . import patch_read
+    try:
+        s = patch_read.open_source(path)
+    except JobError:
+        return ""
+    names = s.cfg.get("filament_settings_id")
+    names = names if isinstance(names, list) else []
+    return " The file is for the %s, process %s, wall_loops %s, and has these slots: %s." % (
+        s.cfg.get("printer_settings_id"), s.cfg.get("print_settings_id"), s.cfg.get("wall_loops"),
+        "; ".join("%d %s%s" % (i, c, " " + str(names[i - 1]) if i <= len(names) else "") for i, c in enumerate(s.cfg["filament_colour"], 1)))
 
 
 def load_patch_job(path):
@@ -72,7 +86,7 @@ def load_patch_job(path):
             chk.err(k, "not used in patch mode (%s). Remove it." % NOT_IN_PATCH[k])
         elif k not in TOP_KEYS:
             near = _closest(k, TOP_KEYS)
-            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else ""))
+            chk.err(k, "unknown job key.%s" % ((" Closest: " + ", ".join(near)) if near else UNDER_SETTINGS))
     job = PatchJob()
     job.path = os.path.abspath(path)
     pf = raw.get("patch")
@@ -111,7 +125,7 @@ def load_patch_job(path):
     job.filaments = []
     fl = raw.get("filament", []) or []
     if not isinstance(fl, list):
-        chk.err("filament", "must be written as [[filament]] tables")
+        chk.err("filament", "must be written as [[filament]] tables (double brackets)")
         fl = []
     seen = set()
     for i, f in enumerate(fl, 1):
@@ -244,7 +258,7 @@ def load_patch_job(path):
             continue
         for k in g:
             if k not in LAYER_KEYS:
-                chk.err("%s.%s" % (w, k), "unknown key")
+                chk.err("%s.%s" % (w, k), "unknown key." + UNDER_SETTINGS)
         kinds = [k for k in ("temperature", "pause", "gcode") if k in g]
         if len(kinds) != 1:
             chk.err(w, "give exactly one of temperature, pause or gcode")
@@ -279,7 +293,7 @@ def load_patch_job(path):
 
     changes = (job.process or job.plate_type or job.reset or job.settings or job.filaments or job.objects or job.plates or job.layer_gcode)
     if not changes and not chk.errors:
-        chk.err("job", "the job changes nothing. Give process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].")
+        chk.err("job", "the job changes nothing. Give process, plate_type, [settings], [[filament]], [[object]], [[plate]] or [[layer_gcode]].%s" % _in_the_file(job.patch))
     if chk.errors:
         raise PatchRefused(chk.errors)
     return job

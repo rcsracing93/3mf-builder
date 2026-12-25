@@ -101,9 +101,9 @@ def build_request(job, src, ps):
         elif slot > n0:
             want = n0 + len(adds) + 1
             if slot != want:
-                chk.err(w + ".slot", "a new slot must be the next number (%d); the file has %d slot(s)%s" % (want, n0, (" and this job adds %d" % len(adds)) if adds else ""))
+                chk.err(w + ".slot", "slot %d does not exist: the file has %d slot(s)%s. (To add one, a new slot must be the next number, %d)" % (slot, n0, (" and this job adds %d" % len(adds)) if adds else "", want))
             elif not f["preset"] or not f["color"]:
-                chk.err(w, "slot %d is a new slot: give both preset and color" % slot)
+                chk.err(w, "the file has %d slot(s), so slot %d is a new slot: give both preset and color, or correct the number" % (n0, slot))
             else:
                 adds.append({"slot": slot, "preset": f["preset"], "color": f["color"], "where": w})
     if adds and removal:
@@ -545,6 +545,9 @@ def run(job, out_path=None, log=None):
         raise
     if not ck.ok:
         _rm(tmp)
+        above = [d for _n, _ok, d in ck.failed() if "above the top of the model" in d]
+        if above and len(ck.failed()) == 1:
+            raise PatchRefused(["[[layer_gcode]]: nothing was written: %s. Give a z that is lower than the model" % above[0]])
         raise PatchRefused(["The patched file failed its own checks, so nothing was written. Failed: " + " | ".join(
             "%s%s" % (n_, (" (" + d + ")") if d else "") for n_, _ok, d in ck.failed())])
     replace_output(tmp, out)

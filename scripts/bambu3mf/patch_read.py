@@ -57,6 +57,8 @@ def open_source(path):
         pkg = validate.Pkg(path, rep)
     except Exception as e:                                          # noqa: BLE001 - untrusted file
         raise PatchRefused(["%s cannot be read as a ZIP file (%s: %s)" % (_base(path), type(e).__name__, str(e)[:100])])
+    if pkg.z is None and any(f.rule == "G1" and "not a readable ZIP" in f.msg for f in rep.errors):
+        raise PatchRefused(["%s is not a 3MF project (not a readable ZIP file). Is it an STL or another file with a new name, or a download that broke off?" % _base(path)])
     if pkg.z is None or rep.errors:
         raise PatchRefused(["%s: %s" % (f.rule, f.msg) for f in rep.errors] or ["the file is not a readable 3MF"])
     problems = []
@@ -115,7 +117,7 @@ def open_source(path):
         if s.older not in versions.TABLES_READ:
             raise PatchRefused(["The settings of Studio %s are not known for certain." % name, s.partial])
         if not isinstance(dl, list) or not isinstance(fils, list) or len(dl) != len(fils) + 2 or not all(isinstance(x, str) for x in dl):
-            raise PatchRefused(["The file has no list of changed settings that can be used (different_settings_to_system), and without the presets of Studio %s it cannot be made." % name, s.partial])
+            raise PatchRefused([s.partial, "The reason: the file has no list of changed settings that can be used (different_settings_to_system), and without the presets of Studio %s it cannot be made." % name])
     elif s.older:
         s.warnings.append("The file was saved by Studio %s. It is patched with the presets of your installed Studio %s; the version of the file stays." % (saved_by, have))
     elif kind == "newer":
