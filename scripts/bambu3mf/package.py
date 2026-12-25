@@ -248,20 +248,19 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
         place, tw, th = pack(GAP)
         brims = sum(sorted((getattr(ob, "brim", 0.0) for ob, _s in items), reverse=True)[:2]) if k not in tight else 0.0      # the two widest
         head = by_object[0] if by_object and max(ob.h for ob, _s in items) > by_object[1] else 0.0
-        for gap in sorted({g for g in (max(head, brims), head, brims) if g > GAP}, reverse=True) if not fixed and len(items) > 1 else ():
+        for gap in sorted({g for g in (head, brims) if g > GAP}, reverse=True) if not fixed else ():
             wide = pack(gap)
             if wide[1] <= maxw and wide[2] <= room and _wide_ok(*wide, cx, cy, maxw, keep_out, avoid, corner, sk,
                                                                 _wide_ok(place, tw, th, cx, cy, maxw, keep_out, None, None, sk)):
                 place, tw, th = wide
-                if gap == brims:
-                    notes["roomy"].add(k)
+                notes["roomy"].add(k)
                 break
         gy = cy
         if keep_out is not None:
             front = cy - th / 2.0
             group = (cx - tw / 2.0, front, cx + tw / 2.0, front + th)
         # the whole raft behind the line when it fits, else what R41 refuses (ob.grow)
-        for reach in ((_reach, lambda ob: getattr(ob, "grow", 0.0)) if any(getattr(ob, "extra", 0.0) for ob, _s in items) else (_reach,)) if keep_out is not None else ():
+        for reach in (_reach, lambda ob: getattr(ob, "grow", 0.0)) if keep_out is not None else ():
             if gy != cy:
                 break
             notes["blocked"].pop(k, None)
@@ -499,7 +498,7 @@ def tower_plates(objs, cfg, nplates):
         by_object = cfg.get("print_sequence") == "by object" and sum(len(ob.inst) for ob in obs) != 1
         if wipetower.has_wipe_tower(cfg, used) and not by_object:
             sup = any(wipetower.support_on(dict(ob.src["settings"], raft_layers="0"), cfg) for ob in obs)
-            out[k] = (max(len(used), 1), "supports" if sup else "raft" if any(wipetower.support_on(ob.src["settings"], cfg) for ob in obs) else "",
+            out[k] = (len(used), "supports" if sup else "raft" if any(wipetower.support_on(ob.src["settings"], cfg) for ob in obs) else "",
                       wipetower.plate_cfg(cfg, [ob.src["settings"] for ob in obs]))
     return out
 

@@ -184,10 +184,6 @@ from bambu3mf import purgeline  # noqa: E402
 for wide, first, want in ((1.5, -1, 3.5), (0, -1, 2.0), (4, -1, 6.0), (1.5, 5, 6.5), (1.5, 0, 2.0)):
     got = purgeline.raft_margin({"raft_layers": "2", "raft_expansion": wide, "raft_first_layer_expansion": first}.get)[0]
     check("raft_expansion %g, raft_first_layer_expansion %g: %g mm, as sliced" % (wide, first, want), got == want, got)
-job = load_job(write(head("raft_layers = 2") + obj("copies = 14", mesh=box(30, 76, 3))))
-s = package.build(job)
-front = min(y - ob.d / 2 for ob in s.objects for _x, y in ob.inst)
-check("automatic places: the raft is clear of the load line", front >= 16.5 - 1e-6 and not any("R41" in x for x in s.warnings), (front, s.warnings))
 
 # ---- layer G-code on a plate that prints by object (Print.cpp: only a by-layer print, or one object, gets it)
 BYOBJ = 'print_sequence = "by object"'

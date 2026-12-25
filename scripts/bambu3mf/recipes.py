@@ -150,7 +150,7 @@ def check_support(job, raw, chk):
         #   a PLA interface; upgrade when the builder measures flat interface areas
         keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}
         job.support_lines += ["recipe %s: %s" % (name, t) for k, t in sorted(RECIPES[name]["notes"].items()) if k in keys]
-        if name == "support-interface" and sif in mats:
+        if name == "support-interface":
             said = {}                                       # {text: names of the objects it is true for}
             for ob in job.objects:
                 st = {**job.settings, **(ob.get("settings") or {})}
@@ -167,7 +167,7 @@ def check_support(job, raw, chk):
     if not _on(job.settings.get("enable_support")):
         return
     # shortcut: the hint reads the job's part filaments, not the geometry or the finished file (it cannot see an overhang); upgrade when the builder reads overhangs from the meshes
-    for s in [s for s in ([sif] if sif else mats) if s not in parts and s in mats]:
+    for s in [s for s in ([sif] if sif else mats) if s in mats]:
         if not parts or not all(b in mats and _allowed_with(mats[b][0], mats[s][0]) for b in parts):
             continue                                        # the recipe is for the whole job
         b = parts[0]

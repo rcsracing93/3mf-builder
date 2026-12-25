@@ -354,11 +354,7 @@ def _raft(get):
 
 def brim_margin(get):
     """(mm, label): how far a brim reaches beyond the part. outer_only, outer_and_inner and brim_ears: brim_object_gap + brim_width
-    (when the width is above 0). inner_only and no_brim: 0. auto_brim: 0 here (see auto_width)."""
-    return (0.0, None) if _raft(get) else _outer_brim(get)
-
-
-def _outer_brim(get):
+    (when the width is above 0). inner_only and no_brim: 0. auto_brim: 0 here (see auto_width). The caller looks for a raft (_raft)."""
     kind = _word(get("brim_type"))
     width = _num(get("brim_width"))
     gap = _num(get("brim_object_gap")) or 0.0
@@ -440,7 +436,7 @@ def raft_extra(get):
     """The part of raft_margin() that gives a warning at the start G-code's lines, not an error: what release 2.1.0 did not count, so no job that it
     built is refused. It counted the wider one of the brim, which Studio does not print there, and raft_first_layer_expansion."""
     mm = raft_margin(get)[0]
-    return mm - min(mm, max(_outer_brim(get)[0], _num(get("raft_first_layer_expansion")) or 0.0, 0.0))
+    return mm - min(mm, max(brim_margin(get)[0], _num(get("raft_first_layer_expansion")) or 0.0))
 
 
 def margin(get, skirt=True, process_get=None):
@@ -470,7 +466,7 @@ def brims_meet(parts):
     for i, (a, (ma, _l), _o) in enumerate(parts):
         for j, (b, (mb, _m), _p) in enumerate(parts[i + 1:], i + 1):
             d = math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
-            if ma + mb > 0 and d < ma + mb - MEET_SLACK:
+            if d < ma + mb - MEET_SLACK:
                 near.append((round(d - ma - mb, 3), ma + mb, i, j))
     best, outline = None, functools.lru_cache(maxsize=None)(lambda i: parts[i][2]())
     for short, need, i, j in sorted(near):

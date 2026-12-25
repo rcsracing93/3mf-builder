@@ -53,14 +53,14 @@ def write(name, text):
 GOOD = package.build(load_job(write("good.toml", JOB))).path
 
 
-def saved_by(version, name, cfg_edit=None, ms=(), rg=(), src=GOOD):
-    """GOOD (or src) as Studio `version` would have saved it, with changed values."""
+def saved_by(version, name, cfg_edit=None, ms=(), rg=(), src=GOOD, first=None):
+    """GOOD (or src) as Studio `version` would have saved it, with changed values. first: settings that stand before all others."""
     out = os.path.join(tmp, name)
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
         for i in z.infolist():
             d = z.read(i.filename)
             if i.filename == PS:
-                c = json.loads(d.decode())
+                c = dict(first or {}, **json.loads(d.decode()))
                 c["version"] = version
                 c.update(cfg_edit or {})
                 d = (json.dumps(c, indent=4, ensure_ascii=False) + "\n").encode()
@@ -119,7 +119,7 @@ f = found(saved_by(NEWER, "mix.3mf", {"nozzle_temperature": ["900", "many"]}), "
 check("newer Studio, a new value and then a fault in one list: both are named", sorted(x.level for x in f) == ["error", "warning"], [str(x) for x in f])
 f = found(saved_by(NEWER, "mixo.3mf", ms=[(OBJ[0][0], b'key="outer_wall_speed" value="-5,abc"')]), "outer_wall_speed")
 check("... and in an object's list", sorted(x.level for x in f) == ["error", "warning"], [str(x) for x in f])
-p = saved_by(NEWER, "many.3mf", dict({"a_new_key_%02d" % i: "1" for i in range(40)}, **ENUM))
+p = saved_by(NEWER, "many.3mf", ENUM, first={"a_new_key_%02d" % i: "1" for i in range(40)})
 check("newer Studio, 40 unknown settings: the new value is still named", found(p, "zz_pattern"), [str(x) for x in found(p, "")][:3])
 p = saved_by(NEWER, "nozzle.3mf", {"nozzle_volume_type": ["Zz Flow"]})
 check("newer Studio, a new kind of nozzle: a warning", not validate.validate(p).errors, [str(x) for x in validate.validate(p).errors])
