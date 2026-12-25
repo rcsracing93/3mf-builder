@@ -304,12 +304,17 @@ def check(cfg, rep, ps, nplates):
                 break
             fm = _lst(cfg.get("filament_map", []))
             z = int(fm[i]) if i < len(fm) and _digits(fm[i]) and 1 <= int(fm[i]) <= len(act or []) else 1   # a bad entry: R36
-            if act and act[z - 1] not in blk:                      # the nozzle filament_map names (Fable 1.5.3-p7 a)
+            # On a "Hybrid" nozzle (Studio's own save of an H3C project with a 2.85 mm TPU slot) the variant is the
+            # one filament_volume_map names for this filament
+            mine = cfgmod.filament_variant(cfg, i, z) if act else None
+            if act and mine is None:
+                rep.warn("R7", where, "filament %d (on nozzle %d): the nozzle is Hybrid and filament_volume_map names a tool kind this check does not know; its variants are not checked" % (i + 1, z))
+            elif act and mine not in blk:                          # the nozzle filament_map names (Fable 1.5.3-p7 a)
                 # shortcut: a filament on nozzle 2 or later is only a warning (no real Studio file with one there is checked), make it an error once such a save is in tests/ (REVIEW-P0 Q2)
                 et = _lst(cfg["extruder_type"]) or ["Direct Drive"]
                 new = rep.newer and (check_value(by["extruder_type"], et[z - 1] if z <= len(et) else et[0]) or check_value(by["nozzle_volume_type"], cfgmod.nozzle_types(cfg)[z - 1]))
                 (rep.err if z == 1 and not new else rep.warn)("R7", where, "filament %d (on nozzle %d): its variants %s do not include the one the printer prints with there (%s: extruder_type and nozzle_volume_type)%s" % (
-                    i + 1, z, blk, act[z - 1], "; a new kind of nozzle, and the file is from a newer Studio" if new else "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
+                    i + 1, z, blk, mine, "; a new kind of nozzle, and the file is from a newer Studio" if new else "" if z == 1 else "; a warning: no real Studio file with a filament on this nozzle is checked yet"))
                 if z == 1 and not new:
                     break
     # ---- R16 / R5 / R6 / R8 / R35 per key

@@ -769,7 +769,7 @@ def _meta(key, value, ind):
     return '%s<metadata key="%s" value="%s"/>\n' % (ind, key, escape(str(value), {'"': "&quot;"}))
 
 
-def model_settings(job, objs, nplates, by, n, vp=1):
+def model_settings(job, objs, nplates, by, n, vp=1, _volume_map=None):
     out = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>\n']
     for ob in objs:
         normal = [p for p in ob.parts if p.subtype == "normal_part"]
@@ -805,7 +805,7 @@ def model_settings(job, objs, nplates, by, n, vp=1):
         out.append(_meta("locked", "false", "    "))
         out.append(_meta("filament_map_mode", "Auto For Flush", "    "))
         out.append(_meta("filament_maps", " ".join(["1"] * n), "    "))
-        out.append(_meta("filament_volume_maps", " ".join(["0"] * n), "    "))
+        out.append(_meta("filament_volume_maps", " ".join(_volume_map or ["0"] * n), "    "))
         for ob in objs:
             if ob.src["plate"] != k:
                 continue
@@ -1118,7 +1118,7 @@ def build(job, out_path=None):
         for ob in objs:
             w.stream("3D/Objects/object_%d.model" % ob.index, mesh_stream(ob))
         w.text("Metadata/project_settings.config", cfgmod.dumps(cfg))
-        w.text("Metadata/model_settings.config", model_settings(job, objs, nplates, ps.options, n, each))
+        w.text("Metadata/model_settings.config", model_settings(job, objs, nplates, ps.options, n, each, list(cfg.get("filament_volume_map") or []) or None))
         if xml_gc:
             w.text("Metadata/custom_gcode_per_layer.xml", xml_gc)
         xml_ranges = height_ranges_xml(objs, ps.options, each)

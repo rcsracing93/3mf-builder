@@ -114,10 +114,29 @@ for printer in ("Bambu Lab P1S 0.4 nozzle", "Bambu Lab X1 Carbon 0.4 nozzle"):
                   lambda c: c.__setitem__("filament_extruder_variant", [HF]))
     e, cfg, _o = build(job)
     check("(2) %s with a filament that has only %r: refused, naming %r" % (printer, HF, STD), cfg is None and HF in e and STD in e, e)
+# A filament made only for a tool of its own that the printer has (H3C: the 2.85 mm TPU tool) builds as Studio saves it: the nozzle is
+# "Hybrid" and filament_volume_map names the tool kind of each slot (a Studio 02.09.02.65 save of an H3C project: "0 0 0 4").
+H3C = "Bambu Lab H3C 0.4 nozzle"
 for f in ("Bambu TPU 75A(2.85mm) @BBL H3C", "Generic TPU(2.85mm) @BBL H3C"):
-    e, cfg, _o = build(load_job(job_file("Bambu Lab H3C 0.4 nozzle", [(f, None)])))
-    check("(2) H3C 0.4 with %r (only Direct Drive TPU285; the printer's nozzle is Standard): refused" % f,
-          cfg is None and "Direct Drive TPU285" in e and STD in e, e)
+    e, cfg, out = build(load_job(job_file(H3C, [(pla(H3C), None), (f, None)])))
+    check("(2) H3C 0.4 with PLA and %r (only Direct Drive TPU285): builds, nozzle Hybrid, slot 2 on the TPU285 tool" % f,
+          cfg is not None and cfg["nozzle_volume_type"] == ["Hybrid"] and cfg["filament_volume_map"] == ["0", "4"]
+          and cfg["extruder_nozzle_stats_new"] == ["Standard#1|TPU285#1"] and cfg["filament_self_index"] == ["1", "1", "2"], e or cfg and
+          (cfg["nozzle_volume_type"], cfg["filament_volume_map"], cfg["extruder_nozzle_stats_new"], cfg["filament_self_index"]))
+    if out:
+        with zipfile.ZipFile(out) as z:
+            ms = z.read("Metadata/model_settings.config").decode()
+        check("(2)   the plate has the same map (filament_volume_maps 0 4)", 'key="filament_volume_maps" value="0 4"' in ms)
+        check("(2)   the validator gives 0 errors", not validate(out).errors, [f2.msg[:160] for f2 in validate(out).errors])
+        # teeth: the same file with slot 2 back on the standard tool lacks that variant
+        r7 = [f2.msg for f2 in validate(rewrite(out, os.path.join(tmp, "hyb.3mf"), lambda c: c.__setitem__("filament_volume_map", ["0", "0"]))).errors if f2.rule == "R7"]
+        check("(2)   validator: Hybrid nozzle, slot 2 mapped to the standard tool: R7 names filament 2 and Direct Drive Standard",
+              any("filament 2" in m and STD in m for m in r7), r7)
+for printer in ("Bambu Lab P1S 0.4 nozzle",):
+    job = patched(load_job(job_file(printer, [(pla(printer), None)])), "filament",
+                  lambda c: c.__setitem__("filament_extruder_variant", ["Direct Drive TPU285"]))
+    e, cfg, _o = build(job)
+    check("(2) %s (no TPU285 tool) with a filament that has only Direct Drive TPU285: still refused" % printer, cfg is None and "Direct Drive TPU285" in e and STD in e, e)
 e, cfg, out = build(load_job(job_file("Bambu Lab H3C 0.4 nozzle", [(pla("Bambu Lab H3C 0.4 nozzle"), None)])))
 if out:
     def tpu_only(c):
