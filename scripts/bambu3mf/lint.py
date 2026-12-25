@@ -47,6 +47,47 @@ def _sloped_top(mesh, least=50.0):
     return False
 
 
+def _flat_tops(mesh, step=0.01):
+    """{height: mm2} of the faces that look straight up."""
+    v, t, out = mesh.v, mesh.t, {}
+    for i in range(0, len(t), 3):
+        a, b, c = (v[3 * t[i + k]:3 * t[i + k] + 3] for k in range(3))
+        if abs(a[2] - b[2]) < step and abs(a[2] - c[2]) < step:
+            up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if up > 0:
+                z = round(a[2], 1)
+                out[z] = out.get(z, 0.0) + up / 2.0
+    return out
+
+
+def top_hint(job, cfg, objs, least=400.0):
+    """One top: line about the largest flat top, or None: the reader decides whether people will see it and asks the user about the look. Not when the job
+    names a top pattern or ironing itself, and not on a test plate or tower.
+    shortcut: with more than one part in an object only the top of the object counts (a color part can cover another one)."""
+    if getattr(job, "test_lines", None) or getattr(job, "calibration", None) or any(g.get("tower") for g in job.layer_gcode):
+        return None
+    if any(k in d for k in ("top_surface_pattern", "ironing_type") for d in [job.settings] + [ob.src["settings"] for ob in objs]):
+        return None
+    best = (0.0, None)
+    for ob in objs:
+        bodies = [p for p in ob.parts if p.subtype == "normal_part"]
+        area = 0.0
+        for p in bodies:
+            lo, hi = p.mesh.bbox()
+            flat = _flat_tops(p.mesh) if len(p.mesh.t) <= 3000000 else {}          # a million triangles: about a second
+            if len(bodies) == 1:
+                area = max(flat.values(), default=0.0)
+            elif ob.h / 2.0 + p.cobj[2] + (hi[2] - lo[2]) / 2.0 > ob.h - 0.05:
+                area += sum(a for z, a in flat.items() if abs(z - hi[2]) < 0.11)
+        if area > best[0] + 1e-6:
+            best = (area, ob)
+    area, ob = best
+    if area < least:
+        return None
+    return ("top: [[object]] #%d (%s) has a flat top of about %d cm2. If people will see it, ask how the top must look: recipe = \"smooth-top\" (no extra time to speak of) "
+            "or \"ironed-top\" (smoother, takes longer) - references/top-surfaces.md" % (ob.index, ob.name, round(area / 100.0)))
+
+
 def lint(job, cfg, objs, res):
     """Returns a list of warning texts. job: loaded job; cfg: built project config; objs: objects with parts and meshes; res: build_config result."""
     out = []

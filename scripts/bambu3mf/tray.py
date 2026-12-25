@@ -212,8 +212,9 @@ def check(job, objs, cfg, nplates, errs, warns):
                     if z is None:
                         lo_z = last + min(x[4] for x in a)
                         errs.append("%s: no pause between the last layer of slot %d (z = %s, %s) and the first layer of slot %d (z = %s, %s). Add [[layer_gcode]] "
-                                    "with plate = %d, pause = true and z = %s%s" % (pair, old, g(last), top[3], new, g(start), low[3], k, g(min(lo_z, start)),
-                                                                              " (any layer top up to %s)" % g(start) if start > lo_z + EPS else ""))
+                                    "with plate = %d, pause = true and z = %s%s" % (pair, old, g(last), top[3], new, g(start), low[3], k, g(start),
+                                                                              # the latest height: another filament is then more often loaded, so the tray is free
+                                                                              " (or an earlier layer top, from %s)" % g(lo_z) if start > lo_z + EPS else ""))
                         continue
                     if slack:
                         warns.append("%s: a raft or a height range with another layer height moves the layers, so the pause height is not checked: see in Studio's preview "

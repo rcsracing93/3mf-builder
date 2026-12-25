@@ -150,7 +150,7 @@ claude plugin install 3mf-builder@3mf-builder
 
 The marketplace commands do not work there, and the skill is not in Anthropic's plugin directory. Upload the slim skill:
 
-1. Download `3mf-builder-skill-slim.zip` from the release [v2.2.1](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.2.1). Do not
+1. Download `3mf-builder-skill-slim.zip` from the release [v2.3.0](https://github.com/rcsracing93/3mf-builder/releases/tag/v2.3.0). Do not
    unpack it. (`3mf-builder-skill.zip` has more files and is not needed there.)
 2. In Claude, open Plugins (claude.ai/plugins), click Add, then Upload plugin, and pick the zip. If your sidebar says Customize: Customize,
    Skills, Upload skill.
@@ -161,7 +161,7 @@ There Claude cannot reach your computer: no installed Studio, no test slice, no 
 **3. Plain command line, without Claude** (on Windows the command is `python` or `py`, not `python3`)
 
 ```
-git clone --branch v2.2.1 https://github.com/rcsracing93/3mf-builder
+git clone --branch v2.3.0 https://github.com/rcsracing93/3mf-builder
 cd 3mf-builder
 python3 scripts/build_bambu_3mf.py examples/single_p1s.toml --out cube.3mf
 python3 scripts/validate_bambu_3mf.py cube.3mf
@@ -341,6 +341,12 @@ Other tools. These are not 3MF builders. They are listed so you can find them.
 - text-to-cad "bambu-labs" skill (earthtojake) - part of a text-to-CAD tool set that goes from a prompt to a Bambu Lab print. Ours only builds and checks the 3MF.
 
 ## Changelog
+
+**2.3.0** (2026-12-25)
+- More colors than AMS trays: two colors share one tray, and you swap the spool at a pause. Each color keeps its own purge amounts. The builder checks the pause and writes a swap plan.
+- Top surfaces: recipes `smooth-top` and `ironed-top`, and a test plate of numbered tiles for your printer and filament.
+- The skill asks how a flat top must look when people will see it.
+- The recipe `visible-face` no longer irons. Add `ironed-top` if you want that.
 
 **2.2.1** (2026-12-25)
 - Your own saved filament and process presets from Studio 2.9 work when they hold "nil" values. Studio refused the file before.

@@ -22,6 +22,7 @@ on every printer. Say that to the user if they ask whether a print will work.
 - The user has a Studio project (their own or from MakerWorld) and wants a change: presets, colors, settings, plate type, a pause, a filament slot. Use patch mode (below). It does not change the printer: that is done in Bambu Studio.
 - The user wants to calibrate a filament. See "Calibrate a new filament" below. The builder makes only the temperature tower; Flow Dynamics, Flow Rate and Max Volumetric Speed are Studio's own tests.
 - The user wants to remove personal data from a 3MF before sharing it: `scripts/sanitize_3mf.py`.
+- A plate has more colors than the AMS has trays, and one color ends in height before another starts: give each color its own slot, `same_tray_as = N` on the later one, and a `[[layer_gcode]]` pause at the change (references/job-format.md, "Two colors in one AMS tray"; `examples/shared_tray.toml`). Ask for this; never pick which colors share a tray by yourself.
 
 Do not use it to slice, to make G-code, to change a mesh inside an existing project, or for Orca Slicer, Prusa or Cura projects. STEP files are not read: export STL first.
 
@@ -40,6 +41,11 @@ Do not use it to slice, to make G-code, to change a mesh inside an existing proj
    problem in it with the key and a fix; problems with the meshes, their places and the supports can come in a second round. Nothing is written until the job is clean.
 5. Read the printed summary to the user: the plate type, plates, objects, filament slots, estimated prime tower, warnings.
    If the build prints a `hint:` line, read it to the user. Add the recipe only when the user says yes. Read any recipe note (for example the TPU welds note) to the user. A support recipe is not print-tested: offer one small test print. Never require it.
+   Top surface: talk about it when the part is one that people will see and it has a flat top. The build prints a `top:` line for a flat top of 4 cm2 or more; judge from what the
+   user said and showed (a sign, a lid, a cover, a gift: yes; a bracket behind a panel, a test piece: no). Then ask one question, one time, in plain words: "People will see the flat
+   top. Do you want it smooth, ironed (smoother, but it takes longer), or as it is?" Smooth: `recipe = "smooth-top"`. Ironed: `"ironed-top"` with the user's own tested flow and speed;
+   with none, say that the preset's values are used, and offer the test plate `[top_surface_test]` (references/top-surfaces.md). Do not invent values. With `visible-face`, ask only about ironing.
+   If the build prints a "Swap plan", read all of it to the user, also the warnings of `--slice-check` about the swap.
    If the build prints a `hint:` line about orientation, read it to the user. Change the job only when the user says yes. The user gives the angle; never pick an angle yourself.
    Strength check: when the person says that the part holds, hangs, clamps or mounts something, or the hint about a tall part came up, and this
    session has an FEA tool, ask one question, one time: "This part carries a load. Do you want a strength check first?"

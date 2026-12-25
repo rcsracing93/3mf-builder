@@ -1,5 +1,5 @@
 """bambu3mf - build Bambu Studio project 3MF files from the published Studio source tables."""
-__version__ = "2.2.1"
+__version__ = "2.3.0"
 
 
 def safe_console():

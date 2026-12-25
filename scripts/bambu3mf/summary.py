@@ -117,6 +117,8 @@ def format_summary(job, s):
     if getattr(job, "orient_lines", None):
         L.append("")
         L += job.orient_lines
+    if getattr(job, "top_line", None):
+        L += ["", job.top_line]
     for w in s.warnings:
         L.append("")
         L.append("warning: " + w)
@@ -207,6 +209,8 @@ def format_summary_md(job, s, slice_info=None):
         for ob in s.objects:                                 # the FEA handoff block (D10): the builder never runs FEA
             L += ["", "```toml", orient.fea_block(ob, s.config).replace("```", "\\u0060" * 3) + "```"]      # a name with three backticks would end the block
         L.append("")
+    if getattr(job, "top_line", None):
+        L += ["## Top surface", "", "- " + job.top_line, ""]
     L += ["## Layer G-code", ""]
     if job.layer_gcode:
         for g in sorted(job.layer_gcode, key=lambda x: (x["plate"], x["z"])):

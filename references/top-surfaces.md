@@ -3,6 +3,8 @@
 For somebody who wants a nicer or smoother top. Go in this order: a later step cannot repair an earlier one. The builder has no tuned numbers: good values
 depend on your printer, nozzle, filament and layer height, and you find them on your own plate.
 
+The build prints one `top:` line when an object has a flat top of 4 cm2 or more and the job says nothing about the top. It is a question, not a warning: only you know if people will see it.
+
 ## 1. The flow of the filament (in Studio)
 
 A top with gaps or ridges is often a flow problem. Calibrate it first: Studio, **Calibration** tab > **Flow Rate**, and save the result as a filament preset.

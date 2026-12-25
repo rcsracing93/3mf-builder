@@ -124,6 +124,28 @@ try:
     check("small bed: nothing over the edge or on a line", not [w for w in s.warnings if "R41" in w or "edge" in w], s.warnings)
     job, s = build(job_text(printer="Bambu Lab H2D 0.4 nozzle", process="0.20mm Standard @BBL H2D", preset="Bambu PLA Basic @BBL H2D"), "h2d")
     check("builds for an H2D", len(objects(s)) == 16 and not [w for w in s.warnings if "R41" in w or "no nozzle" in w], s.warnings)
+    # the top: line (a flat top that people may see), one line at most, never a warning
+    def box_stl(name, w, d, h, tip=False):
+        c = [(x, y, z) for z in (0, h) for y in (0, d) for x in (0, w)]
+        top = [(4, 5, 7), (4, 7, 6)] if not tip else [(4, 5, 8), (5, 7, 8), (7, 6, 8), (6, 4, 8)]
+        c.append((w / 2.0, d / 2.0, h + 15.0))
+        tri = [(0, 2, 1), (1, 2, 3), (0, 1, 5), (0, 5, 4), (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5)] + top
+        with open(os.path.join(tmp, name + ".stl"), "w") as f:
+            f.write("solid b\n" + "".join("facet normal 0 0 0\nouter loop\n%sendloop\nendfacet\n" % "".join("vertex %g %g %g\n" % c[i] for i in x) for x in tri) + "endsolid b\n")
+        return name + ".stl"
+    PLAIN_JOB = ('studio = "2.9.2"\noutput = "out.3mf"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n%s\n[[filament]]\n'
+                 'preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "#000000"\n[[object]]\nname = "Lid"\n%s\n[[object.part]]\nmesh = "%s"\n%s')
+    big, small, roof = box_stl("big", 50, 40, 5), box_stl("small", 15, 10, 5), box_stl("roof", 50, 40, 5, tip=True)
+    for name, top, st, mesh, more, want in (("a flat top of 20 cm2", "", "", big, "", "about 20 cm2"), ("a small top", "", "", small, "", None), ("a roof", "", "", roof, "", None),
+                                            ("smooth-top chosen", 'recipe = "smooth-top"', "", big, "", None),
+                                            ("ironing set on the object", "", '[object.settings]\nironing_type = "topmost"', big, "", None)):
+        job, s = build(PLAIN_JOB % (top, st, mesh, more), "top")
+        txt, md = summary.format_summary(job, s), summary.format_summary_md(job, s)
+        got = [x for x in txt.splitlines() if x.startswith("top: ")]
+        check("top: line, %s: %s" % (name, want or "no line"), (len(got) == 1 and want in got[0] and want in md) if want else not got and "## Top surface\n" not in md, got)
+        check("   it is not a warning", not any("flat top" in w for w in s.warnings), s.warnings)
+    job, s = build(job_text(), "again")
+    check("top: line: none on the test plate", "\ntop: " not in summary.format_summary(job, s))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

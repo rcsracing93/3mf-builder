@@ -1024,6 +1024,7 @@ def build(job, out_path=None):
     warns.extend(lintmod.lint(job, cfg, objs, res))          # settings lint: warnings only, never blocks
     warns.extend(orient.check(job, objs, cfg))               # O7, O8: turned objects only, warnings only
     job.orient_lines = [h for h in [orient.hint(job, objs, cfg)] if h]
+    job.top_line = lintmod.top_hint(job, cfg, objs)
     towers = tower_plates(objs, cfg, nplates)
     for k, (used, _grows, own) in towers.items():           # build_config() does not know the plates' filaments: it sized for all slots
         for key, v in zip(("wipe_tower_x", "wipe_tower_y"), wipetower.position(own, used, plate_heights[k], bed)):

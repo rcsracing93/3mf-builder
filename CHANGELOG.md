@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 (unreleased)
+## 2.3.0 (2026-12-25)
 
 ### Added
 - Two colors in one AMS tray: `same_tray_as = N` in a `[[filament]]`, with a pause at the height of the change. Each color keeps its own slot, so its purge volumes, temperature and
@@ -9,6 +9,7 @@
 - A warning when a pause names a change of filament and no slot has `same_tray_as`.
 - `[top_surface_test]`: a plate of numbered tiles (16 by default: 4 without ironing, 12 with) to find the best top surface for your printer, filament and layer height.
 - Recipes `smooth-top` (one sweep over the whole top, no ironing) and `ironed-top` (the same, plus ironing of the last layer; you give the flow and speed).
+- A `top:` line in the output when an object has a flat top of 4 cm2 or more and the job does not say how it must look. In Claude, the skill then asks you, if the part is one that people see.
 - A page "Top surfaces" (references/top-surfaces.md).
 
 ### Changed
