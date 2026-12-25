@@ -111,7 +111,7 @@ bad = os.path.join(tmp, "cp", "bad.3mf")
 with zipfile.ZipFile(dst) as zi, zipfile.ZipFile(bad, "w") as zo:
     for i in zi.infolist():
         d = zi.read(i.filename)
-        zo.writestr(i.filename, d.replace(b'"curr_bed_type": "Cool Plate"', '"curr_bed_type": "\u041a"'.encode()) if i.filename.endswith("project_settings.config") else d)
+        zo.writestr(i.filename, d.replace(b'"curr_bed_type": "Textured PEI Plate"', '"curr_bed_type": "\u041a"'.encode()) if i.filename.endswith("project_settings.config") else d)
 rc, o, e = cli("validate_bambu_3mf.py", bad)
 check("cp1252 output: the validator prints its findings", rc == 1 and "R17" in o and "Traceback" not in e, (rc, o[-100:], e[-250:]))
 

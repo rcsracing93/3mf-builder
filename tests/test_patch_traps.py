@@ -152,7 +152,7 @@ both = edit(BASE, "both", None, {MS: plates("High Temp Plate", "High Temp Plate"
 assert text(both, MS).count("bed_type") == 2
 r, why = run(both, BT)
 c, was = (cfg(r.path) if r else {}), cfg(BASE)
-check("bed_temp: the type of the plates themselves counts", r and c["hot_plate_temp"][0] == "63" and c["cool_plate_temp"] == was["cool_plate_temp"], why)
+check("bed_temp: the type of the plates themselves counts", r and c["hot_plate_temp"][0] == "63" and c["textured_plate_temp"] == was["textured_plate_temp"], why)
 mixed = edit(BASE, "mixed", None, {MS: plates("High Temp Plate", None)})
 r, why = run(mixed, BT)
 check("bed_temp, plates of two kinds, the slot only on plate 1: the type of plate 1", r and cfg(r.path)["hot_plate_temp"][0] == "63", why)
@@ -161,9 +161,9 @@ check("bed_temp for a slot on two kinds of plate: refused, asking for the real k
 r, why = run(BASE, 'plate_type = "Textured PEI Plate"\n' + BT + '[[plate]]\nid = 2\nplate_type = "High Temp Plate"\n')
 check("bed_temp with plate_type in the job and another type for plate 2: made", r and cfg(r.path)["textured_plate_temp"][0] == "63", why)
 r, why = run(mixed, '[[filament]]\nslot = 5\npreset = "%s"\ncolor = "#00FF00"\n[filament.settings]\nbed_temp = 63\n' % MATTE)
-check("bed_temp for a new slot that no plate uses yet: the project's plate type", r and cfg(r.path)["cool_plate_temp"][4] == "63", why)
+check("bed_temp for a new slot that no plate uses yet: the project's plate type", r and cfg(r.path)["textured_plate_temp"][4] == "63", why)
 r, why = run(BASE, BT)
-check("bed_temp without own plate types: the project's plate type", r and cfg(r.path)["cool_plate_temp"][0] == "63", why)
+check("bed_temp without own plate types: the project's plate type", r and cfg(r.path)["textured_plate_temp"][0] == "63", why)
 
 # ---- 6 a stored copy of a preset ------------------------------------------------------------------------------------------------------------
 def changed(c):

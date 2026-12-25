@@ -155,7 +155,7 @@ def checks_292(raw, f3mf, gcodes):
             gcell = g[a * n + b].strip() if len(g) == n * n else None
             out.append(("purge %s" % key, cell == want and gcell is not None and float(gcell) == float(want),
                         "%s mm3: project config %s, G-code %s" % (want, cell, gcell)))
-    pt = raw.get("plate_type")
+    pt = raw.get("plate_type") or "Textured PEI Plate"          # the default (2.2.0)
     if pt:
         out.append(("plate type", blk.get("curr_bed_type") == pt, "G-code curr_bed_type %s, want %s" % (blk.get("curr_bed_type"), pt)))
         fs = ((raw.get("filament") or [{}])[0].get("settings") or {})

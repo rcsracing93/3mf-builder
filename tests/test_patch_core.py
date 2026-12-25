@@ -249,7 +249,7 @@ PETG = "Bambu PETG HF @BBL P1S 0.4 nozzle"
 withdiff = cfg_edit(BASE, "withdiff", lambda c: (c["nozzle_temperature"].__setitem__(slice(2, 4), ["231", "231"]),
                                                   c["different_settings_to_system"].__setitem__(2, "nozzle_temperature"),
                                                   c.setdefault("inherits_group", [""] * (len(c["filament_settings_id"]) + 2)).__setitem__(2, c["filament_settings_id"][1])))
-msg = refused(withdiff, '[[filament]]\nslot = 2\npreset = "%s"\n' % PETG, "fswapcool")
+msg = refused(cfg_edit(withdiff, "withdiffcool", lambda c: c.__setitem__("curr_bed_type", "Cool Plate")), '[[filament]]\nslot = 2\npreset = "%s"\n' % PETG, "fswapcool")
 check("filament swap to PETG on a Cool Plate file is refused up front (Studio does not slice it; R39)", "does not support the filament in slot 2" in (msg or ""), msg)
 r = run_job(withdiff, 'plate_type = "High Temp Plate"\n[[filament]]\nslot = 2\npreset = "%s"\n' % PETG, "fswap")
 o = cfg_of(r.path)

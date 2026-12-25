@@ -77,14 +77,9 @@ def r39(edit=None):
 
 
 # ---- the plate type when the job sets none -----------------------------------------------------------------------
-s, e = build(job(part(), fil=(PETG,)))
-w = [x for x in s.warnings if "plate_type" in x] if s else []
-check("PETG without plate_type: builds with a warning (Studio does not slice PETG on its default, the Cool Plate) that says what to set",
-      len(w) == 1 and "Textured PEI Plate" in w[0], (e, s and s.warnings))
+# without plate_type: test_default_plate.py
 s, e = build(job(part(), fil=(PETG,), top='plate_type = "Textured PEI Plate"'))
-check("... and with that plate type it builds without a validator error", s and not errors(), e)
-s, e = build(job(part()))
-check("PLA without plate_type builds as before", s and s.config["curr_bed_type"] == "Cool Plate", e)
+check("PETG with the Textured PEI Plate builds without a validator error", s and not errors(), e)
 
 # ---- R39 in the validator: the plate's own type, the 3D Effect Plate ------------------------------------------------
 build(job(part(), fil=(PETG,), top='plate_type = "Textured PEI Plate"'))

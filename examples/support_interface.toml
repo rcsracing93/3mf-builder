@@ -2,7 +2,7 @@ studio  = "2.9.2"
 output  = "support_interface.3mf"
 printer = "Bambu Lab P1S 0.4 nozzle"
 process = "0.20mm Standard @BBL X1C"
-plate_type = "Textured PEI Plate"     # PETG in slot 2: Studio refuses PETG on the default Cool Plate
+plate_type = "Textured PEI Plate"     # also the default; PETG in slot 2 cannot print on a Cool Plate
 
 # Bambu's zero-gap interface: the support body in PLA, only the contact layers in PETG (see references/job-format.md,
 # "Support recipes"). Not print-tested: a small test print is offered, never required.

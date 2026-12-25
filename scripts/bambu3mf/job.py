@@ -54,7 +54,7 @@ def _closest(word, words, n=4):
 
 
 class Job:
-    pass
+    plate_default = False                                    # True: the job has no plate_type, and the builder took one
 
 
 class _Check:
@@ -165,6 +165,7 @@ FILAMENT_ALIASES = {"nozzle_temp": "nozzle_temperature", "nozzle_temp_first_laye
 PLATE_KEY = {"Cool Plate": "cool_plate_temp", "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
              "Textured PEI Plate": "textured_plate_temp", "Supertack Plate": "supertack_plate_temp",
              "3D Effect Plate": "effect_plate_temp"}                  # Studio 2.9.2 and newer (curr_bed_type enum)
+DEFAULT_PLATE = "Textured PEI Plate"                          # a job without plate_type; it comes with every printer of 2.9.2 (default_bed_type)
 PLATE_BED_ALIASES = ("bed_temp", "bed_temp_first_layer")      # resolved from the job's plate_type, see _settings_table
 ALIASES = {"print": PRINT_ALIASES, "filament": FILAMENT_ALIASES}
 _GENERATED = None
@@ -282,6 +283,42 @@ def _settings_table(tbl, owners, by, ver, where, chk, label, plate_type=None):
         if c is not None:
             out[key] = c
     return out
+
+
+def _cold(ps, f, plate):
+    """The filament slot has bed temperature 0 on this plate: Studio does not slice it there."""
+    vals = f["settings"].get(PLATE_KEY[plate])
+    vals = [vals] if vals is not None else ps.resolve("filament", f["preset"])[0].get(PLATE_KEY[plate], [])
+    return bool(vals) and all(str(v) == "0" for v in vals)
+
+
+def _default_plate(job, ps, used, chk):
+    """The plate of a job without plate_type (used: the slots that print): DEFAULT_PLATE, else the first one that the printer has and every used filament accepts. It never stops the job."""
+    fils = [(i, f) for i, f in enumerate(job.filaments, 1) if "meta" in f]
+    fils = [x for x in fils if x[0] in used] or fils
+    known = ps.missing_plates(job.printer)
+    lacks = known or set()
+    fits = [p for p in [DEFAULT_PLATE] + [p for p in ps.bed_types if p != DEFAULT_PLATE and p in PLATE_KEY] if p not in lacks and not any(_cold(ps, f, p) for _i, f in fils)]
+    job.plate_type, job.plate_default = fits[0] if fits else DEFAULT_PLATE, True
+    if job.plate_type != DEFAULT_PLATE or not fits:
+        cold = ["filament %d (%s) has bed temperature 0 there" % (i, f["preset"]) for i, f in fils if _cold(ps, f, DEFAULT_PLATE)]
+        why = "; ".join(cold + (["the printer does not have it"] if DEFAULT_PLATE in lacks else []))
+        chk.warn("plate_type", "the job names no plate, and the default, %s, does not fit: %s. %s" % (DEFAULT_PLATE, why,
+                 "The file is for the %s, the first plate that %severy used filament accepts. %s" % (job.plate_type, "the printer has and " if known is not None else "", "If you print on another one, set plate_type"
+                     if known is not None else "The builder could not read which plates your printer has: if this is not one of them, set plate_type") if fits else
+                 "No other plate fits all used filaments either, so Studio does not slice the file as it is. Set plate_type to the plate you print on, and give each filament a bed temperature for it"))
+    for i, f in fils:
+        own = dict(f["settings"])
+        if f["meta"].get("parent"):                              # a user preset: the bed temperatures that differ from its system preset
+            mine, base = (ps.resolve("filament", x)[0] for x in (f["preset"], f["meta"]["parent"]))
+            own.update({k: str(mine[k][0]) for p in PLATE_KEY.values() for k in (p, p + "_initial_layer") if k not in own and mine.get(k) and mine[k] != base.get(k)})
+        keys = {p: [k for k in (PLATE_KEY[p], PLATE_KEY[p] + "_initial_layer") if own.get(k, "0") != "0"] for p in PLATE_KEY}
+        other = [p for p in PLATE_KEY if keys[p]]
+        if other and job.plate_type not in other:
+            say = next((p for p in other if p in fits), None)
+            chk.warn("[[filament]] #%d" % i, "%s is set, but the job names no plate and is built for the %s, so that temperature is not used. %s" % (
+                " and ".join(k for p in other for k in keys[p]), job.plate_type, "Set plate_type = \"%s\" if you print on that plate" % say if say else
+                "Set %s for the plate you print on, and name that plate with plate_type" % PLATE_KEY[job.plate_type]))
 
 
 def _num(v):
@@ -640,8 +677,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 ps.user_compat_note("process", job.process, job.printer)))
 
     # ---- plate type -----------------------------------------------------------------------
-    bed_opt = by["curr_bed_type"]
-    job.plate_type = None
+    job.plate_type = None                                   # none in the job: _default_plate() below, when the used slots are known
     if raw.get("plate_type") is not None:
         pt = str(raw["plate_type"])
         names = ps.bed_types
@@ -726,22 +762,10 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             chk.err("purge", _e)
 
     # bed temperature for the chosen plate must be non-zero for every filament
-    plate_key = PLATE_KEY
-    plate = job.plate_type or str(bed_opt["default"])       # config.build_config writes the default when the job sets none
-    if plate in plate_key:
-        k = plate_key[plate]
+    if job.plate_type in PLATE_KEY:
         for i, f in enumerate(job.filaments, 1):
-            if "meta" not in f:
-                continue
-            cfg, _m = ps.resolve("filament", f["preset"])
-            vals = f["settings"].get(k)
-            vals = [vals] if vals is not None else cfg.get(k, [])
-            if vals and all(str(v) == "0" for v in vals):
-                if job.plate_type:
-                    chk.err("[[filament]] #%d" % i, "%s does not support %s (%s = 0). Pick another plate or filament." % (f["preset"], plate, k))
-                else:                                   # a warning: the file is fine once another plate is chosen in Studio
-                    chk.warn("[[filament]] #%d" % i, "%s cannot print on the %s, the plate of a job without plate_type (%s = 0): Studio does not slice the file as it is. "
-                             "Set the plate you print on, e.g. plate_type = \"Textured PEI Plate\"" % (f["preset"], plate, k))
+            if "meta" in f and _cold(ps, f, job.plate_type):
+                chk.err("[[filament]] #%d" % i, "%s does not support %s (%s = 0). Pick another plate or filament." % (f["preset"], job.plate_type, PLATE_KEY[job.plate_type]))
 
     # ---- objects --------------------------------------------------------------------------
     job.objects = []
@@ -859,6 +883,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if plates and max(plates) > len(plates):                    # said here: the layout goes through every number up to the highest
         chk.errors.append("Plate %d has no objects. Plates must be numbered 1, 2, 3 without gaps." % min(k for k in range(1, len(plates) + 2) if k not in plates))
     stables, pcfg = [("[settings]", job.settings)], {}
+    prints = {p["filament"] for o in job.objects for p in o["parts"] if p["type"] in ("normal_part", "modifier_part")} | {r["filament"] for o in job.objects for r in o.get("height_ranges") or []}
     try:
         pcfg, meta = ps.resolve("process", job.process)
         if meta.get("user"):                                    # a system preset names no other slot
@@ -882,11 +907,15 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         for k in SLOT_KEYS:
             if k in t:
                 used.add(int(float(t[k])))
+                if supports or not k.startswith("support_"):
+                    prints.add(int(float(t[k])))
                 if nfil and int(float(t[k])) > nfil:
                     sup = k.startswith("support_")
                     # no other slot to print with, or nothing prints with it; the job's own [settings] support_* was always refused
                     harmless = (nfil == 1 or sup and not supports) and not (sup and where == "[settings]")
                     (chk.warn if harmless else chk.err)("%s.%s" % (where, k), "slot %s does not exist; the job defines %d filament slot(s) (0: the part's own filament)" % (t[k], nfil))
+    if job.plate_type is None and raw.get("plate_type") is None:
+        _default_plate(job, ps, prints, chk)
     if nfil:
         for s in range(1, nfil + 1):
             if s not in used and job.objects:

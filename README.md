@@ -187,6 +187,9 @@ python3 scripts/validate_bambu_3mf.py cube.3mf            # add --privacy (perso
 python3 scripts/build_bambu_3mf.py --list filament --printer "Bambu Lab P1S 0.4 nozzle" --match PETG
 ```
 
+A job without `plate_type` is built for the **Textured PEI** plate, and the summary says `Plate: Textured PEI (default)`. For another plate, write
+for example `plate_type = "Cool Plate"` in the job: the bed temperature depends on it.
+
 A job file:
 
 ```toml

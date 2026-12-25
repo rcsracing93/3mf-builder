@@ -210,6 +210,16 @@ class ProfileSet:
         o = self.options["curr_bed_type"]
         return list(o.get("enum_values") or o.get("enum_keys") or [])
 
+    def missing_plates(self, printer):
+        """The plate types that this printer does not have (not_support_bed_type in the file of its model, by the names Studio shows). None: not known."""
+        try:
+            model = self.resolve("machine", printer)[0].get("printer_model")
+            sub = next(m["sub_path"] for m in _read_table(self.dir, "BBL.json").get("machine_model_list", []) if m.get("name") == model)
+            names = _read_table(self.dir, "BBL/" + sub).get("not_support_bed_type") or ""
+            return {x.split(" / ")[-1].strip() for x in names.split(";")} & set(self.bed_types)       # "Smooth PEI Plate / High Temp Plate"
+        except BROKEN + (ProfileError, StopIteration, AttributeError, TypeError):
+            return None
+
     def compatible(self, kind, printer, like=None):
         """Names of selectable presets made for this printer (optionally close to a given name)."""
         out = []

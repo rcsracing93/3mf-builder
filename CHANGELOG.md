@@ -3,6 +3,10 @@
 ## 2.2.0 (unreleased)
 
 ### Changed
+- **A job without `plate_type` is now for the Textured PEI plate, not the Cool Plate.** If you print on a Cool Plate, set `plate_type = "Cool Plate"`:
+  else the bed is hotter than before (Bambu PLA Basic on a P1S: 35 C becomes 55 C). The summary has the line `Plate: Textured PEI (default)`. When a used
+  filament or the printer does not accept that plate, the builder takes the first plate that they all accept, and warns. A job that sets only the bed
+  temperature of another plate gets a warning. Patch mode keeps the plate of the file.
 - A choice that the builder does not know, or a number outside its range, is a warning, not an error, when the file is from a Studio newer than the
   builder knows. So is a choice that comes from the presets of your own newer Studio. The warning names the setting, the value and the version, and patch mode keeps the
   value as it is. In a file of a supported Studio the same value stays an error, and so does an unknown setting name in a job.

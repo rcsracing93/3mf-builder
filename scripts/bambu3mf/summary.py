@@ -33,6 +33,11 @@ def _tower_brim(job, cfg):
     return "Tower brim: %s, %s mm wide, gap %s mm (%s)" % (btype, get("brim_width"), get("brim_object_gap"), who)
 
 
+def plate_line(job, cfg):
+    """One line, the same in both summaries: "Plate: Textured PEI (default)"."""
+    return "Plate: %s%s" % (str(cfg.get("curr_bed_type")).replace(" Plate", ""), " (default)" if getattr(job, "plate_default", False) else "")
+
+
 def format_summary(job, s):
     cfg = s.config
     n = s.result.n
@@ -40,7 +45,7 @@ def format_summary(job, s):
     L.append("Built %s" % os.path.abspath(s.path))
     L.append("  Bambu Studio %s | %s | %s" % (job.studio, job.printer, job.process))
     L.append("  " + job.profiles.source_line())
-    L.append("  Plate type: %s" % (cfg.get("curr_bed_type") or "default"))
+    L.append("  " + plate_line(job, cfg))
     L.append("  Walls %s, infill %s %s, layer %s mm" % (cfg.get("wall_loops"), cfg.get("sparse_infill_density"), {"zig-zag": "rectilinear", "alignedrectilinear": "aligned rectilinear"}.get(cfg.get("sparse_infill_pattern"), cfg.get("sparse_infill_pattern")), cfg.get("layer_height")))
     L.append("")
     L.append("Filaments")
@@ -134,7 +139,7 @@ def format_summary_md(job, s, slice_info=None):
     bed_key = PLATE_KEY.get(cfg.get("curr_bed_type") or "")
     L = ["# Build summary: %s" % out, ""]
     L += ["- Printer: %s" % job.printer, "- Process: %s" % job.process,
-          "- Plate type: %s" % (cfg.get("curr_bed_type") or "default"), "- Bambu Studio: %s" % _studio_text(job.studio),
+          "- " + plate_line(job, cfg), "- Bambu Studio: %s" % _studio_text(job.studio),
           "- Profiles: %s from %s" % (_studio_text(job.profiles.source.version), job.profiles.source.label),
           "- Job file: %s" % os.path.basename(job.path), ""]
     if job.settings:

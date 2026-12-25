@@ -13,7 +13,7 @@ problem with its key name, and builds nothing until the file is clean.
 | `title` | no | Project title shown by Studio. |
 | `printer` | yes | Printer preset, e.g. `"Bambu Lab P1S 0.4 nozzle"`. |
 | `process` | yes | Process preset made for that printer, e.g. `"0.20mm Standard @BBL X1C"`. |
-| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). Without this key the file has Studio's default, `"Cool Plate"`; for a filament that does not support it (PETG, ABS, ASA, ...) the builder warns. `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
+| `plate_type` | no | Bed type, e.g. `"Textured PEI Plate"`. The builder refuses a type the filaments do not support (bed temperature 0 in the preset). Without this key the file is for the `"Textured PEI Plate"` (from 2.2.0; before, the `"Cool Plate"`), and the summary says `Plate: Textured PEI (default)`. When a used filament has bed temperature 0 there, or the printer does not have that plate, the builder takes the first plate that they all accept and warns. If you print on a Cool Plate, set `plate_type = "Cool Plate"`: the bed is cooler there (PLA: 35 °C, on Textured PEI 55 to 65 °C). `"3D Effect Plate"` needs Studio 2.9.2; its bed temperature keys are `effect_plate_temp` and `effect_plate_temp_initial_layer`. In 2.9.2 the Bambu PLA Basic, Matte and Silk+ presets also support the Engineering Plate (55 °C). |
 | `allow_large` | no | `true` lets a build go on above 10 million triangles in total (default `false`). Use it only after the user agreed. |
 | `purge` | no | `"auto"` (default: Studio's color-based purge volumes) or `"default"` (140 + 140 mm3 for every pair), or a table of hand-set volumes, e.g. `{ "1>2" = 450, "2>1" = 300 }` (see "Manual purge matrix" below). |
 | `settings` | no | Table of Studio process settings, applied to the whole project. |
@@ -622,7 +622,7 @@ The brim rule counts a brim when `brim_type` is `outer_only`, `inner_only` or `o
 
 Not lint rules:
 
-- **Bed temperature 0 on the selected plate** is an error. Studio refuses to slice it (`Print::validate`: "Plate %d: %s does not support filament %s"). The builder stops with a message when the job sets `plate_type`; without it the builder warns, because you can still pick the plate in Studio. The validator reports rule R39.
+- **Bed temperature 0 on the selected plate** is an error. Studio refuses to slice it (`Print::validate`: "Plate %d: %s does not support filament %s"). The builder stops with a message when the job sets `plate_type`; without it the builder picks a plate that every used filament accepts, or warns when there is none. The validator reports rule R39.
 - **Bed temperature outside a range:** no filament preset has a bed range, so there is no rule.
 - **Enclosure needed on an open printer:** Studio's own warning reads the connected printer's chamber and door. The preset-side check is the chamber temperature rule above.
 
@@ -747,7 +747,7 @@ The summary file `<output name>.summary.md` names the source file and lists ever
 
 ## Summary file
 
-Every build writes `<output name>.summary.md` next to the 3MF: plain Markdown with printer, process, plate type, Studio version, the filament slots (preset, color, nozzle and bed temperature, overrides), the objects and parts (filament, type, overrides), the layer G-code and the warnings (including lint warnings). With `--slice-check` it adds Studio's print time and grams per plate. File names only, no paths. `--no-summary` on the command line turns it off.
+Every build writes `<output name>.summary.md` next to the 3MF: plain Markdown with printer, process, plate (with "(default)" when the job names none), Studio version, the filament slots (preset, color, nozzle and bed temperature, overrides), the objects and parts (filament, type, overrides), the layer G-code and the warnings (including lint warnings). With `--slice-check` it adds Studio's print time and grams per plate. File names only, no paths. `--no-summary` on the command line turns it off.
 
 ## Minimal job
 

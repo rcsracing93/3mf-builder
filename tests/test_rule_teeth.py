@@ -285,8 +285,8 @@ c_("R37 part 0.5 mm into the tower", "R37", GOODT, {M3: sub(r'(<item [^>]*transf
 _w0 = wipetower.estimate_size(_c, 1, 20.0)[0]                  # the plate prints with one filament; Studio sizes the tower for that
 c_("R41 a part at Y 7.6 on the P1S (nozzle load line)", "R41", GOOD, {M3: sub(r'(<item [^>]*transform="1 0 0 0 1 0 0 0 1 [^ ]+ )[^ ]+ ', r"\g<1>17.6 ")})
 c_("R37 saved tower 2 mm off the bed", "R37", GOODT, {PS: setk("wipe_tower_x", ["%.3f" % (256 + 2 - _w0)])}, level="warning")
-# R39 bed temperature 0 for the plate type of the file (Cool Plate in GOOD), on a used filament
-c_("R39 bed temperature 0 on the selected plate", "R39", GOOD, {PS: setk("cool_plate_temp", ["0", "0", "0", "0"])})
+# R39 bed temperature 0 for the plate type of the file (Textured PEI in GOOD), on a used filament
+c_("R39 bed temperature 0 on the selected plate", "R39", GOOD, {PS: setk("textured_plate_temp", ["0", "0", "0", "0"])})
 
 # R40 height ranges (Metadata/layer_config_ranges.xml)
 _RG = "Metadata/layer_config_ranges.xml"

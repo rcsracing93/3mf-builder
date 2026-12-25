@@ -39,7 +39,7 @@ try:
             check("%s: slot %d preset and color as built" % (name, i + 1),
                   cfg["filament_settings_id"][i] in txt and cfg["filament_colour"][i] in txt)
         check(name + ": printer, process, Studio version", job.printer in txt and job.process in txt and summary._studio_text(job.studio) in txt)
-        check(name + ": plate type", (cfg.get("curr_bed_type") or "default") in txt)
+        check(name + ": plate type", "\n- Plate: " + cfg["curr_bed_type"].replace(" Plate", "") in txt)
         keys = set(job.settings)
         for f in job.filaments: keys |= set(f["settings"])
         for o in job.objects:
