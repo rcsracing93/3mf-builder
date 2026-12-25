@@ -626,7 +626,7 @@ def check_wipe_tower(pkg, rep, cfg):
             n_print[k] = n_print.get(k, 0) + 1
             outlines.setdefault(k, []).append(it["outline"])
             meta = msobj.get(it["wid"], {}).get("meta", {})
-            brims.setdefault(k, []).append(purgeline.solid_brim(lambda key, meta=meta: meta[key] if key in meta else cfg.get(key))[0])
+            brims.setdefault(k, []).append(purgeline.solid_brim(lambda key, meta=meta: meta[key] if key in meta else cfg.get(key)))
     for (wid, idx), k in plate_map.items():
         o, w = msobj.get(wid), wrappers.get(wid)
         if o is None:
@@ -662,8 +662,7 @@ def check_wipe_tower(pkg, rep, cfg):
                      "already printed (extruder_clearance_max_radius), so it can hit it, and Studio may refuse to slice" % (near[0], need))
         meet = purgeline.brims_meet([(b, m, o) for (b, _z), m, o in zip(items, brims[k], outlines[k])])
         if meet:
-            rep.warn("R23", "plate %d" % k, "the brims of two parts run into each other: the parts are %.1f mm apart, and with the brim they need %.1f mm. Studio makes "
-                     "one brim of them, so the parts have to be cut apart after the print" % meet[:2])
+            rep.warn("R23", "plate %d" % k, purgeline.meet_text(meet, "two parts", *[(w, brims[k][i]) for w, i in zip(("one part", "another part"), meet[2:])])[0])
         if not wipetower.has_wipe_tower(cfg, used):
             continue
         if by_object:
@@ -693,7 +692,7 @@ def check_wipe_tower(pkg, rep, cfg):
                     b[0], b[2], b[1], b[3], "saved, after Studio moves it inside the plate" if src == "file" else "Studio default", bx0, bx1, by0, by1, len(used)))
                 break
         else:
-            for (b, _z), m in zip(items, brims[k]):
+            for (b, _z), (m, _label) in zip(items, brims[k]):
                 if wipetower.hits(purgeline.grown(b, m - 0.05), wide):      # the builder may put a part against it
                     alone = wipetower.hits(purgeline.grown(b, -0.05), wide)
                     rep.warn("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f)%s is in the space the prime tower needs with its brim%s "

@@ -29,6 +29,7 @@ names the line that was not read (1.5.3; 1.5.2 dropped every box): the builder a
 A start G-code without any anchor gives no box and no error. In a calibration block every X and Y of a G0/G1 move counts, travel
 moves too.
 """
+import functools
 import math
 import re
 
@@ -449,20 +450,39 @@ def solid_brim(get):
 
 
 def brims_meet(parts):
-    """parts: [(box, brim mm, function that gives the outline)] of one plate. (mm apart, mm needed, i, j) for the two parts whose brims run into
+    """parts: [(box, solid_brim(), function that gives the outline)] of one plate. (mm apart, mm needed, i, j) for the two parts whose brims run into
     each other the most, or None."""
     near = []
-    for i, (a, ma, _o) in enumerate(parts):
-        for j, (b, mb, _p) in enumerate(parts[i + 1:], i + 1):
+    for i, (a, (ma, _l), _o) in enumerate(parts):
+        for j, (b, (mb, _m), _p) in enumerate(parts[i + 1:], i + 1):
             d = math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
-            if ma + mb > 0 and d < ma + mb - 0.1:
-                near.append((d - ma - mb, ma + mb, i, j))
-    # shortcut: only the 10 nearest pairs of boxes are measured by their outlines; upgrade when a full plate of round parts passes wrongly
-    for _short, need, i, j in sorted(near)[:10]:
-        d = wipetower.apart(parts[i][2](), parts[j][2]())
-        if d < need - 0.1:
-            return max(d, 0.0), need, i, j
-    return None
+            if ma + mb > 0 and d < ma + mb - MEET_SLACK:
+                near.append((round(d - ma - mb, 3), ma + mb, i, j))
+    best, outline = None, functools.lru_cache(maxsize=None)(lambda i: parts[i][2]())
+    for short, need, i, j in sorted(near):
+        if best and short >= best[0] - best[1]:
+            break                                           # outlines are never nearer than their boxes: no later pair can be worse
+        d = max(wipetower.apart(outline(i), outline(j)), 0.0)
+        if d < need - MEET_SLACK and (best is None or d - need < best[0] - best[1]):
+            best = d, need, i, j
+    return best
+
+
+MEET_SLACK = 0.2                                            # mm: hull() rounds an outline to 0.1 mm, and the builder and the validator round it round another point
+
+
+def meet_text(hit, who, a, b):
+    """The warning for a pair of brims_meet(). who: both parts in words; a, b: (one part in words, its solid_brim())."""
+    raft = [bool(label) and "raft" in label for _n, (_mm, label) in (a, b)]
+    if not a[1][0] or not b[1][0]:                          # one of the two has no brim: Studio cuts the other's brim before it (Brim.cpp)
+        (name, _m), (other, _n), r = (a, b, raft[0]) if a[1][0] else (b, a, raft[1])
+        text = "the %s of %s reaches %s" % ("raft" if r else "brim", name, other)
+        then = "They can print over each other or stick together" if r else "Studio cuts the brim off there, so it holds less, and it can stick to the other part"
+    else:
+        text = "the %s of %s can run into each other" % ("rafts" if all(raft) else "brim and the raft" if any(raft) else "brims", who)
+        then = "They can print over each other or stick together" if any(raft) else "Studio then makes one brim of them, so you have to cut the parts apart after the print"
+    keys = [k for k, on in (("brim_width", any(mm and not r for (_n, (mm, _l)), r in zip((a, b), raft))), ("raft_first_layer_expansion", any(raft))) if on]
+    return "%s: the parts are %.1f mm apart and need %.1f mm. %s" % (text, hit[0], hit[1], then), " or ".join(keys)
 
 
 def grown(box, m):

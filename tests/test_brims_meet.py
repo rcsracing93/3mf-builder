@@ -2,7 +2,7 @@
 """Brims of parts next to each other: Studio 2.9.2 cuts a brim where it meets another one (Brim.cpp), so the parts come off the plate as one piece.
 The builder leaves room for the brims when there is room, else it warns with the distance; never an error (2.2.0).
 Run: python3 -I tests/stub_run.py tests/test_brims_meet.py"""
-import os, re, struct, sys, tempfile, zipfile
+import math, os, re, struct, sys, tempfile, zipfile
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 sys.path.insert(0, os.path.join(H, "..", "scripts"))
@@ -37,13 +37,17 @@ def obj(name, size=(40, 40, 10), more="", f=1):
     return "[[object]]\nname = '%s'\n%s\n[[object.part]]\nmesh = '%s'\nfilament = %d\n" % (name, more, box(*size), f)
 
 
-def run(sets, body, fil=1):
+P1S = ("Bambu Lab P1S 0.4 nozzle", "0.20mm Standard @BBL X1C", "Bambu PLA Basic @BBL P1S 0.4 nozzle")
+H2D = ("Bambu Lab H2D 0.4 nozzle", "0.20mm Standard @BBL H2D", "Bambu PLA Basic @BBL H2D")
+
+
+def run(sets, body, fil=1, on=P1S):
     """(path or None, the warnings or reasons, [(x, y)] of the instances)."""
     count[0] += 1
     p = os.path.join(tmp, "j%d.toml" % count[0])
     with open(p, "w", encoding="utf-8") as f:
-        f.write('studio = "2.9.2"\nprinter = "Bambu Lab P1S 0.4 nozzle"\nprocess = "0.20mm Standard @BBL X1C"\n[settings]\n%s\n' % sets + "".join(
-            '[[filament]]\npreset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"\ncolor = "%s"\n' % c for c in ("#111111", "#FFFFFF")[:fil]) + body)
+        f.write('studio = "2.9.2"\nprinter = "%s"\nprocess = "%s"\n[settings]\n%s\n' % (*on[:2], sets) + "".join(
+            '[[filament]]\npreset = "%s"\ncolor = "%s"\n' % (on[2], c) for c in ("#111111", "#FFFFFF")[:fil]) + body)
     try:
         s = package.build(load_job(p))
     except JobError as e:
@@ -94,6 +98,29 @@ p, w, at = run(BRIM, obj("A", more=AT % (80, 100)) + obj("B", more=AT % (130.2, 
 check("positions 10.2 mm apart: no warning", p and "run into" not in w and not found(p, "R23", "brim"), w)
 p, w, at = run(BRIM, obj("A", more=AT % (80, 100)) + obj("B", more=AT % (128, 148)))
 check("corner to corner 11.3 mm: no warning", p and "run into" not in w, w)
+
+# ---- review of W10
+def ring(r, h=10, n=48):
+    p = os.path.join(tmp, "r%g.stl" % r)
+    c = [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    t = [f for a, b in zip(c, c[1:] + c[:1]) for f in (((0, 0, 0), (*b, 0), (*a, 0)), ((0, 0, h), (*a, h), (*b, h)), ((*a, 0), (*b, 0), (*b, h)), ((*a, 0), (*b, h), (*a, h)))]
+    with open(p, "wb") as f:
+        f.write(b" " * 80 + struct.pack("<I", len(t)) + b"".join(struct.pack("<12fH", 0, 0, 0, *[v for pt in x for v in pt], 0) for x in t))
+    return p
+
+
+p, w, at = run(BRIM.replace("= 5", "= 8"), obj("A", more="copies = 6"), on=H2D)
+check("H2D, a row of 6 with 8 mm brims: not wider than one nozzle reaches", p and "reach all of that" not in w and max(x for x, _y in at) - min(x for x, _y in at) < 260, (at, w))
+round_ = "".join("[[object]]\nname = 'R%d'\nposition = [%s, %s]\n[[object.part]]\nmesh = '%s'\nfilament = 1\n" % (i, 40 + 20.5 * (i % 6), 110 + 20.5 * (i // 6), ring(10))
+                 for i in range(36) if (i % 6 + i // 6) % 2 == 0)
+p, w, at = run(BRIM.replace("= 5", "= 3"), round_ + obj("X", (20, 20, 10), AT % (60, 60)) + obj("Y", (20, 20, 10), AT % (85, 60)))
+check("18 round parts near each other do not hide two boxes that are too near", p and "(X)" in w and "(Y)" in w and "5.0 mm apart" in w, w)
+check("... the validator names the same distance", p and any("5.0 mm apart" in m for m in found(p, "R23", "brim")), p and found(p, "R23", ""))
+own = "settings = { brim_type = \"outer_only\", brim_width = 5, brim_object_gap = 0.1 }\n"
+p, w, at = run('brim_type = "no_brim"', obj("A", more=own + AT % (80, 100)) + obj("B", more=AT % (123, 100)))
+check("only one part has a brim: the text says that it reaches the other", p and "the brim of [[object]] #1 (A) reaches [[object]] #2 (B)" in w and "run into" not in w, w)
+p, w, at = run("raft_layers = 2\nraft_first_layer_expansion = 6", obj("A", more=AT % (80, 100)) + obj("B", more=AT % (126, 100)))
+check("two rafts: no word about a brim", p and "the rafts of" in w and "smaller raft_first_layer_expansion" in w and "brim" not in w, w)
 
 # ---- the validator counts a part's own brim at the prime tower, as the builder does
 p, w, at = run('prime_tower_brim_width = 3\n' + BRIM, obj("A", more=AT % (175, 195)) + obj("B", more=AT % (60, 100), f=2), 2)

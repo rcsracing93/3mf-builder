@@ -14,8 +14,8 @@
   fewer slots than the job has, the tower can stand in another place and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
 - An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
 
-- Objects without a `position` stand further apart when they have a brim (`outer_only`, `outer_and_inner`) and the plate has room: 10.2 mm for two brims of
-  5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how far to move them; it never stops a build. The validator has the
+- On a plate where no object has a `position`, objects with a brim (`outer_only`, `outer_and_inner`) stand further apart when there is room: 10.2 mm for two
+  brims of 5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how far to move them; it never stops a build. The validator has the
   same warning, and counts a part's own brim at the prime tower.
 
 ### Added

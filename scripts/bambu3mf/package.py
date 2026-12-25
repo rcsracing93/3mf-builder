@@ -345,7 +345,8 @@ def set_margins(job, objs, mcfg):
 
         ob.grow, ob.grow_label = purgeline.margin(get, skirt=purgeline.object_skirt(get, process_get), process_get=process_get)
         ob.auto = purgeline.auto_width(get)
-        ob.brim = purgeline.solid_brim(get)[0]
+        ob.solid = purgeline.solid_brim(get)
+        ob.brim = ob.solid[0]
         if plate_skirt[0] > 0:
             combined[ob.src["plate"]] = plate_skirt
     return combined
@@ -488,6 +489,11 @@ def _box(ob, x, y, m=0.0):
     return purgeline.grown((x - ob.w / 2.0, y - ob.d / 2.0, x + ob.w / 2.0, y + ob.d / 2.0), m)
 
 
+def _over(ob, bed):
+    """mm that an object with its brim, skirt or raft goes over the edge of the bed (below 0: inside)."""
+    return max(wipetower.beyond(bed, _box(ob, x, y, getattr(ob, "grow", 0.0))) for x, y in ob.inst)
+
+
 def _fits(moved, others, keep, cfg, bed, lines, skirt, auto=True, free=True):
     """True when each (object, x, y) of moved is on the bed, off the corner the printer keeps free, and with its brim clear of the boxes
     in keep, the start G-code's lines and the others. auto: a brim that Studio may add (auto_brim) must be clear of the lines too.
@@ -550,14 +556,13 @@ def brim_warnings(objs, nplates):
     out = []
     for k in range(1, nplates + 1):
         on = [(ob, x, y) for ob in objs if ob.src["plate"] == k for x, y in ob.inst]
-        hit = purgeline.brims_meet([(_box(ob, x, y), ob.brim, lambda ob=ob, x=x, y=y: [(px + x, py + y) for px, py in _outline(ob)]) for ob, x, y in on])
+        hit = purgeline.brims_meet([(_box(ob, x, y), ob.solid, lambda ob=ob, x=x, y=y: [(px + x, py + y) for px, py in _outline(ob)]) for ob, x, y in on])
         if hit:
             d, need, i, j = hit
             a, b = on[i][0], on[j][0]
-            what = "two copies of [[object]] #%d (%s)" % (a.index, a.name) if a is b else "[[object]] #%d (%s) and #%d (%s)" % (a.index, a.name, b.index, b.name)
-            out.append("plate %d: the brims of %s run into each other: the parts are %.1f mm apart, and with the brim they need %.1f mm. Studio makes one brim of them, so "
-                       "you have to cut the parts apart after the print. Put them %.1f mm further apart with position = [x, y], put fewer parts on the plate, "
-                       "or set a smaller brim_width." % (k, what, d, need, need - d))
+            who = "two copies of [[object]] #%d (%s)" % (a.index, a.name) if a is b else "[[object]] #%d (%s) and #%d (%s)" % (a.index, a.name, b.index, b.name)
+            text, keys = purgeline.meet_text(hit, who, *[("[[object]] #%d (%s)" % (o.index, o.name), o.solid) for o in (a, b)])
+            out.append("plate %d: %s. Put them %.1f mm further apart with position = [x, y], put fewer parts on the plate, or set a smaller %s." % (k, text, need - d, keys))
     return out
 
 
@@ -615,7 +620,7 @@ def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, war
                     if _fits([(ob, nx, ny)], placed[:i] + placed[i + 1:], [r], cfg, bed, lines, (combined or {}).get(k, (0.0, None))[0]):
                         fix = "Move it %.1f mm to the %s: position = [%.2f, %.2f]" % (abs(dx) + abs(dy), to, nx, ny)
                         break
-            # shortcut: the validator does not count the part's own brim here (R37), so it can be silent; upgrade when a user meets it
+            # shortcut: the validator counts a brim or raft here (R37), no skirt and no brim_ears, so it can be silent; upgrade when a user meets it
             warns.append("R37 plate %d: [[object]] #%d (%s)%s is in the brim of the prime tower (x %.0f..%.0f, y %.0f..%.0f with the brim); "
                          "the first layers would print over each other. %s." % (
                              k, ob.index, ob.name, "" if wipetower.hits(_box(ob, x, y), r) else " with its own brim", r[0], r[2], r[1], r[3], fix))
@@ -983,8 +988,10 @@ def build(job, out_path=None):
     for k, (used, _grows, own) in towers.items():           # build_config() does not know the plates' filaments: it sized for all slots
         for key, v in zip(("wipe_tower_x", "wipe_tower_y"), wipetower.position(own, used, plate_heights[k], bed)):
             cfg[key][k - 1] = "%g" % v
-    tight = clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined) & notes["roomy"]
-    if tight:                                               # the room for the brims leaves no place beside the prime tower: the small gap again
+    stuck = clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
+    tight = {k for k in notes["roomy"] for on in [[ob for ob in objs if ob.src["plate"] == k]]
+             if k in stuck or out_of_reach(on, cfg) or any(_over(ob, bed) > 1e-6 for ob in on)}
+    if tight:       # the room for the brims leaves no place beside the prime tower, or none that one nozzle reaches, or puts a brim over the edge: the small gap again
         notes = place(tight)[0]
         clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
     undone = {}
@@ -1002,7 +1009,7 @@ def build(job, out_path=None):
     each = res.vp if len(cfgmod.nozzle_types(cfg)) > 1 else 1   # entries of a per-nozzle setting on an object
     corner = purgeline.excluded(cfg)
     for ob in objs:
-        over = max(max(bed[0] - b[0], bed[1] - b[1], b[2] - bed[2], b[3] - bed[3]) for x, y in ob.inst for b in [_box(ob, x, y, getattr(ob, "grow", 0.0))])
+        over = _over(ob, bed)
         if over > 1e-6:                                     # the part itself is inside (layout), so this is its brim, skirt or raft
             warns.append("plate %d: [[object]] #%d (%s): %s goes %.1f mm over the edge of the printable area; Studio may refuse to slice it. Make it "
                          "smaller, or move the part away from the edge." % (ob.src["plate"], ob.index, ob.name, ob.grow_label, over))
