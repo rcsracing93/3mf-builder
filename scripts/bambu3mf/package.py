@@ -1000,8 +1000,16 @@ def build(job, out_path=None):
     tight = {k for k in notes["roomy"] for on in [[ob for ob in objs if ob.src["plate"] == k]]
              if k in stuck or out_of_reach(on, cfg) or any(_over(ob, bed) > 1e-6 for ob in on)}
     if tight:       # the room for the brims leaves no place beside the prime tower, or none that one nozzle reaches, or puts a brim over the edge: the small gap again
+        def faults(k, stuck):
+            on = [ob for ob in objs if ob.src["plate"] == k]
+            return k in stuck, bool(out_of_reach(on, cfg)), any(_over(ob, bed) > 1e-6 for ob in on)
+        wide = {k: faults(k, stuck) for k in tight}
         notes = place(tight)[0]
-        clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
+        again = clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
+        keep = {k for k in tight - stuck if faults(k, again) >= wide[k]}
+        if keep:                                            # the small gap does not help there: keep the room for the brims
+            notes = place(tight - keep)[0]
+            clear_tower(objs, cfg, plate_heights, bed, towers, lines, combined)
     undone = {}
     if notes["shifted"]:
         # a group that layout moved behind the load line must not land on the prime tower (the tower needs cfg, so it is checked here)

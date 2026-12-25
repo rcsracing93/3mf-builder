@@ -10,7 +10,7 @@ from .job import JobError, PLATE_KEY, UNDER_SETTINGS, _Check, _closest, _no_cont
 
 TOP_KEYS = {"patch", "output", "process", "plate_type", "reset_to_preset", "keep_changes", "settings", "filament",
             "object", "plate", "layer_gcode", "temperature_tower"}
-NOT_IN_PATCH = {"studio": "the Studio version comes from the file", "title": "the title is kept as it is in the file",
+NOT_IN_PATCH = {"recipe": "write the settings of the recipe yourself under [settings]; references/job-format.md lists them", "studio": "the Studio version comes from the file", "title": "the title is kept as it is in the file",
                 "purge": "the purge volumes follow Studio's own rule for the slots that change", "allow_large": "no mesh is read",
                 "printer": "the file keeps its printer. To change it, open the project in Bambu Studio, pick the printer there and save"}
 FILAMENT_KEYS = {"slot", "preset", "color", "settings", "keep_changes", "remove"}

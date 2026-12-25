@@ -111,6 +111,8 @@ def ring(r, h=10, n=48):
 
 p, w, at = run(BRIM.replace("= 5", "= 8"), obj("A", more="copies = 6"), on=H2D)
 check("H2D, a row of 6 with 8 mm brims: not wider than one nozzle reaches", p and "reach all of that" not in w and max(x for x, _y in at) - min(x for x, _y in at) < 260, (at, w))
+p, w, at = run(BRIM, obj("A", (42, 40, 10), "copies = 7"), on=H2D)
+check("... 7 copies that no nozzle reaches with either gap: the room for the brims stays", p and "run into" not in w and abs(at[1][0] - at[0][0] - 52.2) < 0.01, (at, w))
 round_ = "".join("[[object]]\nname = 'R%d'\nposition = [%s, %s]\n[[object.part]]\nmesh = '%s'\nfilament = 1\n" % (i, 40 + 20.5 * (i % 6), 110 + 20.5 * (i // 6), ring(10))
                  for i in range(36) if (i % 6 + i // 6) % 2 == 0)
 p, w, at = run(BRIM.replace("= 5", "= 3"), round_ + obj("X", (20, 20, 10), AT % (60, 60)) + obj("Y", (20, 20, 10), AT % (85, 60)))
