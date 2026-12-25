@@ -14,6 +14,10 @@
   fewer slots than the job has, the tower can stand in another place and a part can stand nearer to it. Fewer jobs stop with "overlaps the prime tower".
 - An object's own `layer_height` counts for the size of the tower too: thin layers make it larger, so a part that stands on that larger tower is refused.
 
+- Objects without a `position` stand further apart when they have a brim (`outer_only`, `outer_and_inner`) and the plate has room: 10.2 mm for two brims of
+  5 mm, not 5 mm. Without room, or with positions that are too near, a warning says how far to move them; it never stops a build. The validator has the
+  same warning, and counts a part's own brim at the prime tower.
+
 ### Added
 - Bambu Studio 2.9.2.65 is a supported build: its settings and Bambu presets are the same as those of 2.9.2.62. No version warning, also with `strict_version`.
 - A height range can set the infill and surface patterns, `ironing_type`, `fuzzy_skin` and the other choices that a part can have.
@@ -22,13 +26,13 @@
   with more than one object (Studio runs none there); a 3MF mesh with a beam lattice (the struts are not read).
 
 ### Fixed
-- Printers with two nozzles: the file has purge volumes for both nozzles (only the first had them), and a setting such as `outer_wall_speed` on an
-  object, part or height range counts for both. If you made a multi-color file for an H2C, H2D or X2D with an older builder, build it again: the
-  validator names such a file.
-- 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (about half were refused).
+- Printers with two nozzles: the file has purge volumes for both nozzles (it had them for one only, so Studio read wrong amounts), and a setting such as
+  `outer_wall_speed` on an object, part or height range counts for both. If you made a file for an H2C, H2D or X2D with an older builder, and it has more than
+  one color or such a setting, build it again. The validator names a file with the wrong purge volumes, not one with such a setting.
+- 0.8 mm nozzles of the P2S, H2S, H2C, H2D and X2D: the filament presets that also list another kind of nozzle are accepted (more than half were refused).
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
-- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line. A pause above the top layer of an object with a raft
-  is refused; Studio skipped it without a word.
+- An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line. A pause clearly above the top layer of an object with a
+  raft is refused; Studio skipped it without a word.
 - Clear messages: of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
 - `--help` of `validate_bambu_3mf.py` and `sanitize_3mf.py` ends with exit code 0. A name with three backticks no longer cuts off the block in the summary.
 

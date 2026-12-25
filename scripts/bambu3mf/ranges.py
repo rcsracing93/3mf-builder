@@ -170,18 +170,22 @@ BY_OBJECT = ("the plate prints by object and holds more than one object, so Stud
 
 def raft_room(metas, cfg, first, lh):
     """mm that a raft lifts the parts of a plate, at most (Studio 2.9.2, Slicing.cpp): the first layer, each further raft layer at 0.75 x the nozzle or
-    the layer height, and the gap, which can be rounded up to whole layers. metas: the own settings of the objects."""
+    the layer height, and the gap, which can be rounded up to whole layers; and the half layer that the last layer can end above the part. metas: the own
+    settings of the objects."""
+    # shortcut: a raft of another nozzle size (multi_nozzle_diameter_mode) can have a thicker first layer; upgrade when a user meets it
     def num(v, d):
         try:
-            return float((v[0] if v else d) if isinstance(v, list) else v)
+            v = float((v[0] if v else d) if isinstance(v, list) else v)
         except (TypeError, ValueError):
             return d
+        return v if math.isfinite(v) else d
     nozzle = max([num(x, 0.4) for x in cfg.get("nozzle_diameter") or []] or [0.4])
     room = 0.0
     for m in metas:
         layers, h, gap = (num(m.get(k, cfg.get(k)), d) for k, d in (("raft_layers", 0.0), ("layer_height", lh), ("raft_contact_distance", 0.0)))
         if layers > 0:
-            room = max(room, first + (layers - 1) * max(h, 0.75 * nozzle) + max(gap, math.floor(gap / h + 0.5001) * h if h > 0 else 0.0))
+            thick = max(h, 0.75 * nozzle)
+            room = max(room, first + (layers - 0.5) * thick + max(gap, math.floor(gap / h + 0.5001) * h if h > 1e-3 else 0.0))
     return room
 
 

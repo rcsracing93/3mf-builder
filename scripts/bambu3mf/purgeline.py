@@ -29,9 +29,12 @@ names the line that was not read (1.5.3; 1.5.2 dropped every box): the builder a
 A start G-code without any anchor gives no box and no error. In a calibration block every X and Y of a G0/G1 move counts, travel
 moves too.
 """
+import math
 import re
 
-N = r"(\d+(?:\.\d+)?)"
+from . import wipetower
+
+N =r"(\d+(?:\.\d+)?)"
 # the comment after F18000 may be edited or missing, and the "G0 E.. F300" line may be missing (the 1.5.1 forms, NOTE-P6 item 2);
 # (?!\.) keeps the final purge line's "F18000.0" out
 _LOAD = re.compile(r"\nG1 X18\.0 Y" + N + r" Z0\.8 F18000(?!\.)[^\n]*\n")
@@ -437,6 +440,29 @@ def margin(get, skirt=True, process_get=None):
         bm, bl = raft_margin(get)
     labels = [x for x in (bl, sl) if x]
     return bm + sm, " and ".join(labels) if labels else None
+
+
+def solid_brim(get):
+    """(mm, label): the brim, or the first layer of a raft, that is printed for certain round one object; no skirt. auto_brim counts 0 (Studio
+    decides, often for none), and brim_ears too: it needs ear points, which the builder does not write."""
+    return (0.0, None) if _word(get("brim_type")) == "brim_ears" and not _raft(get) else margin(get, skirt=False)
+
+
+def brims_meet(parts):
+    """parts: [(box, brim mm, function that gives the outline)] of one plate. (mm apart, mm needed, i, j) for the two parts whose brims run into
+    each other the most, or None."""
+    near = []
+    for i, (a, ma, _o) in enumerate(parts):
+        for j, (b, mb, _p) in enumerate(parts[i + 1:], i + 1):
+            d = math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
+            if ma + mb > 0 and d < ma + mb - 0.1:
+                near.append((d - ma - mb, ma + mb, i, j))
+    # shortcut: only the 10 nearest pairs of boxes are measured by their outlines; upgrade when a full plate of round parts passes wrongly
+    for _short, need, i, j in sorted(near)[:10]:
+        d = wipetower.apart(parts[i][2](), parts[j][2]())
+        if d < need - 0.1:
+            return max(d, 0.0), need, i, j
+    return None
 
 
 def grown(box, m):

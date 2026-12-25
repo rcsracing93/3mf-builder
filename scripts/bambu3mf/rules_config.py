@@ -445,7 +445,7 @@ def check(cfg, rep, ps, nplates):
     if multi:
         for k, need in (("flush_volumes_matrix", nozzles * n * n), ("flush_multiplier", nozzles)):
             if n > 1 and k in cfg and len(cfg[k]) != need:
-                rep.warn("R14", where, "%s has %d entries, needs %d (each of the %d nozzles has its own). The purge amounts of the other nozzle can be wrong: "
+                rep.warn("R14", where, "%s has %d entries, needs %d (each of the %d nozzles has its own). The purge amounts can be wrong: "
                          "build the file again, or let Studio calculate the flushing volumes again" % (k, len(cfg[k]), need, nozzles))
     elif len(m) != nozzles * n * n:
         rep.err("R14", where, "flush_volumes_matrix has %d entries, needs nozzles x n x n = %d" % (len(m), nozzles * n * n))

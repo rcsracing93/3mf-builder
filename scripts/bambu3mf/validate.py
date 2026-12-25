@@ -613,7 +613,7 @@ def check_wipe_tower(pkg, rep, cfg):
     sx = (bed[2] - bed[0]) * (1 + LOGICAL_PLATE_GAP)
     sy = (bed[3] - bed[1]) * (1 + LOGICAL_PLATE_GAP)
     by_plate, objs_on, n_print = {}, {}, {}                  # objs_on: every object; R39, R42 and R43 look at the printed ones only
-    outlines, printed, hidden = {}, {}, {(it["wid"], it["idx"]) for it in insts if not it["printable"]}
+    brims, outlines, printed, hidden = {}, {}, {}, {(it["wid"], it["idx"]) for it in insts if not it["printable"]}
     plate_seq = plate_print_sequences(pkg)
     own_type = {str(p["meta"].get("plater_id")): p["meta"].get("bed_type") for p in (ms or {}).get("plates", [])}
     corner = purgeline.excluded(cfg)
@@ -625,6 +625,8 @@ def check_wipe_tower(pkg, rep, cfg):
             by_plate.setdefault(k, []).append(((x0 - ox, y0 - oy, x1 - ox, y1 - oy), z1))
             n_print[k] = n_print.get(k, 0) + 1
             outlines.setdefault(k, []).append(it["outline"])
+            meta = msobj.get(it["wid"], {}).get("meta", {})
+            brims.setdefault(k, []).append(purgeline.solid_brim(lambda key, meta=meta: meta[key] if key in meta else cfg.get(key))[0])
     for (wid, idx), k in plate_map.items():
         o, w = msobj.get(wid), wrappers.get(wid)
         if o is None:
@@ -658,6 +660,10 @@ def check_wipe_tower(pkg, rep, cfg):
         if near:
             rep.warn("R23", "plate %d" % k, "the plate prints by object, and two parts are %.1f mm apart. The print head needs %g mm round a part that is "
                      "already printed (extruder_clearance_max_radius), so it can hit it, and Studio may refuse to slice" % (near[0], need))
+        meet = purgeline.brims_meet([(b, m, o) for (b, _z), m, o in zip(items, brims[k], outlines[k])])
+        if meet:
+            rep.warn("R23", "plate %d" % k, "the brims of two parts run into each other: the parts are %.1f mm apart, and with the brim they need %.1f mm. Studio makes "
+                     "one brim of them, so the parts have to be cut apart after the print" % meet[:2])
         if not wipetower.has_wipe_tower(cfg, used):
             continue
         if by_object:
@@ -687,11 +693,12 @@ def check_wipe_tower(pkg, rep, cfg):
                     b[0], b[2], b[1], b[3], "saved, after Studio moves it inside the plate" if src == "file" else "Studio default", bx0, bx1, by0, by1, len(used)))
                 break
         else:
-            for (b, _z) in items:
-                if wipetower.hits((b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05), wide):      # the builder may put a part against it
-                    rep.warn("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f) is in the space the prime tower needs with its brim%s "
+            for (b, _z), m in zip(items, brims[k]):
+                if wipetower.hits(purgeline.grown(b, m - 0.05), wide):      # the builder may put a part against it
+                    alone = wipetower.hits(purgeline.grown(b, -0.05), wide)
+                    rep.warn("R37", "plate %d" % k, "a part (x %.0f..%.0f, y %.0f..%.0f)%s is in the space the prime tower needs with its brim%s "
                              "(x %.0f..%.0f, y %.0f..%.0f); the first layers can print over each other. Move the part a few mm away from the tower" % (
-                                 b[0], b[2], b[1], b[3], " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
+                                 b[0], b[2], b[1], b[3], "" if alone else " with its own brim", " and with supports" if support else "", wide[0], wide[2], wide[1], wide[3]))
                     break
         out = wipetower.beyond(bed, wipetower.reach(cfg, (bx0, by0, bx0 + w0, by0 + d0), max_h))
         if out > 1e-6:

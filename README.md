@@ -247,7 +247,7 @@ for colors, purge cost, the prime tower and the pause.
 - Meshes: warning above 2 million triangles, strong warning above 5 million, stop above 10 million in total unless the job sets `allow_large = true`.
 - STEP is not read. Export STL, OBJ or 3MF.
 - Printers with more than one nozzle (H2C, H2D, X2D) build and validate, with fewer real-slicer tests than single-nozzle printers. Studio chooses the
-  nozzle for each filament when it slices. The builder warns when one filament prints wider than any single nozzle reaches.
+  nozzle for each filament when it slices. The builder warns when the parts of one filament reach wider than any single nozzle (it does not count supports, painted colors or `wall_filament` and the like).
 - Multi-color jobs: the builder keeps the prime tower and its brim (3 mm in many presets; up to 8 mm on a tall print where the preset says automatic) free, and 3.5 mm more with supports, as measured on the P1S.
   Studio 2.9.1 can make that tower 4 mm larger still when the supports use a second filament: leave more room there, or use Studio 2.9.2.
 - Not supported yet:
@@ -262,7 +262,8 @@ for colors, purge cost, the prime tower and the pause.
     where nothing was changed from the presets before (Studio then saves no list of changed settings).
 
   For those, open the project, save it and patch the copy.
-- Objects are placed in a grid or at the `position` you give. There is no nesting.
+- Objects are placed in a grid or at the `position` you give. There is no nesting. A brim that Studio adds by itself (`auto_brim`, the preset value) is not counted
+  between two objects: look at the first layer in the preview.
 
 ## Privacy
 

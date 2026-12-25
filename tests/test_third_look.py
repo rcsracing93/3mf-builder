@@ -106,6 +106,12 @@ check("... without a raft that brim is refused, as before", p is None and "R41" 
 RAFT3 = obj("settings = { raft_layers = 3 }")
 base, w = run(head() + RAFT3 + PAUSE % 20.8)
 check("a raft of 3 layers: a pause at 20.8 mm on a 20 mm part is reached", base is not None, w)
+# the last layer ends up to half a layer above the part (Slicing.cpp): 0.2 + 2 x 0.3 + 0.1 of raft and gap, then 73 layers of 0.28 mm on a 20.35 mm part
+p, w = run(head("layer_height = 0.28") + obj("settings = { raft_layers = 3 }", mesh=box(20, 20, 20.35)) + PAUSE % 21.34)
+check("... one at the last layer, a little above the part: builds", p is not None and "R32" not in found(p, "error"), w)
+for bad in ("nan", "inf"):
+    q = edit(base, "Metadata/project_settings.config", lambda t, bad=bad: re.sub(r'"raft_contact_distance": "[^"]*"', '"raft_contact_distance": "%s"' % bad, t))
+    check("... raft_contact_distance %s in a file: named, and the other checks go on" % bad, "malformed in a way" not in found(q), found(q, "error"))
 p, w = run(head() + RAFT3 + PAUSE % 23)
 check("... one at 23 mm is not: refused", p is None and "above the top" in w, w)
 if base:

@@ -105,5 +105,9 @@ s, why = job2(P1S, 'brim_type = "no_brim"', [("A", (20, 20, 20), (1,), (100, 100
 want = wipetower.position(dict(s.config, layer_height="0.08"), 2, 20.0, BED) if s else None
 check("... and the file has the tower where Studio puts that size", s and (float(s.config["wipe_tower_x"][0]), float(s.config["wipe_tower_y"][0])) == want and not r37(s), why or (want, s.config["wipe_tower_y"]))
 
+THICK = "layer_height = 0.28"
+s, why = job2(P1S, 'brim_type = "no_brim"\nlayer_height = 0.08', [("A", (20, 20, 20), (1,), (175, 205), THICK), ("B", (20, 20, 20), (2,), (60, 60), THICK)])
+check("objects with thicker layers than the project: Studio can place the tower with the project's layers, so a part there is refused", not s and "prime tower" in why, why or "built")
+
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)
