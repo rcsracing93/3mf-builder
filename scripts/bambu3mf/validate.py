@@ -754,7 +754,7 @@ def check_load_line(pkg, rep, cfg):
             band, where, what, advice = over
             done.add((k, it["wid"]))
             rep.warn("R41", "plate %d" % k, "a part (x %.1f..%.1f, y %.1f..%.1f) %s" % (box[0], box[2], box[1], box[3], purgeline.raft_message(
-                box, band, label, full + plate_skirt[0], name, where, what, advice)))
+                box, band, label, full + plate_skirt[0], name, where, what, advice, bed, lines)))
         if r and (k, it["wid"]) not in done:
             grow = full                                      # the message names the real edge of a raft
             band, where, what, advice = r
@@ -774,14 +774,14 @@ def check_load_line(pkg, rep, cfg):
                 if not purgeline.hits(purgeline.grown(union, plate_skirt[0]), band):
                     continue
                 most, key = purgeline.nearest(band, where)
-                _gb, fb, fg, flab, more = max(grownb, key=lambda t: key(purgeline.grown(t[0], t[4])))
+                _gb, fb, fg, flab, more = max(grownb, key=lambda t: key(t[0]))
                 tot = fg + more + plate_skirt[0]            # the message names the real edge of a raft
                 both = " and ".join(x for x in (flab, plate_skirt[1]) if x)
                 rep.err("R41", "plate %d" % k, "the skirt round all objects on the plate (x %.1f..%.1f, y %.1f..%.1f; the %s part is at "
                         "x %.1f..%.1f, y %.1f..%.1f) %s; the first layer is printed over that line. Move the %s part so %s" % (
                             union[0], union[2], union[1], union[3], most, fb[0], fb[2], fb[1], fb[3],
                             purgeline.message(fb, band, both, tot, name, where, what), most,
-                            purgeline.clear_at(band, where, purgeline.raft_room(band, where, fb, fg + plate_skirt[0], tot, bed))))
+                            purgeline.clear_at(band, where, purgeline.raft_room(band, where, fb, fg + plate_skirt[0], tot, bed, lines))))
                 break
 
 

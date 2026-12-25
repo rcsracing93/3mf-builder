@@ -504,9 +504,16 @@ def grown(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m) if m else tuple(box)
 
 
-def raft_room(b, where, box, hard, whole, bed):
-    """The mm that the advice for a raft on the line b uses: the whole raft when the part then still fits on the bed, else only what is an error."""
-    return whole if where == FRONT and bed and b[3] + whole + box[3] - box[1] <= bed[3] + EPS else hard
+def raft_room(b, where, box, hard, whole, bed, lines):
+    """The mm that the advice for a raft on the line b uses: the whole raft when it then has room between that line and the other side of the bed (or
+    the front line), else only what is an error."""
+    if not bed:
+        return hard
+    w, d = box[2] - box[0] + 2 * whole, box[3] - box[1] + 2 * whole
+    if where == FRONT:
+        return whole if b[3] + d <= bed[3] + EPS else hard
+    front = max([t[0][3] for t in lines if t[1] == FRONT] or [bed[1]])
+    return whole if all(front + d <= s[1] + EPS if _along_x(s) else bed[0] + w <= s[0] + EPS for s in (b if isinstance(b, list) else [b])) else hard
 
 
 def raft_reached(box, lines, grow, extra, bed):
@@ -515,15 +522,18 @@ def raft_reached(box, lines, grow, extra, bed):
     if not r or extra <= 0:
         return r
     b, where, what, advice = r
-    if raft_room(b, where, box, grow, grow + extra, bed) == grow:
+    if raft_room(b, where, box, grow, grow + extra, bed, lines) == grow:
         return b, where, what, advice + " (the raft can still lie on the line then, which is a warning)"
-    return b, where, what, clear_at(b, where, grow + extra)
+    return b, where, what, " and ".join(clear_at(s, where, grow + extra) for s in (b if isinstance(b, list) else [b]))
 
 
-def raft_message(box, b, label, grow, name, where, what, advice):
+def raft_message(box, b, label, grow, name, where, what, advice, bed, lines):
     """The warning for a raft that reaches a line of the start G-code where the part does not. advice: from reached()."""
-    return "%s; the raft is printed over that line. Move it so %s%s" % (message(box, b, label, grow, name, where, what), advice, (
-        "" if label.startswith("a raft of 2 mm") else ", or make the raft smaller: raft_first_layer_expansion = 0 and a smaller raft_expansion"))
+    room = raft_room(b, where, box, None, grow, bed, lines) is not None
+    small = "" if label.startswith("a raft of 2 mm") else "ake the raft smaller: raft_first_layer_expansion = 0 and a smaller raft_expansion"
+    return "%s; the raft is printed over that line. %s" % (message(box, b, label, grow, name, where, what), (
+        "Move it so %s%s" % (advice, small and ", or m" + small) if room else
+        "The bed has no room to move the part clear of it with the whole raft. " + ("M" + small if small else "Use a smaller part, or no raft")))
 
 
 def auto_message(what, box, b, width, hard=0.0, name="printer's", where=FRONT, line="nozzle load line", advice=None):

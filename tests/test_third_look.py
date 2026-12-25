@@ -162,6 +162,16 @@ check("... a raft that cannot be smaller: no advice to make it smaller", p and "
 x1e = head(R0).replace("P1S 0.4 nozzle\"\nprocess = \"0.20mm Standard @BBL X1C", "X1E 0.6 nozzle\"\nprocess = \"0.30mm Standard @BBL X1C 0.6 nozzle", 1).replace(PLA, "Bambu PLA Basic @BBL X1C")
 p, w = run(x1e + obj("position = [180, 136.6]", mesh=box(30, 236, 5)))
 check("... X1E, a part on the back-right line: the advice is about that line", p is None and "back edge is at y 254.5 or less" in w and "front edge" not in w, w)
+p, w = run(x1e + obj("position = [180, 245]"))
+check("... X1E, room for the whole raft: the place keeps it off the line", p is None and "back edge is at y 251 or less" in w, w)
+p, w = run(head(R0) + obj("position = [128, 100]", mesh=box(20, 240, 5)))
+check("a deep raft part off the bed: the first place that the message names is behind the line", p is None and "y 133 to 136 fit" in w, w)
+p, w = run(head(R0) + obj(mesh=box(20, 238, 5)))
+check("... no room for its raft: no place is named", p and "no room to move the part" in w and "Move it so" not in w, w)
+check("... nor by the validator", p and "no room to move the part" in found(p) and "Move it so" not in found(p), p and found(p))
+OWN = "settings = { raft_layers = 2 }\nposition = [60, 25.5]"
+p, w = run(head("skirt_loops = 1\nskirt_per_object = 0") + obj(OWN, "A") + obj("position = [180, 24.5]", "B"))
+check("the skirt round a raft part and a part nearer to the line: the message names the part that has to move", p is None and "front-most is [[object]] #2 (B)" in w, w)
 for deep, y0 in ((238, 13.0), (232, 16.5)):
     s = package.build(load_job(write(head(R0) + obj(mesh=box(20, deep, 5)))))
     y = s.objects[0].inst[0][1] - deep / 2

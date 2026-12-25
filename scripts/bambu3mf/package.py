@@ -302,8 +302,8 @@ def layout(objs, bed, errs, keep_out=None, combined=None, notes=None, avoid=None
     for ob in objs:
         for n, (x, y) in enumerate(getattr(ob, "inst", []), 1):
             if x - ob.w / 2 < bed[0] - 1e-6 or x + ob.w / 2 > bed[2] + 1e-6 or y - ob.d / 2 < bed[1] - 1e-6 or y + ob.d / 2 > bed[3] + 1e-6:
-                front = keep_out[3] + _reach(ob) if keep_out else bed[1]           # behind the load line, when the part fits there
-                low = (bed[0] + ob.w / 2, (front if front + ob.d <= bed[3] else bed[1]) + ob.d / 2)
+                fronts = [keep_out[3] + _reach(ob), keep_out[3] + getattr(ob, "grow", 0.0)] if keep_out else []           # behind the load line, when the part fits there
+                low = (bed[0] + ob.w / 2, next((y0 for y0 in fronts if y0 + ob.d <= bed[3]), bed[1]) + ob.d / 2)
                 errs.append("[[object]] #%d (%s) instance %d does not fit on plate %d (%.1f x %.1f mm on a %.0f x %.0f mm bed). %s." % (
                     ob.index, ob.name, n, ob.src["plate"], ob.w, ob.d, bed[2] - bed[0], bed[3] - bed[1],
                     "Change its position, the middle of the part: x %s to %s and y %s to %s fit on the bed" % tuple(rangesmod._g(v) for v in (
@@ -444,7 +444,7 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             if not purgeline.hits(purgeline.grown(union, sk), b):
                 continue
             most, key = purgeline.nearest(b, where)
-            ob, gbox = max(boxes, key=lambda t: key(purgeline.grown(t[1], getattr(t[0], "extra", 0.0))))
+            ob, gbox = max(boxes, key=lambda t: key(t[1]))
             g = getattr(ob, "grow", 0.0)
             part = (gbox[0] + g, gbox[1] + g, gbox[2] - g, gbox[3] - g)
             tot = _reach(ob) + sk
@@ -452,7 +452,7 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
             errs.append("R41 plate %d: the skirt round all objects on the plate (the %s is [[object]] #%d (%s)) %s%s. %s." % (
                             k, most, ob.index, ob.name, purgeline.message(part, b, both, tot, name, where, what), why(k, where, None, what),
                             bed and _too_large(ob, bed, lines, sk, turnable, corner) or "Move the %s part with position = [x, y] so %s, or put fewer objects on the plate, "
-                            "or set skirt_per_object = 1" % (most, purgeline.clear_at(b, where, purgeline.raft_room(b, where, part, g + sk, tot, bed)))))
+                            "or set skirt_per_object = 1" % (most, purgeline.clear_at(b, where, purgeline.raft_room(b, where, part, g + sk, tot, bed, lines)))))
             flagged.add(id(ob))
             break
     if warns is None:
@@ -470,7 +470,7 @@ def load_line_collisions(objs, lines, errs, warns=None, combined=None, blocked=N
                 b, where, what, advice = r
                 if getattr(ob, "extra", 0.0):
                     warns.append("R41 plate %d: [[object]] #%d (%s)%s %s." % (ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
-                                 purgeline.raft_message(box, b, ob.grow_label, grow + wide + skp, name, where, what, advice)))
+                                 purgeline.raft_message(box, b, ob.grow_label, grow + wide + skp, name, where, what, advice, bed, lines)))
                     break
                 warns.append("R41 plate %d: [[object]] #%d (%s)%s: %s." % (
                     ob.src["plate"], ob.index, ob.name, (" instance %d" % n) if len(ob.inst) > 1 else "",
@@ -1047,7 +1047,7 @@ def build(job, out_path=None):
         if undone:
             load_line_collisions(objs, lines, errs, None, combined, undone, pname, bed, job.turnable, purgeline.excluded(mcfg))
     late = []                                               # the auto_brim warnings are about the final places
-    load_line_collisions(objs, lines, [], late, combined, undone, pname)
+    load_line_collisions(objs, lines, [], late, combined, undone, pname, bed)
     warns[before_lint:before_lint] = late
     tower_collisions(objs, cfg, plate_heights, bed, towers, lines, combined, errs, warns)
     warns.extend(brim_warnings(objs, nplates))
