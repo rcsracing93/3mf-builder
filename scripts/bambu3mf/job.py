@@ -10,7 +10,7 @@ import os
 import re
 
 from .profiles import ProfileError, ProfileSet, STUDIO_VERSIONS, studio_root, MODEL_PART_ONLY, OBJECT_ONLY
-from .serialize import normalize
+from .serialize import normalize, nil_allowed
 from . import studio_detect
 from . import calibration
 from . import ledger as _ledger
@@ -128,7 +128,7 @@ def coerce(option, value, where, chk):
     else:
         s = str(value)
     if s == "nil":
-        if option["nullable"]:
+        if nil_allowed(option):                 # Was option["nullable"], which is true for every per-variant list in 2.9
             return "nil"
         chk.err(where, "%s cannot be nil" % key)
         return None
@@ -578,6 +578,22 @@ def _tower_settings(job, ps, by, f0, chk):
 def _user_warning(chk, where, name, meta, cfg, ps):
     kind = meta["kind"]
     parent = meta["parent"]
+    if meta.get("root"):
+        # No parent to count changes against; the slot holds every value of the preset
+        chk.warn(where, "%s is a user preset of this computer, made from scratch (no parent system preset, filament id %s). The 3MF holds its name, "
+                 "its filament id and all of its values, not the preset itself, and names no system preset to fall back on. On another "
+                 "computer Studio may not list it in the filament selector; check the slot there before printing." % (repr(name), meta["filament_id"]))
+        from .privacy import PATH_RE, EMAIL_RE
+        for k in sorted(cfg):
+            v = cfg.get(k)
+            txt = v if isinstance(v, str) else " ".join(str(x) for x in v) if isinstance(v, list) else ""
+            if k in ps.options and (PATH_RE.search(txt) or EMAIL_RE.search(txt)):
+                chk.warn(where, "user preset setting %s holds what looks like a local path or an e-mail address. It goes into the 3MF as it is. Edit it in Studio "
+                         "(or in the file) before you share the 3MF." % k)
+        if meta.get("dropped"):
+            chk.warn(where, "%d key(s) of the user preset file are not %s settings of Studio %s and were ignored (as Studio does)" % (
+                len(meta["dropped"]), kind, ps.version))
+        return
     base, _m = ps.resolve(kind, parent)
     changed = sorted(k for k in set(cfg) | set(base) if cfg.get(k) != base.get(k) and k in ps.options)
     chk.warn(where, "%s is a user preset of this computer (parent: %s, %d setting(s) changed from its parent). The 3MF holds its name and its "

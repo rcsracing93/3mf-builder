@@ -11,6 +11,16 @@ import math
 NIL = "nil"
 
 
+def nil_allowed(option):
+    """May this option hold "nil" in a project? Only the filament override settings (filament_retraction_length,
+    filament_z_hop ...: the keys Studio makes from a printer setting, marked generated_from in options.json), where nil means "use the
+    printer's value". Studio 2.9 declares every per-variant list as a nullable type so that a USER PRESET FILE can say "nil = my parent's
+    value here", so "nullable" alone does not make nil a value: in real Studio saves nil is only ever in the override
+    keys. Headless Studio refuses a 3MF with nil in nozzle_temperature (exit 238) and does not notice it in a float list such as
+    default_acceleration (it is NaN there)."""
+    return bool(option.get("nullable") and option.get("generated_from"))
+
+
 def _g(x):
     if isinstance(x, float) and x == int(x) and abs(x) < 1e15:
         return "%d" % int(x)
