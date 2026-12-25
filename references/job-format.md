@@ -43,8 +43,35 @@ Base templates (names starting with `fdm_`) are not selectable presets and are r
 | `color` | yes | `"#RRGGBB"`. |
 | `settings` | no | Table of Studio filament settings for this slot, e.g. `nozzle_temperature = "225"`. |
 | `spool` | no | Name of a spool in the calibration ledger. Its measured values become settings of this slot (see "Calibration ledger"). |
+| `same_tray_as` | no | The number of an earlier slot whose AMS tray this slot uses after a pause (see "Two colors in one AMS tray"). |
 
 Slots are numbered 1, 2, 3 in file order. A slot no part uses stays in the project (warning); nothing is printed or purged with it.
+
+### Two colors in one AMS tray (`same_tray_as`)
+
+For a print with more colors than the AMS has trays, where one color ends before another starts in height: the printer pauses, you swap the spool, you resume.
+
+```toml
+[[filament]]                 # slot 3
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#FF6A13"
+
+[[filament]]                 # slot 4
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#000000"
+same_tray_as = 3             # after the pause, black goes into the tray of the orange
+
+[[layer_gcode]]
+z = 38.6                     # the pause runs before the layer whose top is z
+pause = true
+```
+
+- Each color keeps its own slot, so Studio uses the right purge volumes, temperature and flow for it. The 3MF does not say which tray a slot uses: in Studio's send window you pick the same tray for both slots. The builder writes the steps in the console and in the summary file ("Swap plan").
+- The old color may print only in layers below the pause, the new color only in layers at the pause or above. The builder stops when there is no such pause, when the colors overlap in height, or when the plate prints by object with more than one object. A third color in the same tray names the second (`same_tray_as = 4`), with a second pause.
+- Name a lower slot number: the color that prints first comes first in the job.
+- A slot that prints support or a support interface has no height before the slice: the builder warns. A color that is a band of one part is a `[[object.height_range]]` with `filament`, not a modifier part. With a raft the pause height is not checked. `--slice-check` reads the sliced G-code and warns when the two colors follow each other directly (the printer may see no change of tray), when the old color is loaded at the pause (unload it first), or when a color prints on the wrong side of the pause.
+- Filaments of different types (PLA and PETG) in one tray give a warning.
+- Patch mode does not take `same_tray_as`: build the project new.
 
 ### Calibration ledger
 
@@ -288,6 +315,19 @@ A range that ends above the top of the object is a warning (Studio stops it at t
 - On a plate that prints by object (`print_sequence = "by object"`) with more than one object, Studio runs no change at all (a warning).
 - On an object with a raft the height counts from the plate, raft included. Studio runs the change at the nearest layer, and none above the top layer (a warning).
 
+## `[top_surface_test]` (a plate of numbered tiles for top surfaces)
+
+```toml
+[top_surface_test]
+# default: 16 tiles, 4 without ironing and 12 with. Or your own ironing tiles, each flow with each speed:
+# ironing_flow = [10, 15, 20]     # percent
+# ironing_speed = [30, 60]        # mm/s
+```
+
+The builder makes the tiles itself: each has a hole, a slot and a lower lip with its number. It takes the job's printer, filament (one) and process (its layer
+height), and no `[[object]]`. With your own lists you give both; the most is 16 tiles. The 4 plain tiles are added when they still fit in 16. A small bed gets
+more plates. The summary lists each tile's settings. See [top-surfaces.md](top-surfaces.md).
+
 ## `[temperature_tower]` (shortcut that writes one temperature change per step)
 
 | Key | Meaning |
@@ -406,15 +446,37 @@ Best look on faces people see.
 | `wall_sequence` | `"inner-outer-inner wall"` | The outer wall is printed between two inner walls, so it has a printed wall on both sides. This is a common choice for a clean outer face. Studio (PerimeterGenerator.cpp) needs at least 3 walls for this order, so the recipe also sets `wall_loops = 3`. |
 | `override_filament_scarf_seam_setting` | `true` | Studio reads the process scarf seam keys only when this is on (GCode.cpp). Otherwise it uses the filament preset. |
 | `seam_slope_type` | `"external"` | A scarf seam on the outer contour (Studio calls it "Contour"). It hides the seam. |
-| `top_surface_pattern` | `"monotonic"` | Every line of a top region runs in one direction, so the light falls evenly. The presets use `monotonicline`. |
+| `top_surface_pattern` | `"globalmonotonicline"` | One sweep over the whole top, around holes and slots, instead of one region after another. The presets use `monotonicline`. |
 | `sub_top_surface_pattern` | `"monotonic"` | The solid layer under a top surface can print through. Studio's tooltip says a monotonic pattern gives the smoothest result. This equals Studio's default, so it is not listed as a change. |
-| `ironing_type` | `"top"` | Irons the top surfaces. The presets use `no ironing`. |
-| `ironing_pattern` | `"ironingarchimedeanspiral"` | Spiral ironing. It leaves no straight scan lines. Studio labels it "Archimedean Chords". |
+
+This recipe does not iron (2.2.x ironed with a spiral). To iron, write `recipe = ["visible-face", "ironed-top"]`.
 
 Left out on purpose:
 
 - `periodic_modifier` (and its `apply` and `skip` layer counts). It belongs to a modifier part, not to a process, so a job cannot set it as a process setting.
 - `spiral_mode` (spiral vase). It prints one wall and no infill, so it is a different kind of print and not a surface setting.
+
+### `smooth-top`
+
+A smooth top without ironing. For every printer and filament.
+
+| Key | Value | Why |
+|---|---|---|
+| `top_surface_pattern` | `"globalmonotonicline"` | One sweep over the whole top. |
+| `sub_top_surface_pattern` | `"monotonic"` | The layer under the top does not print through. |
+| `ironing_type` | `"no ironing"` | No ironing. |
+
+### `ironed-top`
+
+`smooth-top` with ironing of the last layer of each object. It sets no flow, speed or spacing: those stay the preset's, or yours under `[settings]`
+(`ironing_flow`, `ironing_speed`, `ironing_spacing`). Without them the build warns that they are not tuned: print the test plate first (see
+[top-surfaces.md](top-surfaces.md)).
+
+| Key | Value | Why |
+|---|---|---|
+| `top_surface_pattern` | `"globalmonotonicline"` | One sweep over the whole top. |
+| `sub_top_surface_pattern` | `"monotonic"` | The layer under the top does not print through. |
+| `ironing_type` | `"topmost"` | Irons the last layer of the object only, not each step of a slope. |
 
 ### `strong`
 

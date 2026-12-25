@@ -39,6 +39,8 @@ More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-cl
 - Height ranges (variable layer height): fine layers for a chamfer or a logo band, normal layers elsewhere, and other settings or a color per band.
 - Orientation: `rotate = [x, y, z]` turns an object before it is placed, with a warning for a part on an edge and for overhangs with support off.
 - Multi-color projects with Studio's purge volumes, several plates, pauses and temperature changes at a layer, temperature towers.
+- More colors than AMS trays: two colors can share one tray, swapped at a pause, with each color's own purge volumes (`same_tray_as`).
+- Top surfaces: recipes for a smooth or an ironed top, and a test plate of numbered tiles for your printer and filament (`[top_surface_test]`, references/top-surfaces.md).
 - Every setting is checked against the Studio option table (name, type, range, allowed values) before anything is written.
 - System presets come from your installed Studio (its data folder, then the app), else from the copy in the skill. So a new Bambu preset works
   without a builder update.

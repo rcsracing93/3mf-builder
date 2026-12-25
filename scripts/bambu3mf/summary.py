@@ -2,6 +2,7 @@
 import os
 from . import orient
 from . import ranges as rangesmod
+from . import tray
 from .calibration import BAND_H as TOWER_BAND_H
 
 
@@ -104,6 +105,12 @@ def format_summary(job, s):
         L += ["  Prime tower: x %s, y %s (plate %d)" % (cfg["wipe_tower_x"][k - 1], cfg["wipe_tower_y"][k - 1], k) for k in s.towers]
         mx = max(t[i][j] for i in range(n) for j in range(n) if i != j)
         L.append("  Largest single purge %.2f g. Mode: %s" % (mx, job.purge))
+    if getattr(job, "test_lines", None):
+        L += ["", "Top surface test"] + job.test_lines
+    if getattr(job, "swap_lines", None):
+        L += ["", "Swap plan"] + job.swap_lines
+        if not getattr(job, "slice_runs", False):
+            L.append(tray.NOT_CHECKED)
     if getattr(job, "support_lines", None):
         L.append("")
         L += job.support_lines
@@ -187,9 +194,14 @@ def format_summary_md(job, s, slice_info=None):
         t = job.calibration["temps"]
         L += ["## Calibration tower", "", "- %d bands of %g mm: %s C, bottom to top (the first band's temperature is also the first-layer temperature)" % (len(t), TOWER_BAND_H, ", ".join(str(x) for x in t)),
               "- " + _tower_brim(job, cfg)] + ["- " + x for x in TOWER_NEXT] + [""]
+    if getattr(job, "swap_lines", None):
+        L += ["## Swap plan", ""] + [("    - " + x[2:]) if x.startswith("  ") else "- " + x for x in job.swap_lines]
+        L += ["- " + x for x in (tray.slice_lines(job, slice_info[2]) if slice_info else [tray.NOT_CHECKED])] + [""]
     if getattr(job, "support_lines", None):
         L += ["## Support", ""] + ["- " + x for x in job.support_lines] + [""]
-    if not getattr(job, "calibration", None):                # the calibration tower has no source mesh
+    if getattr(job, "test_lines", None):
+        L += ["## Top surface test", ""] + ["    " + x for x in job.test_lines] + [""]
+    if not getattr(job, "calibration", None) and not getattr(job, "test_lines", None):      # generated parts have no source mesh
         L += ["## Orientation", ""] + ["- " + x for x in getattr(job, "orient_lines", None) or []]
         L += ["- " + orient.HEIGHT] if any(orient.turned_line(ob) for ob in s.objects) else []
         for ob in s.objects:                                 # the FEA handoff block (D10): the builder never runs FEA

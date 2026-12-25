@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bambu3mf.job import load_job, JobError          # noqa: E402
 from bambu3mf import package, safe_console, summary  # noqa: E402
 from bambu3mf import patch, patch_job                # noqa: E402
-from bambu3mf import profiles                        # noqa: E402
+from bambu3mf import profiles, tray                  # noqa: E402
 
 
 def _opt(argv, name, default=None):
@@ -202,11 +202,14 @@ def main(argv):
         return 1
     if getattr(job, "studio_note", None):
         print("note: " + job.studio_note)
-    print(summary.format_summary(job, s), end="")
     auto_check = getattr(job, "auto_slice_check", False) and not (do_check or studio_path)
+    job.slice_runs = bool(do_check or studio_path or auto_check)
+    print(summary.format_summary(job, s), end="")
     if do_check or studio_path or auto_check:
         from bambu3mf import studio_detect
         exe, how = studio_detect.find_cli(studio_path)
+        if not exe and job.swap_lines:
+            print(tray.NOT_CHECKED)
         if not exe and auto_check:
             # newer major Studio: the slice check runs only when the program is found; a missing program is not an error
             print("slice check: not run (%s)" % how)
@@ -220,9 +223,10 @@ def main(argv):
                 _write_md(summary.write_summary_file, job, s)
             print("slice check: %s" % how, file=sys.stderr)
             return 1
-        ok, msg, plates = studio_detect.slice_details(exe, s.path)
+        read = tray.reader(job, s.config.get("machine_pause_gcode", "")) if job.swap_lines else None
+        ok, msg, plates = studio_detect.slice_details(exe, s.path, **({"read": read} if read else {}))
         print("slice check (%s): %s" % (how, msg))
-        for ln in studio_detect.usage_lines(plates):
+        for ln in studio_detect.usage_lines(plates) + (tray.slice_lines(job, plates) if job.swap_lines else []):
             print(ln)
         if write_md:
             _write_md(summary.write_summary_file, job, s, (ok, msg, plates))

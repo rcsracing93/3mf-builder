@@ -19,6 +19,7 @@ from . import wipetower
 from . import orient
 from . import purgeline
 from . import ranges as rangesmod
+from . import tray
 from .job import JobError
 from .serialize import normalize
 
@@ -1073,6 +1074,7 @@ def build(job, out_path=None):
         xml_gc = custom_gcode_xml(job, cfg, n, plate_heights, nplates, objs, warns)
     except JobError as e:
         errs.extend(e.problems)
+    tray.check(job, objs, cfg, nplates, errs, warns)
     if errs:
         raise JobError(errs + ["warning: " + u for u in unread])
 

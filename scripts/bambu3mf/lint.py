@@ -32,6 +32,21 @@ def _slot(cfg, key, i, n, vf):
     return lst[0]
 
 
+def _sloped_top(mesh, least=50.0):
+    """More than `least` mm2 of upward faces between flat and 60 degrees from flat."""
+    v, t, total = mesh.v, mesh.t, 0.0
+    for i in range(0, len(t), 3):
+        a, b, c = (v[3 * t[i + k]:3 * t[i + k] + 3] for k in range(3))
+        u, w = [b[j] - a[j] for j in range(3)], [c[j] - a[j] for j in range(3)]
+        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
+        if size and 0.5 < n[2] / size < 0.999:
+            total += size / 2.0
+            if total > least:
+                return True
+    return False
+
+
 def lint(job, cfg, objs, res):
     """Returns a list of warning texts. job: loaded job; cfg: built project config; objs: objects with parts and meshes; res: build_config result."""
     out = []
@@ -52,6 +67,15 @@ def lint(job, cfg, objs, res):
                 out.append("lint: filament %d (%s): %s %g C is outside the recommended range %g to %g C of this filament "
                            "(nozzle_temperature_range_low / _high). Studio warns that the nozzle may block." % (
                                i + 1, job.filaments[i]["preset"], label, t, lo, hi))
+
+    # ironing_type "top" irons every top, so each step of a slope or a curve gets lines. Geometry: upward faces neither flat nor steep.
+    for ob in objs:
+        for p in ob.parts:
+            mode = p.src["settings"].get("ironing_type", ob.src["settings"].get("ironing_type", cfg.get("ironing_type")))
+            if p.subtype == "normal_part" and mode == "top" and _sloped_top(p.mesh):
+                out.append("lint: [[object]] #%d (%s): ironing_type = \"top\" irons every step of its sloped or curved top, and each step shows lines. "
+                           "Use ironing_type = \"topmost\" (only the last layer of the object)." % (ob.index, ob.name))
+                break
 
     # Rule 4. Chamber temperature asked of a printer that cannot control the chamber.
     # Fields: filament chamber_temperatures (Studio treats 40 C and above as "high temperature slicing", SelectMachine.cpp) and printer

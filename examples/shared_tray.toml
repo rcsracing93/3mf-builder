@@ -1,0 +1,55 @@
+# Five colors on a printer with four AMS trays: slot 5 uses the tray of slot 1 after a pause.
+# The parts are stacked, so slot 1 (0 to 2.4 mm) is finished long before slot 5 (9.6 to 12 mm) starts.
+# In Studio's send window pick the same AMS tray for slot 1 and slot 5. At the pause, swap the spool.
+studio  = "2.9.2"
+output  = "shared_tray.3mf"
+printer = "Bambu Lab P1S 0.4 nozzle"
+process = "0.20mm Standard @BBL X1C"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#FF6A13"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#FFFFFF"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#00AE42"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#0A2989"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#000000"
+same_tray_as = 1
+
+[[layer_gcode]]
+z = 9.8
+pause = "swap the orange spool for the black one"
+
+[[object]]
+name = "Stack"
+[[object.part]]
+name = "Orange"
+mesh = "data/slab1.stl"
+filament = 1
+[[object.part]]
+name = "White"
+mesh = "data/slab2.stl"
+filament = 2
+[[object.part]]
+name = "Green"
+mesh = "data/slab3.stl"
+filament = 3
+[[object.part]]
+name = "Blue"
+mesh = "data/slab4.stl"
+filament = 4
+[[object.part]]
+name = "Black"
+mesh = "data/slab5.stl"
+filament = 5

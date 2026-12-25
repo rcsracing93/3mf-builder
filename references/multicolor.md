@@ -49,6 +49,13 @@ extrusion defects from unstable nozzle pressure after a filament change. 0 turns
 - A Studio older than 2.9.2 has no such setting and leaves it out.
 - This was checked in the slicer source and in a headless slice. It is not print-tested.
 
+## More colors than AMS trays (two colors in one tray)
+
+When one color ends in height before another starts, give each color its own slot and write `same_tray_as = N` on the later one, with
+`[[layer_gcode]]` `pause = true` at the height of the change. The purge volumes are then those of the real pair of colors. A pause with one
+slot for both colors keeps the purge, temperature and flow of the first color. See references/job-format.md, "Two colors in one AMS tray",
+and `examples/shared_tray.toml`. Read the swap plan that the build prints to the user.
+
 ## No AMS (single spool, change by hand)
 
 Use `[[layer_gcode]]` with `pause = true` at the layer where the user swaps the filament, and set the next color in the printer's own change

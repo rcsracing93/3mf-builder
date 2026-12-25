@@ -18,10 +18,24 @@ RECIPES = {
             "wall_sequence": "inner-outer-inner wall",           # the outer wall is pressed against a printed inner wall on both sides
             "override_filament_scarf_seam_setting": True,        # GCode.cpp reads seam_slope_type only when this is on
             "seam_slope_type": "external",                       # scarf seam on the outer contour ("Contour" in Studio)
-            "top_surface_pattern": "monotonic",                  # one direction per region: even light on the top
+            "top_surface_pattern": "globalmonotonicline",        # one sweep over the whole top
             "sub_top_surface_pattern": "monotonic",              # the layer under a top surface does not print through
-            "ironing_type": "top",                               # iron the top surfaces
-            "ironing_pattern": "ironingarchimedeanspiral",       # spiral ironing; no straight-line scan marks
+        },
+    },
+    "smooth-top": {
+        "purpose": "A smooth top without ironing: one sweep over the whole top.",
+        "settings": {
+            "top_surface_pattern": "globalmonotonicline",
+            "sub_top_surface_pattern": "monotonic",
+            "ironing_type": "no ironing",
+        },
+    },
+    "ironed-top": {
+        "purpose": "smooth-top with ironing of the last layer. Flow, speed and spacing stay the preset's or yours.",
+        "settings": {
+            "top_surface_pattern": "globalmonotonicline",
+            "sub_top_surface_pattern": "monotonic",
+            "ironing_type": "topmost",
         },
     },
     "strong": {

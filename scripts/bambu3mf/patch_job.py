@@ -132,7 +132,9 @@ def load_patch_job(path):
         if not isinstance(f, dict):
             chk.err(w, "must be a table")
             continue
-        _unknown(f, FILAMENT_KEYS, w, chk, geometry=False)
+        if "same_tray_as" in f:
+            chk.err(w + ".same_tray_as", "patch mode does not take this key: it needs the layers of a new project. Remove it, or build the project new from a job without patch")
+        _unknown({k: v for k, v in f.items() if k != "same_tray_as"}, FILAMENT_KEYS, w, chk, geometry=False)
         slot = _int(f.get("slot"), w + ".slot", chk) if "slot" in f else None
         if "slot" not in f:
             chk.err(w, "slot is required (the filament slot number, counted from 1)")

@@ -16,6 +16,8 @@ from . import calibration
 from . import ledger as _ledger
 from . import versions
 from . import orient
+from . import tray
+from . import toptest
 
 try:
     import tomllib
@@ -25,9 +27,9 @@ except ImportError:                      # Python 3.9 and 3.10: vendored tomli 2
 STUDIO_ALIASES = {"2.9.2": "2.9.2.62", "2.9.2.62": "2.9.2.62", **versions.SAME_TABLES}
 OTHER_PIN = "studio = \"%s\": this release has the option table of Studio %s only, so the file is built for that version"
 TOP_KEYS = {"studio", "output", "title", "printer", "process", "plate_type", "settings", "recipe", "filament", "object",
-            "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material"}
+            "layer_gcode", "temperature_tower", "purge", "allow_large", "strict_version", "calibration", "ledger", "nozzle_material", "top_surface_test"}
 BAD_NAME_CHARS = '<>:/\\?*"|'          # Studio drops such names (validator rule R31)
-FILAMENT_KEYS = {"preset", "color", "settings", "spool"}
+FILAMENT_KEYS = {"preset", "color", "settings", "spool", "same_tray_as"}
 OBJECT_KEYS = {"name", "plate", "position", "settings", "part", "copies", "height_range", "rotate"}
 RANGE_KEYS = {"min_z", "max_z", "layer_height", "filament", "settings"}
 PART_KEYS = {"name", "mesh", "filament", "type", "settings", "units"}
@@ -536,6 +538,27 @@ def _calibration_tower(tw, job, ps, by, chk, nfil):
     job.objects.append({"name": "Calibration tower", "plate": 1, "position": None, "copies": 1, "parts": parts, "settings": settings})
 
 
+def _top_test(table, job, ps, by, chk, nfil):
+    """[top_surface_test]: the numbered tiles as objects of the job, each with its settings."""
+    if nfil > 1:
+        chk.err("filament", "[top_surface_test] prints in one filament; the job has %d [[filament]] tables: keep one filament" % nfil)
+    listed = toptest.tiles(table, chk)
+    if listed is None or nfil != 1:
+        return
+    try:
+        mcfg = ps.resolve("machine", job.printer)[0]
+    except ProfileError:
+        return                                              # the printer error is reported already
+    from .package import bed_rect                           # package imports this module
+    base = {"top_surface_pattern": "globalmonotonicline", "sub_top_surface_pattern": "monotonic", "ironing_type": "no ironing"}
+    listed = [(label, dict(base, **st)) for label, st in listed]
+    for n, ((label, st), (plate, pos)) in enumerate(zip(listed, toptest.places(len(listed), bed_rect(mcfg))), 1):
+        where = "[top_surface_test] tile %d" % n
+        job.objects.append({"name": "%02d %s" % (n, label), "plate": plate, "position": pos, "copies": 1, "parts": toptest.parts(n),
+                            "settings": _settings_table(st, ("print",), by, ps.version, where, chk, where)})
+    job.test_lines = toptest.lines(listed)
+
+
 # Filament types (Studio filament_type values) that warp enough to lift a tall tower: these get a brim on the calibration tower.
 # PLA, PETG, PCTG, TPU and their support materials do not.
 WARPING_TYPES = ("ABS", "ABS-GF", "ASA", "ASA-AERO", "ASA-CF", "PC", "PA", "PA-CF", "PA-GF", "PA6-CF", "PPA-CF", "PPA-GF",
@@ -746,6 +769,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                                    "[settings] (process settings only; filament settings go under [filament.settings])")
     from . import recipes                                  # recipe = "name": job [settings] win over the recipe's keys
     job.recipes, rkeys = recipes.apply(raw.get("recipe"), job.settings, by, ver, chk, _settings_table)
+    if "ironed-top" in job.recipes and not any(k in job.settings for k in ("ironing_flow", "ironing_speed", "ironing_spacing")):
+        chk.warn("recipe", "ironed-top: the ironing flow, speed and spacing are not tuned for this filament; print the test plate ([top_surface_test]) "
+                 "and write the best values under [settings]")
     for k, v in rkeys.items():
         job.settings.setdefault(k, v)
     try:
@@ -812,6 +838,10 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         _ledger.apply(led, spool, entry, by, ver, job.plate_type, w, chk)
         job.filaments.append(entry)
 
+    tray.load_check(job, fl, chk)
+    if len(job.filaments) == len(fl):                   # else a [[filament]] was refused and the slot numbers are off
+        tray.type_warnings(job, lambda s: recipes._slot_material(job, s)[1] if "meta" in job.filaments[s - 1] else None, chk)
+
     if job.purge_table is not None:
         from . import flush as _fl
         job.purge_manual, _errs = _fl.parse_manual(job.purge_table, len(job.filaments), job.studio)
@@ -828,7 +858,9 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     job.objects = []
     objs = raw.get("object")
     tw_raw = raw.get("temperature_tower")
-    job.turnable = tw_raw is None                           # rotate is refused with a temperature tower
+    top_test = raw.get("top_surface_test")
+    job.test_lines = None
+    job.turnable = tw_raw is None and top_test is None      # rotate is refused with a temperature tower
     calib = isinstance(tw_raw, dict) and tw_raw.get("shape") == "calibration"
     o3 = [i for i, o in enumerate(objs, 1) if isinstance(o, dict) and "rotate" in o] if isinstance(objs, list) else []
     if tw_raw is not None and o3:
@@ -837,6 +869,12 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
     if "calibration" in raw:
         chk.errors.append("[calibration] was removed in 2.0. Use Bambu Studio: Calibration tab (Flow Dynamics, Flow Rate, Max Volumetric Speed). "
                           "The builder still makes the temperature tower: [temperature_tower] shape = \"calibration\".")
+        objs = []
+    elif top_test is not None:
+        if objs:
+            chk.err("object", "[top_surface_test] makes its own tiles. Remove the [[object]] tables.")
+        if tw_raw is not None:
+            chk.err("temperature_tower", "one test per job: remove [temperature_tower] or [top_surface_test]")
         objs = []
     elif calib:
         if objs:
@@ -1006,7 +1044,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
             chk.err(w, "must be a table")
         elif tw.get("shape", "custom") not in TOWER_SHAPES:
             chk.err(w + ".shape", "%r. Use \"calibration\" (the builder makes the tower) or \"custom\" (your mesh; the default)" % (tw.get("shape"),))
-        elif calib:
+        elif calib and top_test is None:
             _calibration_tower(tw, job, ps, by, chk, nfil)
         else:
             miss = [k for k in ("start", "step", "step_height", "first_z", "steps") if k not in tw]
@@ -1019,6 +1057,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 chk.err(w, "missing: %s" % ", ".join(miss))
             else:
                 job.layer_gcode += tower_steps(tw, w, chk)
+    if top_test is not None and tw_raw is None:
+        _top_test(top_test, job, ps, by, chk, nfil)
     hot, there = {}, {}
     for g in job.layer_gcode:
         one = (g["kind"], g["value"] if isinstance(g["value"], str) or g["kind"] != "pause" else "")           # true and "" are the same plain pause

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.0 (unreleased)
+
+### Added
+- Two colors in one AMS tray: `same_tray_as = N` in a `[[filament]]`, with a pause at the height of the change. Each color keeps its own slot, so its purge volumes, temperature and
+  flow are its own. The builder checks that the two colors do not overlap in height, writes a swap plan, and with `--slice-check` reads the sliced G-code. The 3MF does not change:
+  you pick the same AMS tray for both slots in Studio's send window.
+- A warning when a pause names a change of filament and no slot has `same_tray_as`.
+- `[top_surface_test]`: a plate of numbered tiles (16 by default: 4 without ironing, 12 with) to find the best top surface for your printer, filament and layer height.
+- Recipes `smooth-top` (one sweep over the whole top, no ironing) and `ironed-top` (the same, plus ironing of the last layer; you give the flow and speed).
+- A page "Top surfaces" (references/top-surfaces.md).
+
+### Changed
+- The recipe `visible-face` changes jobs that use it: the top is now one sweep (`globalmonotonicline`) and it no longer irons with a spiral. To iron, write `recipe = ["visible-face", "ironed-top"]`.
+
 ## 2.2.1 (2026-12-25)
 
 Thanks to djb-rh for these changes (pull requests #1 and #2).

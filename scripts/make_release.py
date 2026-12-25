@@ -14,9 +14,9 @@ SLIM = ("SKILL.md", "LICENSE", "NOTICE", "scripts/build_bambu_3mf.py", "scripts/
         "examples/calibration_tower.toml",
         # named in references/
         "examples/effect_plate.toml", "examples/inlay_no_penetration.toml", "examples/purge_matrix.toml", "examples/recipe_visible_face.toml",
-        "examples/ledger_spool.toml", "examples/ledger/calibration.toml",
+        "examples/ledger_spool.toml", "examples/ledger/calibration.toml", "examples/shared_tray.toml",
         "examples/data/cube20.stl", "examples/data/slab1.stl", "examples/data/slab2.stl",
-        "examples/data/slab3.stl", "examples/data/slab4.stl")
+        "examples/data/slab3.stl", "examples/data/slab4.stl", "examples/data/slab5.stl")
 SKIP_DIRS = {"__pycache__", ".git"}
 STAMP = (2000, 1, 1, 0, 0, 0)
 

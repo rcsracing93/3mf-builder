@@ -286,8 +286,9 @@ def slice_check(exe, f3mf, timeout=900):
     return ok, msg
 
 
-def slice_details(exe, f3mf, timeout=900):
-    """Like slice_check, and a third value: a list of {"plate": n, "time": text or None, "grams": number or None}, read from the G-code header."""
+def slice_details(exe, f3mf, timeout=900, read=None):
+    """Like slice_check, and a third value: a list of {"plate": n, "time": text or None, "grams": number or None}, read from the G-code header.
+    read(plate, path): called for each G-code file while it exists; its result is the plate's "notes"."""
     out = tempfile.mkdtemp(prefix="bambu3mf_slice_")
     try:
         cmd = [exe, "--slice", "0", "--outputdir", out, os.path.abspath(f3mf)]
@@ -314,6 +315,8 @@ def slice_details(exe, f3mf, timeout=900):
             pid = int(m.group(1)) if m else len(plates) + 1
             rps = [p for p in ((res or {}).get("sliced_plates") or []) if isinstance(p, dict) and p.get("id") == pid]
             plates.append(merge_plate_usage(pid, rps[0] if rps else None, gpath))
+            if read:
+                plates[-1]["notes"] = read(pid, gpath)
         plates.sort(key=lambda p: p["plate"])
         if r.returncode == 0 and res and res.get("return_code") == 0 and gcodes:
             return True, "Studio sliced it: %d plate(s), no error" % len(gcodes), plates
