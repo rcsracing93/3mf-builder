@@ -8,7 +8,6 @@ H = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(H)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
-os.environ.pop("BAMBU_STUDIO_USER_DIR", None)
 from bambu3mf import package, summary, validate, userpresets  # noqa: E402
 from bambu3mf.job import load_job, JobError  # noqa: E402
 from bambu3mf.profiles import ProfileSet  # noqa: E402

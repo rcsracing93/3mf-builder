@@ -23,7 +23,7 @@ Also: pauses at a height, temperature towers, height ranges, modifier parts, mul
 
 Works for the Bambu printers in Studio's profiles (P1S, P1P, X1C, A1 and others). Each build can test-slice in your Studio and report grams and print time.
 
-More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-claude.md).
+More prompts and what to give Claude: [docs/using-in-claude.md](docs/using-in-claude.md). Without Claude: see [Install](#install), way 3, then [Use](#use).
 
 ## Formats and slicers
 
@@ -181,31 +181,47 @@ redirects to the new one.
 
 ## Use
 
+On Windows write `python` or `py` in place of `python3`. These commands build an example, check the file, and list preset names:
+
 ```
 python3 scripts/build_bambu_3mf.py examples/single_p1s.toml --out cube.3mf
-python3 scripts/validate_bambu_3mf.py cube.3mf            # add --privacy (personal-data scan) or --json
+python3 scripts/validate_bambu_3mf.py cube.3mf
 python3 scripts/build_bambu_3mf.py --list filament --printer "Bambu Lab P1S 0.4 nozzle" --match PETG
 ```
 
-A job without `plate_type` is built for the **Textured PEI** plate, and the summary says `Plate: Textured PEI (default)`. For another plate, write
-for example `plate_type = "Cool Plate"` in the job: the bed temperature depends on it.
+The check also takes `--privacy` (personal-data scan) and `--json`. The 3MF lands in the folder you are in (`--out` can name another one).
 
-A job file:
+A job without `plate_type` is built for the **Textured PEI** plate, and the summary says `Plate: Textured PEI (default)`. For another plate, write
+for example `plate_type = "Cool Plate"` in the job: the bed temperature depends on it. The names are `Cool Plate`, `Engineering Plate`, `High Temp Plate`
+(the smooth PEI plate), `Textured PEI Plate`, `Supertack Plate` and `3D Effect Plate`.
+
+A job file is a plain text file with a name such as `sign.toml` (in Notepad, save it with the type "All files"). This one is a sign in two colors:
 
 ```toml
 printer = "Bambu Lab P1S 0.4 nozzle"
-process = "0.20mm Standard @BBL X1C"
+process = "0.20mm Standard @BBL X1C"      # right for the P1S too: Bambu has no P1S names here
 
 [[filament]]
 preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
-color = "#C12E1F"
+color = "#FFFFFF"
+
+[[filament]]
+preset = "Bambu PLA Basic @BBL P1S 0.4 nozzle"
+color = "#111111"
 
 [[object]]
-name = "Cube"
+name = "Sign"
 [[object.part]]
-mesh = "cube.stl"
+mesh = "base.stl"
 filament = 1
+[[object.part]]
+mesh = "letters.stl"
+filament = 2
 ```
+
+- One mesh file per color, exported from the same drawing: the builder keeps the parts of one object where they are to each other. Letters that must stand on a
+  3 mm base start at 3 mm in the drawing; at 0 they end up inside the base.
+- A mesh name starts at the folder of the job file. On Windows write `C:/parts/base.stl`, or use single quotes: `'C:\parts\base.stl'`.
 
 Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.
 The validator rules are in [references/rules.md](references/rules.md).

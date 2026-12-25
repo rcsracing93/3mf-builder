@@ -5,7 +5,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from bambu3mf import studio_detect             # noqa: E402
+from bambu3mf import studio_detect, userpresets  # noqa: E402
 from bambu3mf.job import load_job              # noqa: E402
 
 fails = []
@@ -25,6 +25,9 @@ check("the presets are the bundled ones (no installed Studio is read)", j.profil
 studio_detect.detect = lambda: "2.9.2.65"        # a test that needs a version sets its own value
 j = load_job(os.path.join(ROOT, "examples", "single_p1s.toml"))
 check("a test's own value wins over the runner's stub", j.studio_installed == "2.9.2.65", j.studio_installed)
+
+path, how = userpresets.source()
+check("the user preset folder is an empty one of the runner, not Studio's", how == userpresets.ENV_VAR and os.path.isdir(path) and not os.listdir(path), (path, how))
 
 print("\n%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)

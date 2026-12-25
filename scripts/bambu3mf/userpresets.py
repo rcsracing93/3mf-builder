@@ -61,7 +61,11 @@ def read(kind, name, override=None):
         raise UserPresetError("%r is not a valid preset name" % (name,))
     path, how = source(override)
     found = []
-    for idf in id_folders(path, how):
+    try:
+        folders = id_folders(path, how)
+    except OSError as e:
+        raise UserPresetError("the Bambu Studio user folder %s (from %s) cannot be read: %s" % (path, how, e.strerror or e))
+    for idf in folders:
         f = os.path.join(idf, SUBDIR[kind], name + ".json")
         if os.path.isfile(f):
             found.append(f)

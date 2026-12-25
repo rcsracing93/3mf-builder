@@ -92,6 +92,20 @@ def found(p, level=None):
     return " | ".join("%s %s" % (f.rule, f.msg) for f in validate.validate(p).findings if level is None or f.level == level)
 
 
+# ---- first minutes of a new user (W8)
+p, w = run(head().replace("[settings]", 'plate_type = "Smooth PEI"\n[settings]') + obj())
+check("a wrong plate name: the message says which one is the smooth PEI plate", p is None and "High Temp Plate (the smooth PEI plate)" in w, w)
+p, w = run(head() + obj().replace("mesh = '%s'" % CUBE, 'mesh = "C:\\temp\\a.stl"'))
+check("a path with \\t: one message, not also 'file not found'", p is None and "single quotes" in w and "file not found" not in w, w)
+udir = tempfile.mkdtemp(prefix="locked.")
+real, os.listdir = os.listdir, lambda *a: (_ for _ in ()).throw(PermissionError(1, "Operation not permitted")) if a and str(a[0]).startswith(udir) else real(*a)
+old, os.environ["BAMBU_STUDIO_USER_DIR"] = os.environ.get("BAMBU_STUDIO_USER_DIR", ""), udir
+p, w = run(head().replace(PLA, "Bambu PLA Basic") + obj())
+os.listdir, os.environ["BAMBU_STUDIO_USER_DIR"] = real, old
+check("a preset folder that cannot be read: the nearest names are still there", p is None and "Closest: " + PLA in w and re.search(r"\w\. As a user preset", w) and "cannot be read" in w, w)
+job = load_job(write(head() + obj()))
+check("the console shows the bed temperature", "nozzle 220 C  bed 55 C" in summary.format_summary(job, package.build(job)), summary.format_summary(job, package.build(job)))
+
 # ---- an object on a raft has no brim (Print.hpp, PrintObject::has_brim)
 RAFT = "raft_layers = 2\nraft_first_layer_expansion = %d\nbrim_type = \"%s\"\nbrim_width = %d"
 p, w = run(head(RAFT % (1, "outer_only", 8)) + obj("position = [128, 26]"))

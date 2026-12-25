@@ -683,7 +683,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         pt = str(raw["plate_type"])
         names = ps.bed_types
         if pt not in names:
-            chk.err("plate_type", "%r is not a plate type. Choose one of: %s" % (pt, ", ".join(sorted(names))))
+            chk.err("plate_type", "%r is not a plate type. Choose one of: %s" % (pt, ", ".join(n + (" (the smooth PEI plate)" if n == "High Temp Plate" else "") for n in sorted(names))))
         else:
             job.plate_type = pt
 
@@ -859,7 +859,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                 _no_control(mp, pw + ".mesh", chk, True)
                 full = mp if os.path.isabs(mp) else os.path.normpath(os.path.join(base, mp))
                 if not os.path.isfile(full):
-                    chk.err(pw + ".mesh", "file not found: %s" % full)
+                    if not re.search("[\t\n\r\x08\x0c]", mp):       # else _no_control() has said what is wrong
+                        chk.err(pw + ".mesh", "file not found: %s" % full)
                 elif not full.lower().endswith((".stl", ".obj", ".3mf")):
                     chk.err(pw + ".mesh", "unsupported format. Use .stl, .obj or .3mf (STEP is not supported; export STL from your CAD tool)")
                 pe["mesh"] = full

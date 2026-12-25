@@ -333,7 +333,7 @@ class ProfileSet:
         """A user preset: its parent system preset fully resolved, the file's own keys on top (PresetCollection::load_presets).
         meta gets user = True and parent = the system preset named by the file's "inherits"."""
         def fail(why):
-            raise ProfileError("%s As a user preset it cannot be used: %s" % (sys_err, why))
+            raise ProfileError("%s. As a user preset it cannot be used: %s" % (str(sys_err).rstrip("."), why))
         if kind not in self.USER_KINDS:
             fail("user printer presets are not supported in this version. Use the system printer preset.")
         try:

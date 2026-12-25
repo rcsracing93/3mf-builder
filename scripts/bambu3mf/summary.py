@@ -39,6 +39,7 @@ def plate_line(job, cfg):
 
 
 def format_summary(job, s):
+    from .job import PLATE_KEY
     cfg = s.config
     n = s.result.n
     L = []
@@ -53,7 +54,8 @@ def format_summary(job, s):
         nt = cfg["nozzle_temperature"]
         vf = s.result.vf
         start = sum(vf[:i])
-        L.append("  %d  %s  %s  nozzle %s C  flow %s" % (i + 1, f["color"], f["preset"], nt[start], cfg["filament_flow_ratio"][start]))
+        bed = (cfg.get(PLATE_KEY.get(cfg.get("curr_bed_type") or "")) or [])[i:i + 1]
+        L.append("  %d  %s  %s  nozzle %s C%s  flow %s" % (i + 1, f["color"], f["preset"], nt[start], "  bed %s C" % bed[0] if bed else "", cfg["filament_flow_ratio"][start]))
         sp = f.get("spool")
         if sp:
             L.append("     spool %s (ledger %s%s): %s" % (sp["name"], sp["ledger"], (", measured " + sp["date"]) if sp.get("date") else "",

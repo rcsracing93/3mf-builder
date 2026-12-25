@@ -5,7 +5,6 @@ Run: python3 -I tests/test_calib_status.py"""
 import contextlib, io, json, os, shutil, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(H), "scripts"))
-os.environ.pop("BAMBU_STUDIO_USER_DIR", None)
 import build_bambu_3mf  # noqa: E402
 from bambu3mf import studio_detect  # noqa: E402
 studio_detect.detect = lambda: None                      # the newest supported version, never the installed Studio

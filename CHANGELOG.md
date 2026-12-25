@@ -33,7 +33,8 @@
 - The validator no longer warns that a pattern, `ironing_type` or `fuzzy_skin` cannot be set in a height range.
 - An object with a raft has no brim in Studio, so its brim no longer stops a job at the load line. A pause clearly above the top layer of an object with a
   raft is refused; Studio skipped it without a word.
-- Clear messages: of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
+- The console shows the bed temperature of each filament. A Studio folder that cannot be read no longer hides the nearest preset names.
+- Clear messages: which plate name is the smooth PEI plate; of two changes at one height, the one that Studio runs; a Windows path in double quotes (`"parts\cube.stl"`); your own presets in patch mode.
 - `--help` of `validate_bambu_3mf.py` and `sanitize_3mf.py` ends with exit code 0. A name with three backticks no longer cuts off the block in the summary.
 
 ## 2.1.0 (2026-12-24)
