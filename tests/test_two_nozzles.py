@@ -142,10 +142,18 @@ def advice(objects, **kw):
     return text, bool(spot and s and not [x for x in s.warnings if "reach all of that" in x or "over the edge" in x])
 
 
+L270 = '[[object.part]]\nmesh = "%s"\nfilament = 1\n' % bar(270)
+for name, more, part, want in (("one part", "", "", True), ("two parts", "", L270, False), ("two copies", "copies = 2\n", "", False)):
+    _j, _s, why = build(P1S, obj("L", 1, bar(270), more=more, part=part), colors=("#FF0000",))
+    check("P1S, 270 mm, %s: %s advice to turn it" % (name, "the" if want else "no"), "does not fit" in why and ("rotate = [0, 0, 45]" in why) == want, why)
+
+
 bad = [w for w in (300.4, 307.77, 310.33, 318.01, 324.99) if not advice(lambda at, w=w: obj("L", 1, bar(w), more=at), colors=("#FF0000",))[1]]
 check("parts of 300 to 325 mm, also with parts of a mm: the position works", not bad, bad)
 text, ok = advice(lambda at: obj("Sign", 1, bar(340), more=at, part='[[object.part]]\nmesh = "%s"\nfilament = 2\n' % bar(315)))
 check("a base of 340 mm with letters of 315 mm: no position, none works", "position" not in text and "at most 325 mm" in text, text)
+_j, s, why = build(H2D, obj("Sign", 1, bar(340), part='[[object.part]]\nmesh = "%s"\nfilament = 2\n' % bar(315)))
+check("... and no other warning names a position", s and not [x for x in s.warnings if "reach all of that" in x and "position" in x], why or s.warnings)
 text, ok = advice(lambda at: obj("L", 1, bar(325), more=at), colors=("#FF0000",), top='[settings]\nbrim_type = "outer_only"\nbrim_width = 5')
 check("325 mm with a brim: no position, the brim would go over the edge", "position" not in text and "less brim" in text, text)
 two = os.path.join(tmp, "two.stl")

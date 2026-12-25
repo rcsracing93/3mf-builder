@@ -36,9 +36,9 @@
 - The console shows the bed temperature of each filament. A Studio folder that cannot be read no longer hides the nearest preset names.
 - Clearer for printers with two nozzles: a part that is too wide for one nozzle gets a position or a width that works, a job that tries to choose the nozzle
   is told who does, and a filament of another printer brings up the same filament for yours first.
-- A mesh in the wrong unit: one that was drawn in meters no longer gets the advice to set `units = "inch"`, one that is far too large is told to check the
-  export, and a part that fits the bed only when it is turned gets the `rotate` line.
-- Supports of another material: the refusal names the setting that causes it and the materials that do work, the hint names every line to write, and the
+- A mesh in the wrong unit: for a very small one the warning also names meters, one that is more than twice the size of the bed is told to check the
+  export, and a part that may fit the bed when it is turned gets the `rotate` line.
+- Supports of another material: the refusal names the setting that causes it and the materials that do work (TPU has none), the hint names every line to write, and the
   summary says which slot prints the layers that touch the part. On a printer with two nozzles it also says that Studio chooses the nozzles.
 - Patch mode for somebody who has never written a job file: the README has the whole way, a job with only the `patch` line names the printer, slots and colors
   of the file, and missing or curly quotes, a setting in the wrong place, a slot that does not exist and a pause above the model say what to write.

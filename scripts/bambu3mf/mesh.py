@@ -489,10 +489,11 @@ def read_mesh(path):
 WARN_TRI, STRONG_TRI, STOP_TRI = 2_000_000, 5_000_000, 10_000_000
 
 
-def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
+def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None, turn=True):
     """Returns (errors, warnings). May flip the mesh in place if it is inside-out (reported as a warning).
     bed = (xsize, ysize, zsize) printable volume in mm, or None. rot = the object's (x, y, z) turn in degrees, or None: the mesh is
-    turned after the volume check and before the size check; mesh.bbox0 keeps the box before the turn."""
+    turned after the volume check and before the size check; mesh.bbox0 keeps the box before the turn.
+    turn: whether a mesh that is too large may get the advice to turn its object."""
     errs, warns = [], ["%s: %s. %s" % (where, mesh.name, BEAMS)] if mesh.beams else []
     if _UNIT_MM.get(mesh.unit, 1.0) != 1.0:              # a 3MF that names its unit is in mm already
         if units == "inch":
@@ -561,7 +562,7 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     fits_inch = bed is not None and all(s * 25.4 <= b for s, b in zip(size0, bed))
     asis = big / 25.4 if units == "inch" and mesh.unit != "inch" else big      # as drawn, before units = "inch"
     meters = "The largest side would be %.0f mm if it was drawn in meters: the builder cannot convert those, so scale it by 1000 in your CAD or mesh tool and export it again" % (asis * 1000)
-    if asis < 0.5 and big < 3.0 and bed is not None and asis * 1000 <= max(bed):
+    if _UNIT_MM.get(mesh.unit, 1.0) == 1.0 and asis < 0.5 and big < 3.0 and bed is not None and asis * 1000 <= max(bed):
         warns.append("%s: the largest side is only %.2f mm%s. %s.%s" % (where, big, ", also with units = \"inch\"" if asis != big else "", meters,
                      "" if asis != big else " If it was drawn in inches it would be %.1f mm: then write units = \"inch\" under its [[object.part]]." % (big * 25.4)))
     elif units == "mm" and big < 10.0 and fits_inch:
@@ -570,14 +571,14 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     if bed:
         if size[0] > bed[0] or size[1] > bed[1] or size[2] > bed[2]:
             fix = ""
-            if asis != big and all(s / 25.4 <= b for s, b in zip(size, bed)):
+            if asis != big and (big > 2 * max(bed) or all(s / 25.4 <= b for s, b in zip(size, bed))):
                 fix = " units = \"inch\" made it 25.4 times larger: remove that line if the model is in mm."
             elif big > 2 * max(bed):
                 fix = " That is far too large: check that your CAD tool exports in mm, and export it again."
-            elif not rot and size[2] <= bed[2]:
+            elif turn and not rot and size[2] <= bed[2]:
                 for a, s, c in ((90, 1.0, 0.0), (45, 0.5 ** 0.5, 0.5 ** 0.5)):
                     if size[0] * c + size[1] * s <= bed[0] and size[0] * s + size[1] * c <= bed[1]:
-                        fix = " It fits when you turn it: write rotate = [0, 0, %d] under its [[object]]." % a
+                        fix = " It may fit when you turn it: write rotate = [0, 0, %d] under its [[object]]." % a
                         break
             errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s.%s" % (
                 where, size[0], size[1], size[2], bed[0], bed[1], bed[2],

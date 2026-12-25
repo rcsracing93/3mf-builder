@@ -151,11 +151,17 @@ def check_support(job, raw, chk):
         keys = {"always"} | {"%s<%s" % (mats[b][0], mats[sif][0]) for b in parts if b in mats and sif in mats and b != sif}
         job.support_lines += ["recipe %s: %s" % (name, t) for k, t in sorted(RECIPES[name]["notes"].items()) if k in keys]
         if name == "support-interface" and sif in mats:
-            st = job.settings
-            base = int(float(str(_one(st.get("support_filament", 0)) or 0)))
-            zero = float(str(_one(st.get("support_top_z_distance", 0)))) == 0
-            job.support_lines.append("Support is on. The layers that touch the part: slot %d (%s). The rest: %s.%s" % (
-                sif, mats[sif][0], "slot %d" % base if base else "the part's filament", " The gap of 0 mm is meant: the two materials do not bond." if zero else ""))
+            said = {}                                       # {text: names of the objects it is true for}
+            for ob in job.objects:
+                st = {**job.settings, **(ob.get("settings") or {})}
+                own, base = (int(float(str(_one(st.get(k)) or 0))) for k in ("support_interface_filament", "support_filament"))
+                if not _on(st.get("enable_support")) or own not in mats:
+                    continue
+                body = {p["filament"] for p in ob["parts"]} | set(ranges.job_filaments(ob.get("height_ranges")))
+                apart = float(str(_one(st.get("support_top_z_distance", 0)))) == 0 and all(b in mats and _allowed_with(mats[b][0], mats[own][0]) for b in body)
+                said.setdefault("The layers that touch the part: slot %d (%s). The rest: %s.%s" % (
+                    own, mats[own][0], "slot %d" % base if base else "the part's filament", " The gap of 0 mm is meant: the two materials do not bond." if apart else ""), []).append(ob["name"])
+            job.support_lines += ["Support is on%s. %s" % (" for " + ", ".join(names) if len(said) > 1 or len(names) < len(job.objects) else "", t) for t, names in said.items()]
         job.support_lines.append("recipe %s: not print-tested. A small test print is offered, never required." % name)
         return
     if not _on(job.settings.get("enable_support")):
@@ -164,10 +170,13 @@ def check_support(job, raw, chk):
     for s in ([sif] if sif else [s for s in mats if s not in parts]):
         for b in parts:
             if b != s and b in mats and s in mats and _allowed_with(mats[b][0], mats[s][0]):
+                recipe = "[%s]" % ", ".join('"%s"' % r for r in job.recipes + ["support-interface"]) if job.recipes else '"support-interface"'
+                off = "support_interface_not_for_body" in job.settings and not _on(job.settings["support_interface_not_for_body"])
                 job.support_lines.append('hint: recipe "support-interface" fits %s (slot %d) with %s (slot %d): Bambu\'s zero-gap interface. '
-                                         'To use it, add recipe = "support-interface" at the top of the job%s%s.' % (
-                                             mats[b][0], b, mats[s][0], s, "" if sif else ", and support_interface_filament = %d under [settings]" % s,
-                                             ", and remove support_filament" if str(_one(job.settings.get("support_filament", "0"))) not in ("", "0") else ""))
+                                         'To use it, %s recipe = %s at the top of the job%s%s%s.' % (
+                                             mats[b][0], b, mats[s][0], s, "write" if job.recipes else "add", recipe, "" if sif else ", and support_interface_filament = %d under [settings]" % s,
+                                             ", and remove support_filament" if any(str(_one(t.get("support_filament", "0"))) not in ("", "0") for t in [job.settings] + [ob.get("settings") or {} for ob in job.objects]) else "",
+                                             ", and remove support_interface_not_for_body" if off else ""))
                 return
 
 

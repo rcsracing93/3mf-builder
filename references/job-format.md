@@ -464,9 +464,9 @@ filament", for example Generic HIPS), then the `filament_type`.
 |---|---|---|---|
 | PLA, PLA-CF | Support for PLA | interface | `support-interface` |
 | PLA, PLA-CF | Support for PLA/PETG | interface | `support-interface` |
-| PLA | PETG | interface | `support-interface` (note: "Open the door of the printer while it prints [W6].") |
+| PLA | PETG | interface | `support-interface` (note: "If the printer has a door, open it while it prints [W6].") |
 | PETG, PETG-CF | Support for PLA/PETG | interface | `support-interface` |
-| PETG | PLA | interface | `support-interface` (note: "Open the door of the printer while it prints [W6]. Large flat interface areas can stick less [W6].") |
+| PETG | PLA | interface | `support-interface` (note: "If the printer has a door, open it while it prints [W6]. Large flat interface areas can stick less [W6].") |
 | PLA, PLA-CF | PVA | interface and base | by hand |
 | ABS | Support for ABS | interface | by hand |
 | PA-CF, PA-GF, PA6-CF | Support for PA/PET | interface | by hand |

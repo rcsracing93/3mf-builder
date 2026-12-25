@@ -91,6 +91,7 @@ def load_geometry(job, bed, height):
         for pj, p in enumerate(o["parts"], 1):
             where = "[[object]] #%d part #%d (%s)" % (oi, pj, os.path.basename(p["mesh"]))
             # o.get: the calibration tower has no rotate key; the last one because only a normal part is checked against the bed
+            alone = getattr(job, "turnable", True) and o.get("copies", 1) == 1 and sum(q["type"] == "normal_part" for q in o["parts"]) == 1
             key = (p["mesh"], p["units"], o.get("rotate"), p["type"] == "normal_part")
             if key not in cache:
                 try:
@@ -98,7 +99,7 @@ def load_geometry(job, bed, height):
                 except meshmod.MeshError as e:
                     errs.append("%s: %s" % (where, e)); continue
                 e2, w2 = meshmod.check_mesh(m, where, units=p["units"], bed=None if p["type"] != "normal_part" else (bed[2] - bed[0], bed[3] - bed[1], height),
-                                            allow_large=getattr(job, "allow_large", False), rot=o.get("rotate"))
+                                            allow_large=getattr(job, "allow_large", False), rot=o.get("rotate"), turn=alone)
                 errs.extend(e2); warns.extend(w2)
                 cache[key] = (m, bool(e2))
             m, bad = cache[key]
@@ -562,7 +563,8 @@ def brim_warnings(objs, nplates):
             a, b = on[i][0], on[j][0]
             who = "two copies of [[object]] #%d (%s)" % (a.index, a.name) if a is b else "[[object]] #%d (%s) and #%d (%s)" % (a.index, a.name, b.index, b.name)
             text, keys = purgeline.meet_text(hit, who, *[("[[object]] #%d (%s)" % (o.index, o.name), o.solid) for o in (a, b)])
-            out.append("plate %d: %s. Put them %.1f mm further apart with position = [x, y], put fewer parts on the plate, or set a smaller %s." % (k, text, need - d, keys))
+            out.append("plate %d: %s. Put them %.1f mm further apart with position = [x, y]%s, put fewer parts on the plate, or set a smaller %s." % (
+                k, text, need - d, " (a position needs copies = 1, so give each copy an [[object]] of its own)" if any(o.src["copies"] > 1 for o in (a, b)) else "", keys))
     return out
 
 
@@ -668,7 +670,7 @@ def out_of_reach(objs, cfg, free=lambda ob, x, y: True):
                 fix = "Use a part that is at most %.0f mm wide" % widest
             elif len(on) == 1 and len(on[0].inst) == 1:     # alone on the plate: a place at one side, when every filament is reached there
                 x, y = on[0].inst[0]
-                fix = "Use a smaller part, or less brim or skirt" if len(boxes[k, f]) == 1 else "Bring the parts of this object closer together in your CAD tool, or use smaller ones"
+                fix = "Use a smaller part, or less brim or skirt if there is one" if len(boxes[k, f]) == 1 else "Bring the parts of this object closer together in your CAD tool, or use smaller ones"
                 spots = []
                 for v in mine:
                     for a in areas:
