@@ -10,7 +10,7 @@ import os
 
 try:
     import tomllib
-except ImportError:                      # Python 3.8-3.10: vendored tomli
+except ImportError:                      # Python 3.9 and 3.10: vendored tomli
     from ._vendor import tomli as tomllib
 
 ENV_VAR = "BAMBU_CALIBRATION_LEDGER"
