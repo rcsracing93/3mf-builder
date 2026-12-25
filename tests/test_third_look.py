@@ -95,7 +95,7 @@ def found(p, level=None):
 # ---- first minutes of a new user (W8)
 p, w = run(head().replace("[settings]", 'plate_type = "Smooth PEI"\n[settings]') + obj())
 check("a wrong plate name: the message says which one is the smooth PEI plate", p is None and "High Temp Plate (the smooth PEI plate)" in w, w)
-p, w = run(head() + obj().replace("mesh = '%s'" % CUBE, 'mesh = "C:\\temp\\a.stl"'))
+p, w = run(head() + obj().replace("mesh = '%s'" % CUBE, 'mesh = "C:\\temp\\base.stl"'))
 check("a path with \\t: one message, not also 'file not found'", p is None and "single quotes" in w and "file not found" not in w, w)
 udir = tempfile.mkdtemp(prefix="locked.")
 real, os.listdir = os.listdir, lambda *a: (_ for _ in ()).throw(PermissionError(1, "Operation not permitted")) if a and str(a[0]).startswith(udir) else real(*a)

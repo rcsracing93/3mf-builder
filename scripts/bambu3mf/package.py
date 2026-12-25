@@ -640,9 +640,9 @@ def tower_collisions(objs, cfg, heights, bed, towers, lines, combined, errs, war
     errs[:] = list(dict.fromkeys(errs))
 
 
-def out_of_reach(objs, cfg):
+def out_of_reach(objs, cfg, free=lambda ob, x, y: True):
     """Warnings for a filament that no single nozzle can print: a printer with two nozzles gives each its own area, and Studio puts a filament
-    on one nozzle for the whole plate (Studio 2.9.2, Print.cpp)."""
+    on one nozzle for the whole plate (Studio 2.9.2, Print.cpp). free(object, x, y): whether an object alone on its plate can stand there."""
     # shortcut: the filament of each normal part only, no supports, brims, painted colors, height ranges or *_filament settings; upgrade when a user meets one of these at the edge
     areas = [bed_rect({"printable_area": str(a).split(",")}) for a in cfg.get("extruder_printable_area") or []]
     if len(areas) < 2:
@@ -655,20 +655,28 @@ def out_of_reach(objs, cfg):
                 for x, y in ob.inst:
                     b = tuple(c + s * (hi[i] - lo[i]) / 2.0 for s in (-1, 1) for i, c in enumerate((x + p.cobj[0], y + p.cobj[1])))
                     boxes.setdefault((ob.src["plate"], p.filament), []).append(b)
-    out = []
-    for (k, f), every in sorted(boxes.items()):
-        b = tuple(fn(e[i] for e in every) for i, fn in enumerate((min, min, max, max)))
-        if all(wipetower.beyond(a, b) > 1e-6 for a in areas):
+    out, whole = [], {key: tuple(fn(e[i] for e in every) for i, fn in enumerate((min, min, max, max))) for key, every in boxes.items()}
+
+    def reached(b, dx=0.0, dy=0.0):
+        return any(wipetower.beyond(a, (b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy)) <= 1e-6 for a in areas)
+    for (k, f), b in sorted(whole.items()):
+        if not reached(b):
+            on, mine = [ob for ob in objs if ob.src["plate"] == k], [v for (p, _f), v in whole.items() if p == k]
+            widest = max(a[2] - a[0] for a in areas)
             fix = "Use a smaller part, move the parts closer together, or put them on two plates"
-            on = [ob for ob in objs if ob.src["plate"] == k]
-            if len(on) == 1 and len(on[0].inst) == 1:       # nothing to move it closer to: a place at one side of the plate, or a smaller part
+            if len(boxes[k, f]) == 1 and b[2] - b[0] > widest:
+                fix = "Use a part that is at most %.0f mm wide" % widest
+            elif len(on) == 1 and len(on[0].inst) == 1:     # alone on the plate: a place at one side, when every filament is reached there
                 x, y = on[0].inst[0]
-                fix = "Use a part that is at most %.0f mm wide" % max(a[2] - a[0] for a in areas)
-                for a in areas:
-                    dx, dy = (max(a[i] - b[i], 0.0) + min(a[i + 2] - b[i + 2], 0.0) for i in (0, 1))
-                    if wipetower.beyond(a, (b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy)) <= 1e-6:
-                        fix = "Put it at one side of the plate: position = [%s, %s]" % (rangesmod._g(round(x + dx, 2)), rangesmod._g(round(y + dy, 2)))
-                        break
+                fix = "Use a smaller part, or less brim or skirt" if len(boxes[k, f]) == 1 else "Bring the parts of this object closer together in your CAD tool, or use smaller ones"
+                spots = []
+                for v in mine:
+                    for a in areas:
+                        d = [max(a[i] - v[i], 0.0) + min(a[i + 2] - v[i + 2], 0.0) for i in (0, 1)]
+                        spots += [tuple(float("%.2f" % (c + m + (math.copysign(r, m) if m else 0.0))) for c, m in zip((x, y), d)) for r in (0.0, 0.005)]      # or rounded away from the edge
+                spots = [t for t in spots if all(reached(v, t[0] - x, t[1] - y) for v in mine) and free(on[0], *t)]
+                if spots:
+                    fix = "Put it at one side of the plate: position = [%s, %s]" % tuple(map(rangesmod._g, min(spots, key=lambda t: abs(t[0] - x) + abs(t[1] - y))))
             out.append("plate %d: filament %d prints from x %.0f to %.0f, and no nozzle of this printer can reach all of that (%s). Studio prints a filament with "
                        "one nozzle per plate, so it may refuse to slice. %s." % (
                            k, f, b[0], b[2], ", ".join("nozzle %d: x %.0f to %.0f" % (i, a[0], a[2]) for i, a in enumerate(areas, 1)), fix))
@@ -1005,7 +1013,12 @@ def build(job, out_path=None):
     warns[before_lint:before_lint] = late
     tower_collisions(objs, cfg, plate_heights, bed, towers, lines, combined, errs, warns)
     warns.extend(brim_warnings(objs, nplates))
-    warns.extend(out_of_reach(objs, cfg))
+
+    def free(ob, x, y):
+        k = ob.src["plate"]
+        keep = [wipetower.reach(cfg, t, plate_heights[k]) for n, grows, own in [towers[k]] for t in wipetower.tower_boxes(own, n, plate_heights[k], bed, k, grows)] if k in towers else []
+        return wipetower.beyond(bed, _box(ob, x, y, getattr(ob, "grow", 0.0))) <= 1e-6 and _fits([(ob, x, y)], [], keep, cfg, bed, lines, combined.get(k, (0.0, None))[0])
+    warns.extend(out_of_reach(objs, cfg, free))
     each = res.vp if len(cfgmod.nozzle_types(cfg)) > 1 else 1   # entries of a per-nozzle setting on an object
     corner = purgeline.excluded(cfg)
     for ob in objs:

@@ -165,7 +165,7 @@ FILAMENT_ALIASES = {"nozzle_temp": "nozzle_temperature", "nozzle_temp_first_laye
 PLATE_KEY = {"Cool Plate": "cool_plate_temp", "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
              "Textured PEI Plate": "textured_plate_temp", "Supertack Plate": "supertack_plate_temp",
              "3D Effect Plate": "effect_plate_temp"}                  # Studio 2.9.2 and newer (curr_bed_type enum)
-NOZZLE_CHOICE = "A job cannot choose the nozzle for a filament: Studio does that when it slices, and you can change it in Studio"
+NOZZLE_CHOICE = "On a printer with two nozzles, Studio chooses the nozzle for each filament when it slices, and you can change it there; a job cannot"
 DEFAULT_PLATE = "Textured PEI Plate"                         # a job without plate_type; it comes with every printer of 2.9.2 (default_bed_type)
 PLATE_BED_ALIASES = ("bed_temp", "bed_temp_first_layer")      # resolved from the job's plate_type, see _settings_table
 ALIASES = {"print": PRINT_ALIASES, "filament": FILAMENT_ALIASES}
@@ -674,8 +674,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         pcfg, _ = ps.resolve("process", job.process)
         cp = pcfg.get("compatible_printers")
         if cp and job.printer not in cp:
-            chk.err("process", "%r is not made for %r. Presets for this printer: %s.%s" % (
-                job.process, job.printer, "; ".join(ps.compatible("process", job.printer)[:8]) or "none found",
+            chk.err("process", "%r is not made for %r. Presets for this printer: %s (all of them: --list process --printer \"%s\").%s" % (
+                job.process, job.printer, "; ".join(ps.compatible("process", job.printer)[:8]) or "none found", job.printer,
                 ps.user_compat_note("process", job.process, job.printer)))
 
     # ---- plate type -----------------------------------------------------------------------
@@ -737,8 +737,8 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
                     chk.err(w + ".preset", "%r is a base template, not a selectable preset" % preset)
                 cp = fcfg.get("compatible_printers")
                 if cp and printer_ok and job.printer not in cp:
-                    chk.err(w + ".preset", "%r is not made for %r. The nearest presets for this printer: %s (all of them: --list filament).%s" % (
-                        preset, job.printer, "; ".join(ps.compatible("filament", job.printer, like=preset)[:8]) or "none found",
+                    chk.err(w + ".preset", "%r is not made for %r. The nearest presets for this printer: %s (all of them: --list filament --printer \"%s\").%s" % (
+                        preset, job.printer, "; ".join(ps.compatible("filament", job.printer, like=preset)[:8]) or "none found", job.printer,
                         ps.user_compat_note("filament", preset, job.printer)))
                 entry["meta"] = meta
                 if meta.get("user"):
@@ -802,7 +802,7 @@ def load_job(path, root=None, user_presets=None, strict_version=False):
         if not isinstance(o, dict):
             chk.err(w, "must be a table"); continue
         for k in o:
-            if k in ("mesh", "filament"):
+            if k in ("mesh", "filament", "units"):
                 chk.err("%s.%s" % (w, k), "belongs in an [[object.part]] table under this object")
             elif k not in OBJECT_KEYS:
                 chk.err("%s.%s" % (w, k), "unknown key.%s" % ((" Closest: " + ", ".join(_closest(k, OBJECT_KEYS))) if _closest(k, OBJECT_KEYS) else ""))

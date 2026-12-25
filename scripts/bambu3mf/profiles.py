@@ -230,7 +230,7 @@ class ProfileSet:
                 out.append(n)
         if like:
             ranked = sorted(((self._near(like, x), x) for x in out), reverse=True)
-            return [x for (material, _whole), x in ranked if material >= 0.4][:8] or out
+            return [x for (material, _whole), x in ranked if material >= 0.4][:8] or difflib.get_close_matches(like, out, n=8, cutoff=0.4) or out
         return out
 
     @staticmethod

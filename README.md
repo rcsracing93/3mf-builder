@@ -189,7 +189,7 @@ python3 scripts/validate_bambu_3mf.py cube.3mf
 python3 scripts/build_bambu_3mf.py --list filament --printer "Bambu Lab P1S 0.4 nozzle" --match PETG
 ```
 
-The check also takes `--privacy` (personal-data scan) and `--json`. The 3MF lands in the folder you are in (`--out` can name another one).
+The check also takes `--privacy` (personal-data scan) and `--json`. A name after `--out` lands in the folder you are in; without `--out` the 3MF lands next to the job file.
 
 A job without `plate_type` is built for the **Textured PEI** plate, and the summary says `Plate: Textured PEI (default)`. For another plate, write
 for example `plate_type = "Cool Plate"` in the job: the bed temperature depends on it. The names are `Cool Plate`, `Engineering Plate`, `High Temp Plate`
@@ -222,8 +222,11 @@ filament = 2
 - One mesh file per color, exported from the same drawing: the builder keeps the parts of one object where they are to each other. Letters that must stand on a
   3 mm base start at 3 mm in the drawing; at 0 they end up inside the base.
 - A mesh name starts at the folder of the job file. On Windows write `C:/parts/base.stl`, or use single quotes: `'C:\parts\base.stl'`.
-- For another printer change the three names. For an H2D they are `Bambu Lab H2D 0.4 nozzle`, `0.20mm Standard @BBL H2D` and `Bambu PLA Basic @BBL H2D`; `--list`
-  shows the names for yours.
+- For one color, keep one `[[filament]]` and one `[[object.part]]`.
+- A mesh counts as mm. When it was drawn in inches, write `units = "inch"` under its `[[object.part]]`.
+- For another printer change the three names. For an H2D they are `Bambu Lab H2D 0.4 nozzle`, `0.20mm Standard @BBL H2D` and `Bambu PLA Basic @BBL H2D`; for an
+  A1 mini `Bambu Lab A1 mini 0.4 nozzle`, `0.20mm Standard @BBL A1M` and `Bambu PLA Basic @BBL A1M`. `--list printer` shows the names of the printers;
+  `--list process` and `--list filament`, each with `--printer "<name>"`, show the rest.
 - Build it: `python3 scripts/build_bambu_3mf.py sign.toml --out sign.3mf`. Then open `sign.3mf` in Bambu Studio and slice it.
 
 Every key is in [references/job-format.md](references/job-format.md). Working jobs are in `examples/`.

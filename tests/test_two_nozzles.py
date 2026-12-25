@@ -26,7 +26,7 @@ H2D, P1S = ("Bambu Lab H2D 0.4 nozzle", "0.20mm Standard @BBL H2D", "Bambu PLA B
 
 
 def bar(w, d=20, h=10):
-    p = os.path.join(tmp, "bar%d.stl" % w)
+    p = os.path.join(tmp, "bar%g.stl" % w)
     v = [(x, y, z) for z in (0, h) for y in (0, d) for x in (0, w)]
     f = [(0, 2, 3), (0, 3, 1), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4), (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5)]
     with open(p, "wb") as fh:
@@ -132,13 +132,39 @@ spot = re.search(r"position = \[[^\]]*\]", " ".join(s.warnings)) if s else None
 check("a part of 325 mm: the warning names a position", spot, why or s.warnings)
 job, s, why = build(H2D, obj("L", 1, bar(325), more=(spot.group(0) if spot else "") + "\n"), colors=("#FF0000",))
 check("... and with that position there is no such warning", spot and s and not [x for x in s.warnings if "reach all of that" in x], why or s.warnings)
+
+def advice(objects, **kw):
+    """(the reach warning, whether the same job with the position it names builds without a new warning about reach or the edge)."""
+    _j, s, why = build(H2D, objects(""), **kw)
+    text = next((x for x in s.warnings if "reach all of that" in x), "") if s else why
+    spot = re.search(r"position = \[[^\]]*\]", text)
+    _j, s, why = build(H2D, objects((spot.group(0) if spot else "") + "\n"), **kw)
+    return text, bool(spot and s and not [x for x in s.warnings if "reach all of that" in x or "over the edge" in x])
+
+
+bad = [w for w in (300.4, 307.77, 310.33, 318.01, 324.99) if not advice(lambda at, w=w: obj("L", 1, bar(w), more=at), colors=("#FF0000",))[1]]
+check("parts of 300 to 325 mm, also with parts of a mm: the position works", not bad, bad)
+text, ok = advice(lambda at: obj("Sign", 1, bar(340), more=at, part='[[object.part]]\nmesh = "%s"\nfilament = 2\n' % bar(315)))
+check("a base of 340 mm with letters of 315 mm: no position, none works", "position" not in text and "at most 325 mm" in text, text)
+text, ok = advice(lambda at: obj("L", 1, bar(325), more=at), colors=("#FF0000",), top='[settings]\nbrim_type = "outer_only"\nbrim_width = 5')
+check("325 mm with a brim: no position, the brim would go over the edge", "position" not in text and "less brim" in text, text)
+two = os.path.join(tmp, "two.stl")
+with open(bar(10, 10), "rb") as fh:
+    raw = fh.read()[84:]
+far = b"".join(struct.pack("<12fH", *[v + (320 if i in (3, 6, 9) else 0) for i, v in enumerate(struct.unpack("<12fH", raw[j:j + 50])[:12])], 0) for j in range(0, len(raw), 50))
+with open(two, "wb") as fh:
+    fh.write(b"\0" * 80 + struct.pack("<I", 12) + far)
+text, ok = advice(lambda at: obj("Pair", 1, bar(10, 10), more=at, part='[[object.part]]\nmesh = "%s"\nfilament = 1\n' % two), colors=("#FF0000",))
+check("one object of two small parts far apart: closer together, not smaller than 325 mm", "closer together" in text and "at most" not in text, text)
 job, s, why = build(H2D, obj("A", 1), colors=("#FF0000",), fil=P1S[2])
 check("a P1S filament on an H2D: the same filament for the H2D comes first", "nearest presets for this printer: %s;" % H2D[2] in why, why)
 job, s, why = build(H2D, '[[object]]\nmesh = "%s"\n' % CUBE, colors=("#FF0000",))
+check("no filament of that material for the printer: names that are near, not the first of the alphabet",
+      any("PLA" in x for x in ProfileSet("2.9.2.62").compatible("filament", "Bambu Lab P3C 0.4 nozzle", like="SUNLU PLA+ 2.0 @BBL P1S 0.4 nozzle")[:8]))
 check("mesh on the object: the message says where it belongs", "[[object]] #1.mesh: belongs in an [[object.part]] table" in why, why)
 for name, extra in (("nozzle", 'nozzle = "left"\n'), ("filament_map", "[filament.settings]\nfilament_map = 1\n")):
     job, s, why = build(H2D, extra + obj("A", 1), colors=("#FF0000",))
-    check("%s in a job: the message says that Studio chooses the nozzle" % name, "Studio does that when it slices" in why, why)
+    check("%s in a job: the message says that Studio chooses the nozzle" % name, "Studio chooses the nozzle for each filament" in why, why)
 
 # ---- settings on the wrong level
 job, s, why = build(P1S, obj("A", 1, more="[object.settings]\nenable_prime_tower = false\nspiral_mode = true\nwall_loops = 4\nseam_position = \"back\"\n",

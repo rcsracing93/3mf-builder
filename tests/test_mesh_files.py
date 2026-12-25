@@ -232,6 +232,26 @@ for form in ('<metadatagroup><metadata name="cura:%s" type="xs:boolean">%s</meta
 m, e, w = load(write("long.stl", stl_bin([[(x * 15, y, z) for x, y, z in t] for t in cube_tris()])))
 check("a part that is too large: no advice about inches, which would make it larger", e and "does not fit" in e[0] and "inch" not in e[0], e)
 
+# ---- the wrong unit (W12)
+def bar(name, k, size=(100, 40, 20)):
+    return write(name, stl_bin([[tuple(c / 20 * s * k for c, s in zip(p, size)) for p in t] for t in cube_tris()]))
+
+
+m, e, w = load(bar("inch.stl", 1 / 25.4))
+check("drawn in inches: the line to write and where", not e and any('units = "inch" under its [[object.part]]' in x and "100 mm" in x for x in w), e or w)
+m, e, w = load(bar("m.stl", 0.001))
+check("drawn in meters: 100 mm, scale it by 1000", not e and any("100 mm if it was drawn in meters" in x and "by 1000" in x for x in w), e or w)
+m, e, w = load(bar("m.stl", 0.001), units="inch")
+check("... with units = \"inch\" it is still tiny: the warning stays", not e and any("only 2.54 mm" in x and "100 mm if it was drawn in meters" in x for x in w), e or w)
+m, e, w = load(bar("mm.stl", 1), units="inch")
+check("a mesh in mm with units = \"inch\": remove that line", e and "remove that line" in e[0], e)
+m, e, w = load(bar("big.stl", 25.4))
+check("2540 mm: check the unit of the export", e and "exports in mm" in e[0], e)
+m, e, w = load(bar("long.stl", 1, (270, 40, 20)))
+check("270 mm on a bed of 256: it fits when turned by 45 degrees", e and "rotate = [0, 0, 45] under its [[object]]" in e[0], e)
+m, e, w = load(bar("long.stl", 1, (270, 40, 20)), rot=(0, 0, 45))
+check("... and it does", not e, e)
+
 # ---- the mesh fixes themselves (third look) -------------------------------------------------------------------------------------------------------
 import math, random  # noqa: E402,E401
 from bambu3mf import mesh as meshmod  # noqa: E402

@@ -559,12 +559,27 @@ def check_mesh(mesh, where, units="mm", bed=None, allow_large=False, rot=None):
     size0 = tuple(mesh.bbox0[1][i] - mesh.bbox0[0][i] for i in range(3))     # the inch hint reads the box as drawn
     big = max(size0)
     fits_inch = bed is not None and all(s * 25.4 <= b for s, b in zip(size0, bed))
-    if units == "mm" and big < 10.0 and fits_inch:
-        warns.append("%s: the largest side is %.2f mm (%.0f mm if it was drawn in inches, which still fits the bed). If the model is in inches, set units = \"inch\" on this part. The builder never rescales on its own." % (
+    asis = big / 25.4 if units == "inch" and mesh.unit != "inch" else big      # as drawn, before units = "inch"
+    meters = "The largest side would be %.0f mm if it was drawn in meters: the builder cannot convert those, so scale it by 1000 in your CAD or mesh tool and export it again" % (asis * 1000)
+    if asis < 0.5 and big < 3.0 and bed is not None and asis * 1000 <= max(bed):
+        warns.append("%s: the largest side is only %.2f mm%s. %s.%s" % (where, big, ", also with units = \"inch\"" if asis != big else "", meters,
+                     "" if asis != big else " If it was drawn in inches it would be %.1f mm: then write units = \"inch\" under its [[object.part]]." % (big * 25.4)))
+    elif units == "mm" and big < 10.0 and fits_inch:
+        warns.append("%s: the largest side is %.2f mm (%.0f mm if it was drawn in inches, which still fits the bed). If the model is in inches, write units = \"inch\" under its [[object.part]]. The builder never rescales on its own." % (
             where, big, big * 25.4))
     if bed:
         if size[0] > bed[0] or size[1] > bed[1] or size[2] > bed[2]:
-            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s." % (
+            fix = ""
+            if asis != big and all(s / 25.4 <= b for s, b in zip(size, bed)):
+                fix = " units = \"inch\" made it 25.4 times larger: remove that line if the model is in mm."
+            elif big > 2 * max(bed):
+                fix = " That is far too large: check that your CAD tool exports in mm, and export it again."
+            elif not rot and size[2] <= bed[2]:
+                for a, s, c in ((90, 1.0, 0.0), (45, 0.5 ** 0.5, 0.5 ** 0.5)):
+                    if size[0] * c + size[1] * s <= bed[0] and size[0] * s + size[1] * c <= bed[1]:
+                        fix = " It fits when you turn it: write rotate = [0, 0, %d] under its [[object]]." % a
+                        break
+            errs.append("%s: %.1f x %.1f x %.1f mm does not fit the printable volume %.0f x %.0f x %.0f mm%s.%s" % (
                 where, size[0], size[1], size[2], bed[0], bed[1], bed[2],
-                (" after rotate = [%s]" % ", ".join("%.9g" % a for a in rot)) if rot else ""))
+                (" after rotate = [%s]" % ", ".join("%.9g" % a for a in rot)) if rot else "", fix))
     return errs, warns
